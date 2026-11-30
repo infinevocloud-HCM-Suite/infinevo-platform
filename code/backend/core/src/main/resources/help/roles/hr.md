@@ -27,6 +27,7 @@ title: HR
 - Review the leave types and their rules. {screen:core.leave.types} {article:leave-types}
 - Give everyone the new year's leave. {screen:core.leave.allocations} {article:leave-allocations}
 - Load leave balances for many employees from a file. {screen:core.leave.import} {article:leave-import}
+- Before the new leave year: give next year's leave and check what carries forward and what lapses. {screen:core.leave.allocations} {article:year-end-leave}
 - Publish the year's holidays. {screen:hrms.holidays} {article:holidays} {action:core.holiday.manage}
 - Review the work-from-home policies. {screen:core.wfh.policies} {article:wfh-policies}
 - Give everyone the new year's work-from-home days. {screen:core.wfh.allocations} {article:wfh-allocations}
