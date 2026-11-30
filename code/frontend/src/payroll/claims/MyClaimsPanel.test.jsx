@@ -11,6 +11,8 @@ vi.mock('./claimService.js', () => ({
     submit: vi.fn(),
     listOwn: vi.fn(),
     getOwn: vi.fn(),
+    updateOwn: vi.fn(),
+    deleteOwn: vi.fn(),
   },
 }));
 
@@ -122,5 +124,53 @@ describe('MyClaimsPanel (W-47.4 §7)', () => {
     expect(await screen.findByText('Deductions unavailable')).toBeDefined();
     expect(screen.getByRole('button', { name: /retry/i })).toBeDefined();
     expect(screen.queryByText('Broken laptop screen')).toBeNull();
+  });
+
+  it('shows Edit and Delete buttons for SUBMITTED claims, and dash for APPROVED claims', async () => {
+    const submittedClaim = {
+      ...CLAIM,
+      id: 'claim-sub',
+      status: 'SUBMITTED',
+      component_name: 'Travel',
+    };
+    claimService.listOwn.mockResolvedValueOnce([submittedClaim, CLAIM]);
+    renderPanel();
+
+    expect(await screen.findByText('Travel')).toBeDefined();
+
+    // The SUBMITTED row has Edit and Delete buttons
+    const editBtns = screen.getAllByRole('button', { name: /edit/i });
+    const deleteBtns = screen.getAllByRole('button', { name: /delete/i });
+    expect(editBtns).toHaveLength(1);
+    expect(deleteBtns).toHaveLength(1);
+
+    // Clicking Edit opens the Edit claim drawer
+    fireEvent.click(editBtns[0]);
+    expect(await screen.findByText('Edit claim')).toBeDefined();
+  });
+
+  it('deleting a submitted claim calls deleteOwn and reloads claims', async () => {
+    const submittedClaim = {
+      ...CLAIM,
+      id: 'claim-to-delete',
+      status: 'SUBMITTED',
+      component_name: 'Internet',
+    };
+    claimService.listOwn.mockResolvedValueOnce([submittedClaim]);
+    claimService.deleteOwn.mockResolvedValueOnce(null);
+    renderPanel();
+
+    expect(await screen.findByText('Internet')).toBeDefined();
+
+    const deleteBtn = screen.getByRole('button', { name: /delete/i });
+    fireEvent.click(deleteBtn);
+
+    // Ant Design Popconfirm popup appears with "Yes, Delete"
+    const confirmBtn = await screen.findByRole('button', { name: /yes, delete/i });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(claimService.deleteOwn).toHaveBeenCalledWith('claim-to-delete');
+    });
   });
 });

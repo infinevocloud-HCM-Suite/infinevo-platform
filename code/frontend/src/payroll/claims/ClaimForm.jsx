@@ -49,7 +49,7 @@ export const claimSchema = Yup.object({
  * claim above the component's `max_limit` shows a warning but is not blocked. No receipt upload
  * (§ 13 decision 2): `document_id` is sent as null until the follow-up ticket gives it a control.
  */
-export function ClaimForm({ open, onClose, onSubmitted }) {
+export function ClaimForm({ open, onClose, onSubmitted, claim = null }) {
   const [components, setComponents] = useState([]);
   const [loadError, setLoadError] = useState(null);
   const [loadingComponents, setLoadingComponents] = useState(false);
@@ -82,17 +82,23 @@ export function ClaimForm({ open, onClose, onSubmitted }) {
     inFlight.current = true;
     setSubmitError(null);
     try {
-      const created = await claimService.submit({
+      const payload = {
         reimbursement_id: values.reimbursement_id,
         requested_amount: toAmountString(values.requested_amount),
         bill_date: dayjs(values.bill_date).format('YYYY-MM-DD'),
         description: values.description?.trim() || null,
         document_id: null,
-      });
-      onSubmitted?.(created);
+      };
+      const result = claim?.id
+        ? await claimService.updateOwn(claim.id, payload)
+        : await claimService.submit(payload);
+      onSubmitted?.(result);
       onClose?.();
     } catch (err) {
-      const { message, fieldErrors } = readError(err, 'The claim could not be submitted');
+      const { message, fieldErrors } = readError(
+        err,
+        claim?.id ? 'The claim could not be updated' : 'The claim could not be submitted'
+      );
       const mapped = {};
       Object.entries(fieldErrors || {}).forEach(([key, msg]) => {
         if (FIELD_OF[key]) mapped[FIELD_OF[key]] = String(msg);
@@ -106,7 +112,7 @@ export function ClaimForm({ open, onClose, onSubmitted }) {
   };
 
   return (
-    <Drawer title="New claim" open={open} onClose={onClose} width={480} destroyOnClose>
+    <Drawer title={claim ? "Edit claim" : "New claim"} open={open} onClose={onClose} width={480} destroyOnClose>
       {loadError ? (
         <Result
           status="error"
@@ -119,7 +125,20 @@ export function ClaimForm({ open, onClose, onSubmitted }) {
           }
         />
       ) : (
-        <Formik initialValues={INITIAL} validationSchema={claimSchema} onSubmit={handleSubmit}>
+        <Formik
+          initialValues={
+            claim
+              ? {
+                  reimbursement_id: claim.reimbursement_id,
+                  requested_amount: claim.requested_amount,
+                  bill_date: claim.bill_date ? dayjs(claim.bill_date) : null,
+                  description: claim.description || '',
+                }
+              : INITIAL
+          }
+          validationSchema={claimSchema}
+          onSubmit={handleSubmit}
+        >
           {({ values, errors, touched, setFieldValue, setFieldTouched, handleSubmit: formikSubmit, isSubmitting }) => {
             const component = components.find((c) => c.id === values.reimbursement_id);
             const overLimit =
@@ -232,7 +251,7 @@ export function ClaimForm({ open, onClose, onSubmitted }) {
                     loading={isSubmitting}
                     disabled={isSubmitting || components.length === 0}
                   >
-                    Submit claim
+                    {claim ? 'Save changes' : 'Submit claim'}
                   </Button>
                   <Button onClick={onClose} disabled={isSubmitting}>
                     Cancel
@@ -251,4 +270,5 @@ ClaimForm.propTypes = {
   open: PropTypes.bool,
   onClose: PropTypes.func,
   onSubmitted: PropTypes.func,
+  claim: PropTypes.object,
 };
