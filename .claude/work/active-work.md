@@ -6,6 +6,12 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-11-30 — W-87 PF ECR file on `main` (`886e47fc`)
+
+- Pay run → Statutory returns → PF ECR File: preview (EPFO accounts, warnings, one row per member), EPFO ECR 2.0 `.txt`, Excel and CSV (`code/backend/payroll/src/main/java/com/infinevo/payroll/statutory/ecr/`, `code/frontend/src/payroll/payrun/PfEcrDrawer.jsx`).
+- The compute now stores EPF, EPS and EDLI wages on `payroll.employee_payrun` (V240); export needs `payroll.statutory_report.export` (V241).
+- From sayeed's branch, fixed by Claude. Code done until a file uploads on the EPFO portal. Lane A next: W-85.1.
+
 ## 2026-11-27 — W-114.29 AI helper HR steps behind Confirm
 
 - Tools `core.propose_leave_allocation`, `core.propose_wfh_allocation`, `core.propose_delegation`, `core.propose_onboarding_assign` (`code/backend/core/src/main/java/com/infinevo/core/ai/action/`). One employee per card; Confirm calls the screen's service.
