@@ -345,5 +345,61 @@ describe('LeaveRequestDetail component', () => {
       expect(leaveRequestService.withdraw).toHaveBeenCalledWith('req-1', '');
     });
   });
+
+  it('displays employee name and number from portal profile when employeeService.get fails with 403', async () => {
+    const selfReq = {
+      ...mockRequest,
+      employeeId: 'emp-self',
+      employeeName: 'Krushna Sonalkar',
+    };
+    leaveRequestService.get.mockResolvedValue(selfReq);
+    employeeService.get.mockRejectedValue(new Error('Request failed with status code 403'));
+    portalService.getProfile.mockResolvedValue({
+      id: 'emp-self',
+      firstName: 'Krushna',
+      lastName: 'Sonalkar',
+      employeeNumber: 'ITC-0045',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/leave/requests/req-1']}>
+        <Routes>
+          <Route path="/leave/requests/:id" element={<LeaveRequestDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Krushna Sonalkar (ITC-0045)')).toBeDefined();
+    });
+  });
+
+  it('falls back to request.employeeName when employeeService.get fails and profile is unavailable', async () => {
+    const reporteeReq = {
+      ...mockRequest,
+      employeeId: 'emp-other-uuid',
+      employeeName: 'Asha Rao',
+    };
+    leaveRequestService.get.mockResolvedValue(reporteeReq);
+    employeeService.get.mockRejectedValue(new Error('Request failed with status code 403'));
+    portalService.getProfile.mockResolvedValue({
+      id: 'emp-manager',
+      firstName: 'Manager',
+      lastName: 'User',
+      employeeNumber: 'MGR001',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/leave/requests/req-1']}>
+        <Routes>
+          <Route path="/leave/requests/:id" element={<LeaveRequestDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Asha Rao')).toBeDefined();
+    });
+  });
 });
 

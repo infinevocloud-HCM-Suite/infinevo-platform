@@ -78,6 +78,7 @@ export function LeaveRequestDetail({ readOnly = false, backPath = null }) {
   const [leaveType, setLeaveType] = useState(null);
   const [approvalHistory, setApprovalHistory] = useState([]);
   const [currentEmployeeId, setCurrentEmployeeId] = useState(null);
+  const [currentUserProfile, setCurrentUserProfile] = useState(null);
 
   // Modal for Reason (Withdraw / Cancel)
   const [actionType, setActionType] = useState(null); // 'withdraw' | 'cancel'
@@ -89,7 +90,10 @@ export function LeaveRequestDetail({ readOnly = false, backPath = null }) {
     portalService
       ?.getProfile?.()
       ?.then((profile) => {
-        if (profile?.id) setCurrentEmployeeId(profile.id);
+        if (profile?.id) {
+          setCurrentEmployeeId(profile.id);
+          setCurrentUserProfile(profile);
+        }
       })
       ?.catch(() => {});
   }, []);
@@ -109,7 +113,18 @@ export function LeaveRequestDetail({ readOnly = false, backPath = null }) {
           employeeService
             .get(req.employeeId)
             .then(setEmployee)
-            .catch(() => {})
+            .catch(() => {
+              // Self-service callers (core.employee.read_own) lack core.employee.read (403 Forbidden).
+              // If the current caller is the applicant, populate employee from their profile.
+              portalService
+                ?.getProfile?.()
+                ?.then((profile) => {
+                  if (profile && profile.id === req.employeeId) {
+                    setEmployee(profile);
+                  }
+                })
+                ?.catch(() => {});
+            })
         );
       }
 
@@ -288,12 +303,21 @@ export function LeaveRequestDetail({ readOnly = false, backPath = null }) {
 
         <Descriptions bordered column={{ xs: 1, sm: 2, md: 2 }}>
           <Descriptions.Item label="Employee">
-            {employee
-              ? `${employee.firstName || ''} ${employee.lastName || ''} (${employee.employeeNumber || employee.id})`.trim()
-              : request.employeeId}
+            {(() => {
+              const emp = employee || (currentUserProfile?.id === request.employeeId ? currentUserProfile : null);
+              if (emp) {
+                return `${emp.firstName || ''} ${emp.lastName || ''} (${emp.employeeNumber || emp.id})`.trim();
+              }
+              if (request.employeeName) {
+                return request.employeeName;
+              }
+              return request.employeeId;
+            })()}
           </Descriptions.Item>
           <Descriptions.Item label="Leave Type">
-            {leaveType ? `${leaveType.name} (${leaveType.code})` : request.leaveTypeId}
+            {leaveType
+              ? `${leaveType.name} (${leaveType.code})`
+              : (request.leaveTypeName || request.leaveTypeId)}
           </Descriptions.Item>
           <Descriptions.Item label="From Date">{formatDate(request.fromDate)}</Descriptions.Item>
           <Descriptions.Item label="To Date">{formatDate(request.toDate)}</Descriptions.Item>
