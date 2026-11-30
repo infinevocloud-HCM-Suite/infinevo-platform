@@ -9,6 +9,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.infinevo.core.subscription.Subscription;
 import com.infinevo.core.subscription.SubscriptionRepository;
 import com.infinevo.core.subscription.SubscriptionStatus;
@@ -18,6 +22,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -25,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 /** W-114.1 spec, Tests: {@link AiAccessGateImpl} against mocked repositories, with a fixed clock. */
 class AiAccessGateImplTest {
@@ -123,6 +129,70 @@ class AiAccessGateImplTest {
         when(usage.findByTenantIdAndUsageMonth(TENANT_ID, NOVEMBER)).thenReturn(Optional.of(row));
 
         assertThat(gate.status()).isEqualTo(new AiStatus(true, 500, 12, "2026-11"));
+    }
+
+    @Test
+    @DisplayName("W-114.24: cap 500 - the 400th request writes ai_cap_80 once; the 399th and 401st do not")
+    void eightyPercentLine_cap500() {
+        when(subscriptions.findByTenantId(TENANT_ID)).thenReturn(Optional.of(subscription(true, 500)));
+        when(usage.countOne(TENANT_ID, NOVEMBER, 500))
+                .thenReturn(Optional.of(399))
+                .thenReturn(Optional.of(400))
+                .thenReturn(Optional.of(401));
+        List<ILoggingEvent> events = capture();
+
+        gate.consume();
+        gate.consume();
+        gate.consume();
+
+        List<ILoggingEvent> lines =
+                events.stream().filter(e -> "ai_cap_80".equals(e.getMessage())).toList();
+        assertThat(lines).hasSize(1);
+        ILoggingEvent line = lines.get(0);
+        assertThat(line.getLevel()).isEqualTo(Level.WARN);
+        assertThat(line.getLoggerName()).isEqualTo(AiUsageRecorder.LOGGER);
+        assertThat(java.util.Arrays.stream(line.getArgumentArray()).map(Object::toString))
+                .containsExactly("tenantId=" + TENANT_ID, "used=400", "cap=500", "month=2026-11");
+    }
+
+    @Test
+    @DisplayName("W-114.24: the 80% mark is the first whole number at or above 80%: cap 3 -> 3, cap 1 -> 1")
+    void eightyPercentMark() {
+        assertThat(AiAccessGateImpl.eightyPercentMark(500)).isEqualTo(400);
+        assertThat(AiAccessGateImpl.eightyPercentMark(3)).isEqualTo(3);
+        assertThat(AiAccessGateImpl.eightyPercentMark(1)).isEqualTo(1);
+        assertThat(AiAccessGateImpl.eightyPercentMark(7)).isEqualTo(6);
+        assertThat(AiAccessGateImpl.eightyPercentMark(10)).isEqualTo(8);
+    }
+
+    @Test
+    @DisplayName("W-114.24: cap 3 - the third request is the mark")
+    void eightyPercentLine_cap3() {
+        when(subscriptions.findByTenantId(TENANT_ID)).thenReturn(Optional.of(subscription(true, 3)));
+        when(usage.countOne(TENANT_ID, NOVEMBER, 3)).thenReturn(Optional.of(2)).thenReturn(Optional.of(3));
+        List<ILoggingEvent> events = capture();
+
+        gate.consume();
+        assertThat(events).noneMatch(e -> "ai_cap_80".equals(e.getMessage()));
+        gate.consume();
+        assertThat(events).filteredOn(e -> "ai_cap_80".equals(e.getMessage())).hasSize(1);
+    }
+
+    private ListAppender<ILoggingEvent> appender;
+
+    private List<ILoggingEvent> capture() {
+        Logger logger = (Logger) LoggerFactory.getLogger(AiUsageRecorder.LOGGER);
+        appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        return appender.list;
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void detach() {
+        if (appender != null) {
+            ((Logger) LoggerFactory.getLogger(AiUsageRecorder.LOGGER)).detachAppender(appender);
+        }
     }
 
     @Test

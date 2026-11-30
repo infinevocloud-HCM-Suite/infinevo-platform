@@ -15,7 +15,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -48,8 +47,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the model again, each assistant message whose intent is no longer {@code PROPOSED} carries one fixed line saying what
  * became of it ({@link #statusNote}) - in the copy sent only, never in the stored message.
  *
- * <p>Logged: session id, model calls, tool rounds, tool names, token counts, duration and outcome. Never the question,
- * a tool result or the answer.
+ * <p>From W-114.24 every request that reached the rate limit is recorded once, in a {@code finally}, by
+ * {@link AiUsageRecorder}: its tokens are added to the month's totals and one {@code ai_request} line is logged with the
+ * session id, outcome, rounds, tool names, token counts and duration. Never the question, a tool result or the answer.
  */
 @Service
 public class AiChatServiceImpl implements AiChatService {
@@ -91,6 +91,7 @@ public class AiChatServiceImpl implements AiChatService {
     private final AiSystemPrompt systemPrompt;
     private final EmployeeService employeeService;
     private final TenantClock tenantClock;
+    private final AiUsageRecorder recorder;
     private final TransactionOperations tx;
     private final Clock clock;
     private final ObjectMapper json = new ObjectMapper();
@@ -108,6 +109,7 @@ public class AiChatServiceImpl implements AiChatService {
             AiSystemPrompt systemPrompt,
             EmployeeService employeeService,
             TenantClock tenantClock,
+            AiUsageRecorder recorder,
             PlatformTransactionManager transactionManager) {
         this(
                 sessions,
@@ -121,6 +123,7 @@ public class AiChatServiceImpl implements AiChatService {
                 systemPrompt,
                 employeeService,
                 tenantClock,
+                recorder,
                 new TransactionTemplate(transactionManager),
                 Clock.systemUTC());
     }
@@ -169,7 +172,41 @@ public class AiChatServiceImpl implements AiChatService {
             TenantClock tenantClock,
             TransactionOperations tx,
             Clock clock) {
+        this(
+                sessions,
+                messages,
+                intents,
+                accessGate,
+                rateLimiter,
+                registry,
+                model,
+                masking,
+                systemPrompt,
+                employeeService,
+                tenantClock,
+                null,
+                tx,
+                clock);
+    }
+
+    /** With a usage recorder (W-114.24); {@code null} records nothing, as the tests built before it expect. */
+    AiChatServiceImpl(
+            AiSessionRepository sessions,
+            AiMessageRepository messages,
+            AiActionIntentRepository intents,
+            AiAccessGate accessGate,
+            AiRateLimiter rateLimiter,
+            AiToolRegistry registry,
+            AiModelClient model,
+            AiMaskingFilter masking,
+            AiSystemPrompt systemPrompt,
+            EmployeeService employeeService,
+            TenantClock tenantClock,
+            AiUsageRecorder recorder,
+            TransactionOperations tx,
+            Clock clock) {
         this.intents = intents;
+        this.recorder = recorder;
         this.sessions = Objects.requireNonNull(sessions, "sessions must not be null");
         this.messages = Objects.requireNonNull(messages, "messages must not be null");
         this.accessGate = Objects.requireNonNull(accessGate, "accessGate must not be null");
@@ -194,7 +231,46 @@ public class AiChatServiceImpl implements AiChatService {
         UUID userId = requireUser();
         Instant started = clock.instant();
         Instant deadline = started.plus(REQUEST_TIMEOUT);
+        Run run = new Run(tenantId, sessionId);
+        try {
+            return send(run, tenantId, userId, sessionId, question, screenPath, deadline);
+        } catch (AiSessionNotFoundException e) {
+            // Not the caller's chat: refused before the rate limit and before anything is counted - not a request.
+            run.recorded = false;
+            throw e;
+        } catch (AiRateLimitedException e) {
+            run.outcome = AiRequestOutcome.Outcome.RATE_LIMITED;
+            throw e;
+        } catch (AiCapReachedException e) {
+            run.outcome = AiRequestOutcome.Outcome.CAP_REACHED;
+            throw e;
+        } catch (AiDisabledException e) {
+            run.outcome = AiRequestOutcome.Outcome.DISABLED;
+            throw e;
+        } catch (AiModelException e) {
+            run.outcome = AiModelException.TIMEOUT.equals(e.errorKind())
+                    ? AiRequestOutcome.Outcome.TIMEOUT
+                    : AiRequestOutcome.Outcome.MODEL_ERROR;
+            run.errorKind = e.errorKind();
+            throw e;
+        } catch (RuntimeException e) {
+            run.outcome = AiRequestOutcome.Outcome.MODEL_ERROR;
+            run.errorKind = "internal";
+            throw e;
+        } finally {
+            if (run.recorded && recorder != null) {
+                try {
+                    recorder.record(run.outcome(Duration.between(started, clock.instant())));
+                } catch (RuntimeException e) {
+                    // The recorder never throws by design; this keeps a broken one from failing the user's request.
+                    log.warn("AI usage was not recorded: {}", e.getClass().getName());
+                }
+            }
+        }
+    }
 
+    private AiChatResponse send(
+            Run run, UUID tenantId, UUID userId, UUID sessionId, String question, String screenPath, Instant deadline) {
         AiSession found = tx.execute(s -> {
             AiSession session = sessions.findByIdAndTenantIdAndUserId(sessionId, tenantId, userId)
                     .orElseThrow(() -> new AiSessionNotFoundException(sessionId));
@@ -204,7 +280,7 @@ public class AiChatServiceImpl implements AiChatService {
         });
         accessGate.consume();
 
-        Run run = new Run(found);
+        run.session = found;
         String maskedQuestion = masking.mask(question);
         Setup setup = tx.execute(s -> {
             List<AiMessage> earlier = new ArrayList<>(messages.findByTenantIdAndSessionIdAndRoleInOrderByCreatedAtDesc(
@@ -247,11 +323,7 @@ public class AiChatServiceImpl implements AiChatService {
             if (proposed != null) {
                 link(proposed.intentId(), answer, tenantId, userId);
             }
-            run.log("answered", started, clock.instant());
             return new AiChatResponse(AiChatResponse.Message.of(answer), proposed);
-        } catch (RuntimeException e) {
-            run.log("failed (" + e.getClass().getSimpleName() + ")", started, clock.instant());
-            throw e;
         }
     }
 
@@ -266,21 +338,27 @@ public class AiChatServiceImpl implements AiChatService {
         while (true) {
             Duration left = Duration.between(clock.instant(), deadline);
             if (left.isNegative() || left.isZero()) {
-                throw new AiModelException("The request ran out of time after " + run.modelCalls + " model call(s)");
+                throw new AiModelException(
+                        "The request ran out of time after " + run.modelCalls + " model call(s)",
+                        AiModelException.TIMEOUT);
             }
             Duration timeout = left.compareTo(CALL_TIMEOUT) < 0 ? left : CALL_TIMEOUT;
+            // Counted before the call: a call that fails was still made, and the usage line reports it (W-114.24).
+            run.modelCalls++;
             AiModelResponse reply =
                     model.send(new AiModelRequest(prompt, conversation, tools, MAX_OUTPUT_TOKENS, timeout));
-            run.modelCalls++;
             if (reply == null) {
                 throw new AiModelException("The model client returned nothing");
             }
             run.promptTokens += reply.promptTokens();
             run.completionTokens += reply.completionTokens();
+            run.cachedPromptTokens += reply.cachedPromptTokens();
+            run.finishReason = reply.finishReason();
 
             switch (reply.kind()) {
                 case FILTERED -> {
-                    run.filtered = true;
+                    run.outcome = AiRequestOutcome.Outcome.FILTERED;
+                    run.filterStop = reply.filterStop();
                     return store(run, AiMessageRole.ASSISTANT, FILTERED_ANSWER);
                 }
                 case TEXT -> {
@@ -288,14 +366,18 @@ public class AiChatServiceImpl implements AiChatService {
                     if (text == null || text.isBlank()) {
                         throw new AiModelException("The model's answer was empty");
                     }
-                    return store(run, AiMessageRole.ASSISTANT, text);
+                    AiMessage stored = store(run, AiMessageRole.ASSISTANT, text);
+                    run.outcome = AiRequestOutcome.Outcome.ANSWERED;
+                    return stored;
                 }
                 case TOOL_CALLS -> {
                     if (reply.toolCalls().isEmpty()) {
                         throw new AiModelException("The model asked for tools but named none");
                     }
                     if (run.toolRounds >= MAX_TOOL_ROUNDS) {
-                        return store(run, AiMessageRole.ASSISTANT, TOO_MANY_ROUNDS);
+                        AiMessage stored = store(run, AiMessageRole.ASSISTANT, TOO_MANY_ROUNDS);
+                        run.outcome = AiRequestOutcome.Outcome.ROUND_LIMIT;
+                        return stored;
                     }
                     run.toolRounds++;
                     List<AiModelResponse.ToolCall> calls = new ArrayList<>();
@@ -309,9 +391,10 @@ public class AiChatServiceImpl implements AiChatService {
                     for (AiModelResponse.ToolCall call : calls) {
                         // A name the model made up is not logged: it is model output, like the answer.
                         run.toolNames.add(offered.contains(call.name()) ? call.name() : "(not offered)");
-                        String result = runTool(call, offered, caller);
-                        store(run, AiMessageRole.TOOL, result);
-                        conversation.add(AiModelRequest.Message.tool(call.id(), result));
+                        ToolRun result = runTool(call, offered, caller);
+                        run.toolResults.add(result.ok());
+                        store(run, AiMessageRole.TOOL, result.text());
+                        conversation.add(AiModelRequest.Message.tool(call.id(), result.text()));
                     }
                 }
             }
@@ -319,18 +402,18 @@ public class AiChatServiceImpl implements AiChatService {
     }
 
     /** Runs one tool call and answers the masked, cut JSON text the model is sent - an error object on any refusal. */
-    private String runTool(AiModelResponse.ToolCall call, Set<String> offered, AiToolContext caller) {
+    private ToolRun runTool(AiModelResponse.ToolCall call, Set<String> offered, AiToolContext caller) {
         String name = call.name();
         if (name == null || !offered.contains(name)) {
             log.warn("AI tool refused: the model named a tool that was not offered to the caller");
-            return error(NOT_AVAILABLE);
+            return failed(NOT_AVAILABLE);
         }
         JsonNode input;
         try {
             input = parseArguments(call.argumentsJson());
         } catch (JsonProcessingException | IllegalArgumentException e) {
             log.warn("AI tool {} not run: its arguments were not a JSON object", name);
-            return error(BAD_ARGUMENTS);
+            return failed(BAD_ARGUMENTS);
         }
         AiToolResult result;
         try {
@@ -338,16 +421,16 @@ public class AiChatServiceImpl implements AiChatService {
         } catch (RuntimeException e) {
             // The class only: an exception message may carry the data the tool read.
             log.warn("AI tool {} failed: {}", name, e.getClass().getName());
-            return error(TOOL_FAILED);
+            return failed(TOOL_FAILED);
         }
         if (result == null) {
-            return error(TOOL_FAILED);
+            return failed(TOOL_FAILED);
         }
         if (!result.ok()) {
-            return error(result.error() == null || result.error().isBlank() ? TOOL_FAILED : result.error());
+            return failed(result.error() == null || result.error().isBlank() ? TOOL_FAILED : result.error());
         }
         JsonNode data = result.data() == null ? JsonNodeFactory.instance.nullNode() : result.data();
-        return cut(write(masking.mask(data)));
+        return new ToolRun(cut(write(masking.mask(data))), true);
     }
 
     /** Sets the intent's {@code message_id} to the stored answer: the link the messages list reads back. */
@@ -429,6 +512,10 @@ public class AiChatServiceImpl implements AiChatService {
         return parsed;
     }
 
+    private ToolRun failed(String message) {
+        return new ToolRun(error(message), false);
+    }
+
     private String error(String message) {
         return cut(write(JsonNodeFactory.instance.objectNode().put("error", masking.mask(message))));
     }
@@ -478,33 +565,47 @@ public class AiChatServiceImpl implements AiChatService {
     private record Setup(
             List<AiMessage> history, Map<UUID, String> notes, LocalDate today, UUID employeeId, String firstName) {}
 
-    /** What one request did, for the one log line it writes. Never holds text. */
+    /** One tool call's text for the model, and whether the tool ran and answered data. */
+    private record ToolRun(String text, boolean ok) {}
+
+    /** What one request did, for the usage record it leaves (W-114.24). Never holds text. */
     private static final class Run {
+        final UUID tenantId;
+        final UUID sessionId;
         AiSession session;
+        boolean recorded = true;
+        AiRequestOutcome.Outcome outcome = AiRequestOutcome.Outcome.MODEL_ERROR;
+        String finishReason;
+        String filterStop = "none";
+        String errorKind;
         int modelCalls;
         int toolRounds;
-        int promptTokens;
-        int completionTokens;
-        boolean filtered;
-        final Set<String> toolNames = new LinkedHashSet<>();
+        long promptTokens;
+        long completionTokens;
+        long cachedPromptTokens;
+        final List<String> toolNames = new ArrayList<>();
+        final List<Boolean> toolResults = new ArrayList<>();
 
-        Run(AiSession session) {
-            this.session = session;
+        Run(UUID tenantId, UUID sessionId) {
+            this.tenantId = tenantId;
+            this.sessionId = sessionId;
         }
 
-        void log(String outcome, Instant started, Instant ended) {
-            log.info(
-                    "AI message {}: session={} modelCalls={} toolRounds={} tools={} promptTokens={}"
-                            + " completionTokens={} contentFiltered={} durationMs={}",
+        AiRequestOutcome outcome(Duration took) {
+            return new AiRequestOutcome(
+                    tenantId,
+                    sessionId,
                     outcome,
-                    session.getId(),
+                    finishReason,
                     modelCalls,
-                    toolRounds,
                     toolNames,
+                    toolResults,
                     promptTokens,
                     completionTokens,
-                    filtered,
-                    Duration.between(started, ended).toMillis());
+                    cachedPromptTokens,
+                    took.toMillis(),
+                    filterStop,
+                    errorKind);
         }
     }
 }

@@ -1,16 +1,19 @@
 package com.infinevo.core.ai;
 
+import static net.logstash.logback.argument.StructuredArguments.kv;
+
 import com.infinevo.core.subscription.Subscription;
 import com.infinevo.core.subscription.SubscriptionRepository;
 import com.infinevo.shared.impersonation.ActingAs;
 import com.infinevo.shared.tenant.TenantContext;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class AiAccessGateImpl implements AiAccessGate {
+
+    private static final Logger usage = LoggerFactory.getLogger(AiUsageRecorder.LOGGER);
 
     private final SubscriptionRepository subscriptionRepository;
     private final AiUsageRepository aiUsageRepository;
@@ -74,8 +79,20 @@ public class AiAccessGateImpl implements AiAccessGate {
         if (!subscription.isAiEnabled() || cap == null) {
             throw new AiDisabledException();
         }
-        LocalDate monthStart = currentMonth().atDay(1);
-        return aiUsageRepository.countOne(tenantId, monthStart, cap).orElseThrow(() -> new AiCapReachedException(cap));
+        YearMonth month = currentMonth();
+        int used = aiUsageRepository
+                .countOne(tenantId, month.atDay(1), cap)
+                .orElseThrow(() -> new AiCapReachedException(cap));
+        if (used == eightyPercentMark(cap)) {
+            // W-114.24: an equality, so it is written once a month per customer with no stored flag.
+            usage.warn("ai_cap_80", kv("tenantId", tenantId), kv("used", used), kv("cap", cap), kv("month", month));
+        }
+        return used;
+    }
+
+    /** The first whole number at or above 80% of the cap: 400 of 500, 3 of 3, 1 of 1 (W-114.24). */
+    static int eightyPercentMark(int cap) {
+        return (int) ((cap * 4L + 4) / 5);
     }
 
     private YearMonth currentMonth() {

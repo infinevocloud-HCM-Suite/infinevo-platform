@@ -117,7 +117,7 @@ class TenantQueryServiceTest {
 
         List<TenantOverview> result = tenantQueryService.list();
 
-        assertThat(result).containsExactly(overview);
+        assertThat(result).containsExactly(overview.withAiCost("0.00", "USD"));
         verify(jdbcTemplate).query(eq("SELECT * FROM core.list_tenants()"), any(RowMapper.class));
     }
 
@@ -217,7 +217,7 @@ class TenantQueryServiceTest {
 
         TenantOverview result = tenantQueryService.getOverview(CUSTOMER_TENANT);
 
-        assertThat(result).isEqualTo(overview);
+        assertThat(result).isEqualTo(overview.withAiCost("0.00", "USD"));
     }
 
     @Test

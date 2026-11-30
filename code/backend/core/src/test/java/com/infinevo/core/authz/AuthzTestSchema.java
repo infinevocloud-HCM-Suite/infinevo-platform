@@ -234,6 +234,11 @@ public final class AuthzTestSchema {
                     if (!columnExists(conn, "core", "subscription", "ai_enabled")) {
                         executeResource(conn, "db/migration/core/V192__ai_switch_and_usage.sql");
                     }
+                    // W-114.24: token totals on core.ai_usage, and the three token columns on list_tenants()
+                    // and get_tenant_overview() (replaces V192's functions).
+                    if (!columnExists(conn, "core", "ai_usage", "input_tokens")) {
+                        executeResource(conn, "db/migration/core/V231__ai_usage_tokens.sql");
+                    }
                     // W-114.3: the chat tables, core.ai.use and its grant to every system role (trigger and
                     // backfill). After V158, as in Flyway, so the platform tenant is skipped.
                     if (!tableExists(conn, "core", "ai_session")) {

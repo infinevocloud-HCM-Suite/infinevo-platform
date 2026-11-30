@@ -84,6 +84,7 @@ class AiChatServiceImplTest {
     private MovableClock clock;
     private BalancesTool balances;
     private AiChatServiceImpl service;
+    private AiUsageRecorder recorder;
     private AiSession mine;
 
     @BeforeEach
@@ -152,9 +153,11 @@ class AiChatServiceImplTest {
 
         model = new StubAiModelClient().recording();
         clock = new MovableClock(base);
+        recorder = mock(AiUsageRecorder.class);
         service = new AiChatServiceImpl(
                 sessions,
                 messages,
+                null,
                 gate,
                 rateLimiter,
                 registry,
@@ -163,6 +166,7 @@ class AiChatServiceImplTest {
                 new AiSystemPrompt(),
                 employeeService,
                 tenantClock,
+                recorder,
                 TransactionOperations.withoutTransaction(),
                 clock);
         mine = sessions.save(new AiSession(tenantId, userId, employeeId, null));
@@ -813,6 +817,187 @@ class AiChatServiceImplTest {
                     intent.getExpiresAt()));
             return AiToolResult.success(JsonNodeFactory.instance.objectNode().put("status", "PROPOSED"));
         }
+    }
+
+    // ---- W-114.24: one usage record per request ----
+
+    @Test
+    @DisplayName("W-114.24: tokens of three rounds are summed; outcome ANSWERED, rounds 3, tools in order")
+    void usage_threeRoundsSummed() {
+        model.script(
+                new AiModelResponse(
+                        AiModelResponse.Kind.TOOL_CALLS,
+                        null,
+                        List.of(new AiModelResponse.ToolCall("c1", "core.my_leave_balances", "{}")),
+                        1000,
+                        50,
+                        200,
+                        "tool_calls"),
+                new AiModelResponse(
+                        AiModelResponse.Kind.TOOL_CALLS,
+                        null,
+                        List.of(new AiModelResponse.ToolCall("c2", "core.my_leave_balances", "{}")),
+                        1100,
+                        60,
+                        300,
+                        "tool_calls"),
+                new AiModelResponse(AiModelResponse.Kind.TEXT, "You have 12 days.", List.of(), 1200, 150, 0, "stop"));
+
+        service.send(mine.getId(), "How much leave?");
+
+        AiRequestOutcome o = recorded();
+        assertThat(o.outcome()).isEqualTo(AiRequestOutcome.Outcome.ANSWERED);
+        assertThat(o.rounds()).isEqualTo(3);
+        assertThat(o.inputTokens()).isEqualTo(3300);
+        assertThat(o.outputTokens()).isEqualTo(260);
+        assertThat(o.cachedInputTokens()).isEqualTo(500);
+        assertThat(o.tools()).containsExactly("core.my_leave_balances", "core.my_leave_balances");
+        assertThat(o.toolResults()).containsExactly(true, true);
+        assertThat(o.finishReason()).isEqualTo("stop");
+        assertThat(o.filterStop()).isEqualTo("none");
+        assertThat(o.errorKind()).isNull();
+        assertThat(o.tenantId()).isEqualTo(tenantId);
+        assertThat(o.sessionId()).isEqualTo(mine.getId());
+    }
+
+    @Test
+    @DisplayName("W-114.24: a model error after one round still records that round's tokens, outcome MODEL_ERROR")
+    void usage_modelErrorKeepsTokens() {
+        model.script(new AiModelResponse(
+                AiModelResponse.Kind.TOOL_CALLS,
+                null,
+                List.of(new AiModelResponse.ToolCall("c1", "core.my_leave_balances", "{}")),
+                900,
+                40,
+                0,
+                "tool_calls"));
+        model.scriptStep(request -> {
+            throw new AiModelException("The model answered HTTP 500", "500");
+        });
+
+        assertThatThrownBy(() -> service.send(mine.getId(), "How much leave?")).isInstanceOf(AiModelException.class);
+
+        AiRequestOutcome o = recorded();
+        assertThat(o.outcome()).isEqualTo(AiRequestOutcome.Outcome.MODEL_ERROR);
+        assertThat(o.errorKind()).isEqualTo("500");
+        assertThat(o.inputTokens()).isEqualTo(900);
+        assertThat(o.outputTokens()).isEqualTo(40);
+        assertThat(o.rounds()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("W-114.24: a request past its time is TIMEOUT with errorKind timeout")
+    void usage_timeout() {
+        model.scriptStep(request -> {
+            throw new AiModelException("The model did not answer within 30 s", AiModelException.TIMEOUT);
+        });
+
+        assertThatThrownBy(() -> service.send(mine.getId(), "Slow")).isInstanceOf(AiModelException.class);
+
+        assertThat(recorded().outcome()).isEqualTo(AiRequestOutcome.Outcome.TIMEOUT);
+        assertThat(recorded().errorKind()).isEqualTo("timeout");
+    }
+
+    @Test
+    @DisplayName(
+            "W-114.24: refusals before the model are recorded with zero tokens: RATE_LIMITED, CAP_REACHED, DISABLED")
+    void usage_refusalsBeforeTheModel() {
+        org.mockito.Mockito.doThrow(new AiRateLimitedException(AiRateLimitedException.Limit.MINUTE, 7))
+                .doNothing()
+                .doNothing()
+                .when(rateLimiter)
+                .check(tenantId, userId);
+        when(gate.consume()).thenThrow(new AiCapReachedException(5)).thenThrow(new AiDisabledException());
+
+        assertThatThrownBy(() -> service.send(mine.getId(), "One")).isInstanceOf(AiRateLimitedException.class);
+        assertThatThrownBy(() -> service.send(mine.getId(), "Two")).isInstanceOf(AiCapReachedException.class);
+        assertThatThrownBy(() -> service.send(mine.getId(), "Three")).isInstanceOf(AiDisabledException.class);
+
+        org.mockito.ArgumentCaptor<AiRequestOutcome> captor =
+                org.mockito.ArgumentCaptor.forClass(AiRequestOutcome.class);
+        verify(recorder, times(3)).record(captor.capture());
+        assertThat(captor.getAllValues())
+                .extracting(AiRequestOutcome::outcome)
+                .containsExactly(
+                        AiRequestOutcome.Outcome.RATE_LIMITED,
+                        AiRequestOutcome.Outcome.CAP_REACHED,
+                        AiRequestOutcome.Outcome.DISABLED);
+        assertThat(captor.getAllValues()).allSatisfy(o -> {
+            assertThat(o.inputTokens()).isZero();
+            assertThat(o.outputTokens()).isZero();
+            assertThat(o.rounds()).isZero();
+        });
+    }
+
+    @Test
+    @DisplayName("W-114.24: another user's chat is not a request: nothing is recorded")
+    void usage_notFoundNotRecorded() {
+        AiSession theirs = sessions.save(new AiSession(tenantId, otherUser, null, null));
+
+        assertThatThrownBy(() -> service.send(theirs.getId(), "Hi")).isInstanceOf(AiSessionNotFoundException.class);
+
+        verify(recorder, never()).record(any());
+    }
+
+    @Test
+    @DisplayName("W-114.24: a filter stop on the question and on the answer; the round limit is ROUND_LIMIT")
+    void usage_filterAndRoundLimit() {
+        model.script(AiModelResponse.filtered());
+        service.send(mine.getId(), "Bad question");
+        assertThat(recorded().outcome()).isEqualTo(AiRequestOutcome.Outcome.FILTERED);
+        assertThat(recorded().filterStop()).isEqualTo("question");
+
+        org.mockito.Mockito.clearInvocations(recorder);
+        model.script(new AiModelResponse(AiModelResponse.Kind.FILTERED, null, List.of(), 10, 5, 0, "content_filter"));
+        service.send(mine.getId(), "Fine question");
+        assertThat(recorded().filterStop()).isEqualTo("answer");
+        assertThat(recorded().finishReason()).isEqualTo("content_filter");
+
+        org.mockito.Mockito.clearInvocations(recorder);
+        for (int i = 1; i <= 6; i++) {
+            model.script(AiModelResponse.toolCall("call_" + i, "core.my_leave_balances", "{}"));
+        }
+        service.send(mine.getId(), "Keep going");
+        assertThat(recorded().outcome()).isEqualTo(AiRequestOutcome.Outcome.ROUND_LIMIT);
+    }
+
+    @Test
+    @DisplayName("W-114.24: a tool that throws is counted with ok = false; a made-up tool is (not offered)")
+    void usage_toolResults() {
+        balances.fail = true;
+        model.script(
+                AiModelResponse.toolCalls(
+                        List.of(
+                                new AiModelResponse.ToolCall("c1", "core.my_leave_balances", "{}"),
+                                new AiModelResponse.ToolCall("c2", "core.secret_tool", "{}")),
+                        0,
+                        0),
+                AiModelResponse.text("Sorry."));
+
+        service.send(mine.getId(), "How much leave?");
+
+        assertThat(recorded().tools()).containsExactly("core.my_leave_balances", "(not offered)");
+        assertThat(recorded().toolResults()).containsExactly(false, false);
+    }
+
+    @Test
+    @DisplayName("W-114.24: a recorder that throws does not reach the caller: the answer still goes back")
+    void usage_recorderFailureDoesNotFailTheRequest() {
+        org.mockito.Mockito.doThrow(new IllegalStateException("boom"))
+                .when(recorder)
+                .record(any());
+        model.script(AiModelResponse.text("You have 12 days."));
+
+        AiChatResponse response = service.send(mine.getId(), "How much leave?");
+
+        assertThat(response.message().content()).isEqualTo("You have 12 days.");
+    }
+
+    private AiRequestOutcome recorded() {
+        org.mockito.ArgumentCaptor<AiRequestOutcome> captor =
+                org.mockito.ArgumentCaptor.forClass(AiRequestOutcome.class);
+        verify(recorder, times(1)).record(captor.capture());
+        return captor.getValue();
     }
 
     private List<AiMessageRole> roles() {

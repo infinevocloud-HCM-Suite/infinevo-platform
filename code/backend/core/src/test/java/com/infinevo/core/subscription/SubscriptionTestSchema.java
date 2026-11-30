@@ -83,19 +83,33 @@ public final class SubscriptionTestSchema {
      * {@code core.list_tenants()} reads exist.
      */
     public static void applyAiSwitch(Connection conn) throws Exception {
-        if (columnExistsIn(conn, "subscription", "ai_enabled")) {
-            return;
-        }
-        String sql = read("db/migration/core/V192__ai_switch_and_usage.sql");
-        if (!listTenantsDependenciesExist(conn)) {
-            int end = sql.indexOf("-- 8.");
-            if (end < 0) {
-                throw new IllegalStateException("V192__ai_switch_and_usage.sql no longer has its section 8");
+        if (!columnExistsIn(conn, "subscription", "ai_enabled")) {
+            String sql = read("db/migration/core/V192__ai_switch_and_usage.sql");
+            if (!listTenantsDependenciesExist(conn)) {
+                int end = sql.indexOf("-- 8.");
+                if (end < 0) {
+                    throw new IllegalStateException("V192__ai_switch_and_usage.sql no longer has its section 8");
+                }
+                sql = sql.substring(0, end);
             }
-            sql = sql.substring(0, end);
+            try (Statement stmt = conn.createStatement()) {
+                stmt.execute(sql);
+            }
         }
-        try (Statement stmt = conn.createStatement()) {
-            stmt.execute(sql);
+        // W-114.24: the entity maps V231's token columns too. Its functions section (-- 2.) runs only when the
+        // tables core.list_tenants() reads exist, as for V192.
+        if (!columnExistsIn(conn, "ai_usage", "input_tokens")) {
+            String sql = read("db/migration/core/V231__ai_usage_tokens.sql");
+            if (!listTenantsDependenciesExist(conn)) {
+                int end = sql.indexOf("-- 2.");
+                if (end < 0) {
+                    throw new IllegalStateException("V231__ai_usage_tokens.sql no longer has its section 2");
+                }
+                sql = sql.substring(0, end);
+            }
+            try (Statement stmt = conn.createStatement()) {
+                stmt.execute(sql);
+            }
         }
     }
 

@@ -6,6 +6,12 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-11-30 — W-114.24 AI helper usage and cost
+
+- `AiUsageRecorder` (`code/backend/core/src/main/java/com/infinevo/core/ai/`) writes one `ai_request` line per message (logger `com.infinevo.core.ai.usage`) and five `infinevo.ai.*` metrics; no question, tool result or answer text.
+- V231 adds input, output and cached token columns to `core.ai_usage`; the tenant page shows tokens and an estimated cost from `infinevo.ai.price.*`. Alert `ai_cap_80` in `infra/azure/modules/alerting.bicep`.
+- Built by Claude. Flyway V231.
+
 ## 2026-11-27 — W-114.29 AI helper HR steps behind Confirm
 
 - Tools `core.propose_leave_allocation`, `core.propose_wfh_allocation`, `core.propose_delegation`, `core.propose_onboarding_assign` (`code/backend/core/src/main/java/com/infinevo/core/ai/action/`). One employee per card; Confirm calls the screen's service.

@@ -8,9 +8,18 @@ import java.util.Objects;
  *
  * @param text the answer when {@link Kind#TEXT}; an answer cut at the length limit already ends "… (answer cut short)"
  * @param toolCalls the calls when {@link Kind#TOOL_CALLS}, tool names in the platform's dotted form
+ * @param cachedPromptTokens of {@code promptTokens}, those Azure read from its prompt cache (W-114.24); 0 when absent
+ * @param finishReason the model's {@code finish_reason} ({@code stop}, {@code length}, {@code content_filter},
+ *     {@code tool_calls}); {@code null} when no choice came back, as for a question the content filter stopped
  */
 public record AiModelResponse(
-        Kind kind, String text, List<ToolCall> toolCalls, int promptTokens, int completionTokens) {
+        Kind kind,
+        String text,
+        List<ToolCall> toolCalls,
+        int promptTokens,
+        int completionTokens,
+        int cachedPromptTokens,
+        String finishReason) {
 
     /** Added to an answer the model stopped at the output limit. */
     public static final String CUT_SHORT = "… (answer cut short)";
@@ -18,6 +27,28 @@ public record AiModelResponse(
     public AiModelResponse {
         Objects.requireNonNull(kind, "kind must not be null");
         toolCalls = toolCalls == null ? List.of() : List.copyOf(toolCalls);
+        cachedPromptTokens = Math.max(0, cachedPromptTokens);
+    }
+
+    /** As W-114.4 built it: no cached count, and the finish reason the kind implies. */
+    public AiModelResponse(Kind kind, String text, List<ToolCall> toolCalls, int promptTokens, int completionTokens) {
+        this(kind, text, toolCalls, promptTokens, completionTokens, 0, impliedFinish(kind));
+    }
+
+    private static String impliedFinish(Kind kind) {
+        return switch (kind) {
+            case TEXT -> "stop";
+            case TOOL_CALLS -> "tool_calls";
+            case FILTERED -> null;
+        };
+    }
+
+    /** Where the content filter stopped this reply: {@code none}, {@code question} or {@code answer} (W-114.24). */
+    public String filterStop() {
+        if (kind != Kind.FILTERED) {
+            return "none";
+        }
+        return finishReason == null ? "question" : "answer";
     }
 
     public enum Kind {

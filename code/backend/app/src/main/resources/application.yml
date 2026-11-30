@@ -111,6 +111,13 @@ infinevo:
     rate:
       per-minute: ${INFINEVO_AI_RATE_PER_MINUTE:10}
       per-day: ${INFINEVO_AI_RATE_PER_DAY:200}
+    # W-114.24: list prices per one million tokens, for the platform admin's "Estimated cost". The Azure bill is the
+    # truth; change these when the model or its price changes. Cached input starts at the input price until set.
+    price:
+      input-per-million: ${INFINEVO_AI_PRICE_INPUT_PER_MILLION:0.44}
+      output-per-million: ${INFINEVO_AI_PRICE_OUTPUT_PER_MILLION:1.76}
+      cached-input-per-million: ${INFINEVO_AI_PRICE_CACHED_INPUT_PER_MILLION:0.44}
+      currency: ${INFINEVO_AI_PRICE_CURRENCY:USD}
 
 server:
   port: 8080

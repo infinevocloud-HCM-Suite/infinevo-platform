@@ -17,6 +17,10 @@ import java.util.UUID;
  * <p>W-114.1 (V192): {@code ai_enabled} is the AI helper switch ({@code false} with no subscription row);
  * {@code ai_monthly_request_cap} is {@code null} until set; {@code ai_usage_this_month} counts this calendar month's
  * requests (UTC), {@code 0} when none.
+ *
+ * <p>W-114.24 (V231): this month's input, output and cached input tokens, {@code 0} when none; and their estimated
+ * cost as a two-decimal string in {@code ai_cost_currency}, worked out from the price settings when read. Platform
+ * staff only: a customer's own {@code GET /api/v1/ai/status} carries neither.
  */
 public record TenantOverview(
         @JsonProperty("tenant_id") UUID tenantId,
@@ -35,7 +39,83 @@ public record TenantOverview(
         @JsonProperty("support_plan") String supportPlan,
         @JsonProperty("ai_enabled") boolean aiEnabled,
         @JsonProperty("ai_monthly_request_cap") Integer aiMonthlyRequestCap,
-        @JsonProperty("ai_usage_this_month") int aiUsageThisMonth) {
+        @JsonProperty("ai_usage_this_month") int aiUsageThisMonth,
+        @JsonProperty("ai_input_tokens_this_month") long aiInputTokensThisMonth,
+        @JsonProperty("ai_output_tokens_this_month") long aiOutputTokensThisMonth,
+        @JsonProperty("ai_cached_input_tokens_this_month") long aiCachedInputTokensThisMonth,
+        @JsonProperty("ai_estimated_cost_this_month") String aiEstimatedCostThisMonth,
+        @JsonProperty("ai_cost_currency") String aiCostCurrency) {
+
+    /** As W-114.1 built it: no tokens and no cost yet. */
+    public TenantOverview(
+            UUID tenantId,
+            String name,
+            String countryCode,
+            String timezone,
+            String status,
+            List<String> modules,
+            Instant createdAt,
+            LocalDate currentPeriodEnd,
+            long userCount,
+            AdminInvitation adminInvitation,
+            long employeeCount,
+            Integer employeeLimit,
+            String plan,
+            String supportPlan,
+            boolean aiEnabled,
+            Integer aiMonthlyRequestCap,
+            int aiUsageThisMonth) {
+        this(
+                tenantId,
+                name,
+                countryCode,
+                timezone,
+                status,
+                modules,
+                createdAt,
+                currentPeriodEnd,
+                userCount,
+                adminInvitation,
+                employeeCount,
+                employeeLimit,
+                plan,
+                supportPlan,
+                aiEnabled,
+                aiMonthlyRequestCap,
+                aiUsageThisMonth,
+                0,
+                0,
+                0,
+                null,
+                null);
+    }
+
+    /** The same overview with this month's estimated AI cost (W-114.24). */
+    public TenantOverview withAiCost(String estimatedCost, String currency) {
+        return new TenantOverview(
+                tenantId,
+                name,
+                countryCode,
+                timezone,
+                status,
+                modules,
+                createdAt,
+                currentPeriodEnd,
+                userCount,
+                adminInvitation,
+                employeeCount,
+                employeeLimit,
+                plan,
+                supportPlan,
+                aiEnabled,
+                aiMonthlyRequestCap,
+                aiUsageThisMonth,
+                aiInputTokensThisMonth,
+                aiOutputTokensThisMonth,
+                aiCachedInputTokensThisMonth,
+                estimatedCost,
+                currency);
+    }
 
     /** Where the tenant's administrator invitation stands, as {@code core.list_tenants()} (V159) reports it. */
     public enum AdminInvitationStatus {
