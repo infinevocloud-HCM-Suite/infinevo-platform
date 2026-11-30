@@ -8,6 +8,7 @@ import { Modal } from 'antd';
 import { RunPage, isPaidOnAllowed } from './RunPage.jsx';
 import payrunReducer from './payrunSlice.js';
 import { payrunService } from './payrunService.js';
+import { pfEcrService } from './pfEcrService.js';
 import * as useCanModule from '@shell/screens';
 import { formatMoney } from '@shared/ui/format.js';
 
@@ -25,6 +26,10 @@ vi.mock('./bankFileService.js', () => ({
     download: vi.fn(),
   },
   saveBlob: vi.fn(),
+}));
+
+vi.mock('./pfEcrService.js', () => ({
+  pfEcrService: { getPreview: vi.fn(), downloadFile: vi.fn() },
 }));
 
 vi.mock('./payrunService.js', () => ({
@@ -620,6 +625,22 @@ describe('RunPage for a finance login (D-82)', () => {
 
     const compBtn = await screen.findByTestId('statutory-returns-dropdown');
     expect(compBtn.closest('button').hasAttribute('disabled')).toBe(false);
+  });
+
+  it('opens the PF ECR drawer from the statutory returns menu (W-87)', async () => {
+    vi.spyOn(useCanModule, 'useCan').mockImplementation(
+      (x) => x === 'payroll.run.read' || x === 'payroll.statutory_report.read'
+    );
+    payrunService.get.mockResolvedValueOnce({ id: 'run-ecr', period: '2026-10', status: 'COMPUTED' });
+    pfEcrService.getPreview.mockResolvedValueOnce({ period: '2026-10', rows: [], warnings: [] });
+
+    renderAt('run-ecr');
+
+    fireEvent.click(await screen.findByTestId('statutory-returns-dropdown'));
+    fireEvent.click(await screen.findByText('PF ECR File'));
+
+    expect(await screen.findByText('PF Electronic Challan cum Return (ECR 2.0)')).toBeDefined();
+    expect(pfEcrService.getPreview).toHaveBeenCalledWith('run-ecr');
   });
 
   it('keeps statutory returns dropdown disabled on COMPUTED without payroll.statutory_report.read', async () => {
