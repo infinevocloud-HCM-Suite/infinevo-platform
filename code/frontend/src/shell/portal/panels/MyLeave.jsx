@@ -51,15 +51,61 @@ function BalanceCard({ balance, token }) {
       variant="borderless"
       className="saas-card card-lift"
       data-testid="leave-balance-card"
-      style={{ width: '100%', height: '100%', border: '1px solid rgba(186,230,253,0.6)', background: `linear-gradient(180deg, ${token.colorBgContainer} 0%, ${token.colorFillAlter} 100%)` }}
-      styles={{ body: { height: '100%', display: 'flex', flexDirection: 'column', gap: token.marginXS } }}
+      style={{
+        width: '100%',
+        height: '100%',
+        border: '1px solid rgba(186,230,253,0.6)',
+        background: `linear-gradient(180deg, ${token.colorBgContainer} 0%, ${token.colorFillAlter} 100%)`,
+        overflow: 'hidden',
+        borderRadius: token.borderRadiusLG,
+      }}
+      styles={{
+        body: {
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: token.marginXS,
+          padding: 16,
+        },
+      }}
     >
-      <Space size={4} style={{ minWidth: 0 }}>
-        <Text strong ellipsis={{ tooltip: true }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 6,
+          width: '100%',
+          minWidth: 0,
+        }}
+      >
+        <Text
+          strong
+          ellipsis={{ tooltip: balance.leaveTypeName || balance.leaveTypeCode || 'Leave' }}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            color: balance.expired ? token.colorTextSecondary : token.colorText,
+          }}
+        >
           {balance.leaveTypeName || balance.leaveTypeCode || 'Leave'}
         </Text>
-        {balance.expired && <Tag color="error">Expired</Tag>}
-      </Space>
+        {balance.expired && (
+          <Tag
+            color="error"
+            style={{
+              margin: 0,
+              flexShrink: 0,
+              fontSize: 11,
+              lineHeight: '18px',
+              padding: '0 6px',
+              borderRadius: token.borderRadiusSM || 4,
+            }}
+          >
+            Expired
+          </Tag>
+        )}
+      </div>
       <div>
         <Text
           style={{
@@ -229,6 +275,22 @@ export function MyLeave({ actions, onNavigate }) {
     },
   ];
 
+  // Calculate total leave allocation and total remaining active leaves
+  const totalAllocation = (balances || []).reduce((sum, b) => {
+    const used = days(b.consumedDays);
+    const remaining = days(b.remainingDays);
+    return sum + (used + remaining);
+  }, 0);
+
+  const totalRemainingActive = (balances || [])
+    .filter((b) => !b.expired)
+    .reduce((sum, b) => {
+      const remaining = days(b.remainingDays);
+      const pending = days(b.pendingDays);
+      const available = b.availableDays !== undefined ? days(b.availableDays) : Math.max(0, remaining - pending);
+      return sum + available;
+    }, 0);
+
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }} data-testid="panel-leave" className="fadeSlideUp">
       {balances && balances.length > 0 && (
@@ -253,6 +315,99 @@ export function MyLeave({ actions, onNavigate }) {
           }
           style={{ borderRadius: token.borderRadiusLG }}
         >
+          {/* Top Summary Cards: Total Allocation & Total Remaining (Active) */}
+          <Row gutter={[16, 16]} style={{ marginBottom: token.marginLG }}>
+            <Col xs={24} sm={12}>
+              <Card
+                variant="borderless"
+                className="saas-card card-lift"
+                data-testid="total-leave-allocation-card"
+                style={{
+                  borderRadius: token.borderRadiusLG,
+                  border: '1px solid rgba(186,230,253,0.6)',
+                  background: `linear-gradient(135deg, ${token.colorBgContainer} 0%, rgba(239,246,255,0.7) 100%)`,
+                }}
+                styles={{ body: { padding: '18px 24px' } }}
+              >
+                <Space size={16} align="center">
+                  <div
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: token.borderRadiusLG,
+                      background: '#eff6ff',
+                      border: '1px solid #bfdbfe',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#2563eb',
+                      fontSize: 24,
+                      flexShrink: 0,
+                    }}
+                  >
+                    <CalendarOutlined />
+                  </div>
+                  <div>
+                    <Text type="secondary" style={{ fontSize: token.fontSizeSM, display: 'block' }}>
+                      Total Leave Allocation
+                    </Text>
+                    <Text strong style={{ fontSize: token.fontSizeHeading2, lineHeight: 1.2 }}>
+                      {showDays(totalAllocation)}{' '}
+                      <span style={{ fontSize: token.fontSize, fontWeight: 'normal', color: token.colorTextSecondary }}>
+                        days
+                      </span>
+                    </Text>
+                  </div>
+                </Space>
+              </Card>
+            </Col>
+
+            <Col xs={24} sm={12}>
+              <Card
+                variant="borderless"
+                className="saas-card card-lift"
+                data-testid="total-remaining-active-card"
+                style={{
+                  borderRadius: token.borderRadiusLG,
+                  border: '1px solid rgba(187,247,208,0.6)',
+                  background: `linear-gradient(135deg, ${token.colorBgContainer} 0%, rgba(240,253,244,0.7) 100%)`,
+                }}
+                styles={{ body: { padding: '18px 24px' } }}
+              >
+                <Space size={16} align="center">
+                  <div
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: token.borderRadiusLG,
+                      background: '#f0fdf4',
+                      border: '1px solid #bbf7d0',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#16a34a',
+                      fontSize: 24,
+                      flexShrink: 0,
+                    }}
+                  >
+                    <ClockCircleOutlined />
+                  </div>
+                  <div>
+                    <Text type="secondary" style={{ fontSize: token.fontSizeSM, display: 'block' }}>
+                      Total Remaining (Active)
+                    </Text>
+                    <Text strong style={{ fontSize: token.fontSizeHeading2, lineHeight: 1.2, color: token.colorText }}>
+                      {showDays(totalRemainingActive)}{' '}
+                      <span style={{ fontSize: token.fontSize, fontWeight: 'normal', color: token.colorTextSecondary }}>
+                        days
+                      </span>
+                    </Text>
+                  </div>
+                </Space>
+              </Card>
+            </Col>
+          </Row>
+
           <Row gutter={[16, 16]} align="stretch">
             {[...balances]
               .sort((a, b) => Number(Boolean(a.expired)) - Number(Boolean(b.expired)))

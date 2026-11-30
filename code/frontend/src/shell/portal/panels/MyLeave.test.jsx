@@ -51,7 +51,7 @@ describe('Portal panels read the fields the server sends (W-25)', () => {
     expect(screen.queryByText('2026-10-05')).toBeNull();
     // The balance card and the request row both name the type, from the balance.
     expect(screen.getAllByText('Casual Leave').length).toBe(2);
-    expect(screen.getByText('10')).toBeDefined();
+    expect(screen.getAllByText('10').length).toBeGreaterThanOrEqual(1);
     // Each balance is an equal-height card with a meter of days used out of the total (D-53).
     expect(screen.getByText('Used: 2 of 12 days')).toBeDefined();
     const card = screen.getByTestId('leave-balance-card');
@@ -98,7 +98,7 @@ describe('Portal panels read the fields the server sends (W-25)', () => {
     render(<MyLeave />);
 
     await waitFor(() => expect(screen.getByTestId('leave-balance-card')).toBeDefined());
-    expect(screen.getByText('9')).toBeDefined();
+    expect(screen.getAllByText('9').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('3 pending')).toBeDefined();
   });
 
@@ -114,5 +114,27 @@ describe('Portal panels read the fields the server sends (W-25)', () => {
     await waitFor(() => expect(screen.getByText('Leave Balance')).toBeDefined());
     fireEvent.click(screen.getByText('Leave Balance'));
     expect(handleNavigate).toHaveBeenCalledWith('/me/leave-balance');
+  });
+
+  it('D-141: MyLeave renders Total Leave Allocation and Total Remaining (Active) summary cards', async () => {
+    vi.spyOn(portalService, 'getLeaveRequests').mockResolvedValue({ content: [], totalElements: 0 });
+    vi.spyOn(portalService, 'getLeaveBalances').mockResolvedValue([
+      { leaveTypeId: 't-sl', leaveTypeName: 'Sick Leave', consumedDays: 1, remainingDays: 2, expired: false },
+      { leaveTypeId: 't-cl', leaveTypeName: 'Casual Leave', consumedDays: 4, remainingDays: 0, expired: false },
+      { leaveTypeId: 't-el', leaveTypeName: 'Earned Leave', consumedDays: 0, remainingDays: 6, expired: false },
+      { leaveTypeId: 't-co', leaveTypeName: 'Comp Off', consumedDays: 5, remainingDays: 3, pendingDays: 3, availableDays: 0, expired: false },
+      { leaveTypeId: 't-pl', leaveTypeName: 'PL Probationary', consumedDays: 3, remainingDays: 3, expired: true },
+    ]);
+
+    render(<MyLeave />);
+
+    await waitFor(() => expect(screen.getByTestId('total-leave-allocation-card')).toBeDefined());
+    const allocCard = screen.getByTestId('total-leave-allocation-card');
+    expect(allocCard.textContent).toContain('Total Leave Allocation');
+    expect(allocCard.textContent).toContain('27');
+
+    const remCard = screen.getByTestId('total-remaining-active-card');
+    expect(remCard.textContent).toContain('Total Remaining (Active)');
+    expect(remCard.textContent).toContain('8');
   });
 });
