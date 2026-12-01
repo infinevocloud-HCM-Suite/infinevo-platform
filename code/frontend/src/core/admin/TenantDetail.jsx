@@ -20,6 +20,9 @@ import {
 import { applyResultText } from './countryTemplates.js';
 import { formatDate, formatDateTime, statusLabel } from '@shared/ui/format.js';
 
+// W-114.24: token counts in Indian grouping (1,24,500).
+const countFormat = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+
 /** The user invitation form: the Invitations tab of Users & access (`core.users`, W-73.4). */
 export const INVITATION_FORM_PATH = '/users?tab=invitations';
 
@@ -66,6 +69,9 @@ export function TenantDetail() {
   // The AI helper card's draft (W-114.1). Missing fields read as off and no cap, so the card works
   // against a backend that does not send them yet.
   const [aiDraft, setAiDraft] = useState({ enabled: false, monthlyRequestCap: null });
+  // How this customer's users rated the helper's answers (W-114.25). Null hides the line: the call
+  // failed, or the backend does not have the endpoint yet.
+  const [aiFeedback, setAiFeedback] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -96,6 +102,22 @@ export function TenantDetail() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    let current = true;
+    setAiFeedback(null);
+    (async () => {
+      try {
+        const counts = await tenantService.aiFeedback(id);
+        if (current && Number.isFinite(counts?.up) && Number.isFinite(counts?.down)) setAiFeedback(counts);
+      } catch {
+        // The line is extra; the card works without it.
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [id]);
 
   const retry = () => {
     setLoading(true);
@@ -206,7 +228,22 @@ export function TenantDetail() {
   const aiSavedOn = tenant.ai_enabled === true;
   const aiSavedCap = typeof tenant.ai_monthly_request_cap === 'number' ? tenant.ai_monthly_request_cap : null;
   const aiUsed = Number(tenant.ai_usage_this_month ?? 0);
+  // W-114.24: this month's tokens and estimated cost. Missing fields read as 0, so the card works
+  // against an older backend. The tags are worked out from the live numbers on every load.
+  const aiTokensIn = Number(tenant.ai_input_tokens_this_month ?? 0);
+  const aiTokensOut = Number(tenant.ai_output_tokens_this_month ?? 0);
+  const aiCost = tenant.ai_estimated_cost_this_month ?? '0.00';
+  const aiCurrency = tenant.ai_cost_currency ?? 'USD';
+  const aiCapReached = aiSavedCap !== null && aiUsed >= aiSavedCap;
+  const aiNearCap = aiSavedCap !== null && !aiCapReached && aiUsed >= Math.ceil((aiSavedCap * 4) / 5);
   const aiCapMissing = aiDraft.enabled && typeof aiDraft.monthlyRequestCap !== 'number';
+  const aiRatedLine = aiFeedback
+    ? `Answers rated: ${countFormat.format(aiFeedback.up)} up · ${countFormat.format(aiFeedback.down)} down` +
+      (aiFeedback.down > 0
+        ? ` (${countFormat.format(Number(aiFeedback.downByReason?.WRONG_FIGURE ?? 0))} wrong figure · ` +
+          `${countFormat.format(Number(aiFeedback.downByReason?.DID_NOT_ANSWER ?? 0))} did not answer)`
+        : '')
+    : null;
 
   const applyAi = async ({ enabled, monthlyRequestCap }) => {
     setBusy(true);
@@ -404,6 +441,13 @@ export function TenantDetail() {
                   ? `Used this month: ${aiUsed} of ${aiSavedCap}`
                   : `Used this month: ${aiUsed}`}
               </Typography.Text>
+              {aiNearCap && <Tag color="orange">80% of the cap used</Tag>}
+              {aiCapReached && <Tag color="red">Cap reached</Tag>}
+              <Typography.Text>
+                {`Tokens this month: ${countFormat.format(aiTokensIn)} in · ${countFormat.format(aiTokensOut)} out`}
+              </Typography.Text>
+              <Typography.Text>{`Estimated cost this month: ${aiCurrency} ${aiCost}`}</Typography.Text>
+              {aiRatedLine && <Typography.Text>{aiRatedLine}</Typography.Text>}
               <Button
                 type="primary"
                 id="btn-save-ai"

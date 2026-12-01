@@ -61,6 +61,13 @@ describe('tenantService', () => {
     );
   });
 
+  it('aiFeedback GETs /v1/tenants/{id}/ai-feedback without the impersonation header (W-114.25)', async () => {
+    const counts = { up: 41, down: 6, downByReason: { WRONG_FIGURE: 2, DID_NOT_ANSWER: 3, OTHER: 0, NONE: 1 } };
+    apiClient.get.mockResolvedValueOnce({ data: counts });
+    expect(await tenantService.aiFeedback('t1')).toEqual(counts);
+    expect(apiClient.get).toHaveBeenCalledWith('/v1/tenants/t1/ai-feedback', { skipImpersonation: true });
+  });
+
   it('getSummary GETs /v1/tenants/summary without the impersonation header (W-73.2)', async () => {
     const summary = { total: 2, byStatus: { ACTIVE: 2 }, recent: [], waitingForAdmin: [] };
     apiClient.get.mockResolvedValueOnce({ data: summary });

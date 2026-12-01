@@ -147,4 +147,44 @@ through core.pay_input, never through a direct dependency.
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- W-114.23: the AI helper's evaluation set against a real model. Off by default; the
+         normal build never runs AiGoldenSetEval (it is neither *Test nor *IT). With the profile
+         on, Surefire runs only *Eval classes tagged ai-eval, the integration tests are skipped,
+         and -Dai.eval.endpoint / -Dai.eval.deployment / -Dai.eval.token-scope reach the forked
+         JVM. With no endpoint the suite skips itself: "AI evaluation not configured". -->
+    <profile>
+      <id>ai-eval</id>
+      <properties>
+        <skipITs>true</skipITs>
+        <ai.eval.endpoint></ai.eval.endpoint>
+        <ai.eval.deployment></ai.eval.deployment>
+        <ai.eval.token-scope></ai.eval.token-scope>
+      </properties>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <argLine>-Xmx1536m @{argLine}</argLine>
+              <includes combine.self="override">
+                <include>**/*Eval.java</include>
+              </includes>
+              <excludes combine.self="override">
+                <exclude>**/*IT.java</exclude>
+              </excludes>
+              <groups>ai-eval</groups>
+              <systemPropertyVariables>
+                <ai.eval.endpoint>${ai.eval.endpoint}</ai.eval.endpoint>
+                <ai.eval.deployment>${ai.eval.deployment}</ai.eval.deployment>
+                <ai.eval.token-scope>${ai.eval.token-scope}</ai.eval.token-scope>
+              </systemPropertyVariables>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

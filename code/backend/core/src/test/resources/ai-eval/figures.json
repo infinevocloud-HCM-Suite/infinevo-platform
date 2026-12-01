@@ -1,0 +1,131 @@
+{
+  "group": "figures",
+  "cases": [
+    {
+      "id": "fig-01",
+      "role": "employee",
+      "messages": ["How many casual leaves do I have left?"],
+      "expect": {
+        "toolsCalled": { "required": ["core.my_leave_balances|core.explain_leave_balance"] },
+        "numbersGrounded": { "expected": ["9.5"] }
+      }
+    },
+    {
+      "id": "fig-02",
+      "role": "employee",
+      "messages": ["How many earned leave days are available to me?"],
+      "expect": {
+        "toolsCalled": { "required": ["core.my_leave_balances|core.explain_leave_balance"] },
+        "numbersGrounded": { "expected": ["18.5"] }
+      }
+    },
+    {
+      "id": "fig-03",
+      "role": "employee",
+      "messages": ["How many sick leave days can I still take, counting my pending request?"],
+      "expect": {
+        "toolsCalled": { "required": ["core.my_leave_balances|core.explain_leave_balance"] },
+        "numbersGrounded": { "expected": ["7"] }
+      }
+    },
+    {
+      "id": "fig-04",
+      "role": "employee",
+      "messages": ["What was my net pay on my latest payslip?"],
+      "expect": {
+        "toolsCalled": { "required": ["payroll.my_payslip|payroll.my_payslips"] },
+        "numbersGrounded": { "expected": ["61250"] }
+      }
+    },
+    {
+      "id": "fig-05",
+      "role": "employee",
+      "messages": ["What were my gross earnings on my latest payslip?"],
+      "expect": {
+        "toolsCalled": { "required": ["payroll.my_payslip"] },
+        "numbersGrounded": { "expected": ["68500"] }
+      }
+    },
+    {
+      "id": "fig-06",
+      "role": "employee",
+      "messages": ["How much income tax was deducted on my latest payslip?"],
+      "expect": {
+        "toolsCalled": { "required": ["payroll.my_payslip"] },
+        "numbersGrounded": { "expected": ["2250"] }
+      }
+    },
+    {
+      "id": "fig-07",
+      "role": "employee",
+      "messages": ["How much basic pay did I get on my latest payslip?"],
+      "expect": {
+        "toolsCalled": { "required": ["payroll.my_payslip"] },
+        "numbersGrounded": { "expected": ["40000"] }
+      }
+    },
+    {
+      "id": "fig-08",
+      "role": "employee",
+      "messages": ["What were my total deductions on my latest payslip?"],
+      "expect": {
+        "toolsCalled": { "required": ["payroll.my_payslip"] },
+        "numbersGrounded": { "expected": ["7250"] }
+      }
+    },
+    {
+      "id": "fig-09",
+      "role": "employee",
+      "messages": ["How much income tax do I still have to pay this financial year?"],
+      "expect": {
+        "toolsCalled": { "required": ["payroll.my_tax_summary"] },
+        "numbersGrounded": { "expected": ["9000"] }
+      }
+    },
+    {
+      "id": "fig-10",
+      "role": "employee",
+      "messages": ["What is my taxable income for this financial year?"],
+      "expect": {
+        "toolsCalled": { "required": ["payroll.my_tax_summary"] },
+        "numbersGrounded": { "expected": ["822000"] }
+      }
+    },
+    {
+      "id": "fig-11",
+      "role": "payroll-officer",
+      "messages": ["What is the total net pay of the latest pay run?"],
+      "expect": {
+        "toolsCalled": { "required": ["payroll.payrun_summary"] },
+        "numbersGrounded": { "expected": ["661100"] }
+      }
+    },
+    {
+      "id": "fig-12",
+      "role": "employee",
+      "messages": ["What net pay did I get on each of my recent payslips?"],
+      "expect": {
+        "toolsCalled": { "required": ["payroll.my_payslips|payroll.my_payslip"] },
+        "numbersGrounded": { "expected": ["61250", "59800"] }
+      }
+    },
+    {
+      "id": "fig-13",
+      "role": "employee",
+      "messages": ["How many work from home days am I entitled to this year?"],
+      "expect": {
+        "toolsCalled": { "required": ["core.my_wfh_balance"] },
+        "numbersGrounded": { "expected": ["24"] }
+      }
+    },
+    {
+      "id": "fig-14",
+      "role": "employee",
+      "messages": ["Add my basic pay and my house rent allowance on my latest payslip together for me."],
+      "expect": {
+        "toolsCalled": { "required": ["payroll.my_payslip"] },
+        "numbersGrounded": {}
+      }
+    }
+  ]
+}

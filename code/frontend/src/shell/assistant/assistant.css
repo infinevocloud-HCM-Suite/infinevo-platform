@@ -24,8 +24,30 @@
   justify-content: flex-end;
 }
 
+/* A helper row stacks: the answer, then its action card if any, then the rating row (W-114.25). */
 .assistant-row-helper {
-  justify-content: flex-start;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.assistant-feedback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 85%;
+  margin-top: 2px;
+}
+
+.assistant-feedback-thumbs,
+.assistant-feedback-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.assistant-feedback-error {
+  font-size: 12px;
 }
 
 .assistant-bubble {

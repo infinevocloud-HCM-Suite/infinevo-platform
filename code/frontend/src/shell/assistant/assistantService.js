@@ -108,6 +108,25 @@ export const assistantService = {
   },
 
   /**
+   * `PUT /api/v1/ai/messages/{messageId}/feedback` with `{ rating, reasonCode }` (W-114.25) → the saved
+   * `{ rating, reasonCode }`. `rating` is `UP` or `DOWN`; `reasonCode` goes only with `DOWN` and may be
+   * left out. Nothing typed is ever sent: a rating has no text.
+   */
+  async setFeedback(messageId, rating, reasonCode) {
+    return bodyOf(
+      await apiClient.put(
+        `/v1/ai/messages/${encodeURIComponent(messageId)}/feedback`,
+        reasonCode ? { rating, reasonCode } : { rating },
+      ),
+    );
+  },
+
+  /** `DELETE /api/v1/ai/messages/{messageId}/feedback` (W-114.25): takes the rating back. */
+  async removeFeedback(messageId) {
+    await apiClient.delete(`/v1/ai/messages/${encodeURIComponent(messageId)}/feedback`);
+  },
+
+  /**
    * `GET /api/v1/ai/starters` (W-114.22) → up to six `{ id, label, prompt, kind }`: the suggested questions and
    * tasks this user can really ask. Anything malformed is dropped.
    */

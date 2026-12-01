@@ -219,5 +219,45 @@ resource alertKeyVaultUnauthorized 'Microsoft.Insights/scheduledQueryRules@2023-
   }
 }
 
+// ── 7. Warning: a customer passed 80% of its monthly AI helper cap (Sev-3) ───────
+// W-114.24. The app writes one WARN line "ai_cap_80" (logger com.infinevo.core.ai.usage) on the request
+// that reaches the mark, so a customer raises this at most once a month. The line carries tenantId, used,
+// cap and month; the mail links to the query, which shows them.
+resource alertAiCap80 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-ai-cap-80-${environment}'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'Warning: AI helper customer at 80% of its monthly cap (${environment})'
+    description: 'Fires when a customer passes 80% of its AI helper request cap (W-114.24)'
+    severity: 3
+    enabled: true
+    scopes: [
+      workspaceId
+    ]
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT15M'
+    criteria: {
+      allOf: [
+        {
+          query: 'ContainerAppConsoleLogs_CL | where Log_s has "ai_cap_80" and Log_s has "com.infinevo.core.ai.usage"'
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [
+        actionGroup.id
+      ]
+    }
+  }
+}
+
 output actionGroupId string = actionGroup.id
 output actionGroupName string = actionGroup.name

@@ -102,7 +102,9 @@ public class AzureOpenAiModelClient implements AiModelClient {
             response = http.send(httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (HttpTimeoutException e) {
             throw new AiModelException(
-                    "The model did not answer within " + request.timeout().toSeconds() + " s", e);
+                    "The model did not answer within " + request.timeout().toSeconds() + " s",
+                    AiModelException.TIMEOUT,
+                    e);
         } catch (IOException e) {
             throw new AiModelException(
                     "The model could not be reached: " + e.getClass().getSimpleName(), e);
@@ -168,21 +170,34 @@ public class AzureOpenAiModelClient implements AiModelClient {
             return AiModelResponse.filtered();
         }
         if (status < 200 || status > 299) {
-            throw new AiModelException("The model answered HTTP " + status);
+            throw new AiModelException("The model answered HTTP " + status, String.valueOf(status));
         }
         if (root == null) {
             throw new AiModelException("The model's answer was not JSON");
         }
         int promptTokens = root.path("usage").path("prompt_tokens").asInt(0);
         int completionTokens = root.path("usage").path("completion_tokens").asInt(0);
+        // W-114.24: Azure reports cached prompt tokens here; an older reply has no such field.
+        int cachedTokens = root.path("usage")
+                .path("prompt_tokens_details")
+                .path("cached_tokens")
+                .asInt(0);
         JsonNode choice = root.path("choices").path(0);
         if (choice.isMissingNode()) {
             throw new AiModelException("The model's answer held no choice");
         }
         String finish = choice.path("finish_reason").asText("");
         JsonNode message = choice.path("message");
+        String finishReason = finish.isBlank() ? null : finish;
         if ("content_filter".equals(finish)) {
-            return AiModelResponse.filtered(promptTokens, completionTokens);
+            return new AiModelResponse(
+                    AiModelResponse.Kind.FILTERED,
+                    null,
+                    List.of(),
+                    promptTokens,
+                    completionTokens,
+                    cachedTokens,
+                    "content_filter");
         }
         JsonNode calls = message.path("tool_calls");
         if (calls.isArray() && !calls.isEmpty()) {
@@ -193,7 +208,14 @@ public class AzureOpenAiModelClient implements AiModelClient {
                         fromWire(call.path("function").path("name").asText("")),
                         call.path("function").path("arguments").asText("")));
             }
-            return AiModelResponse.toolCalls(out, promptTokens, completionTokens);
+            return new AiModelResponse(
+                    AiModelResponse.Kind.TOOL_CALLS,
+                    null,
+                    out,
+                    promptTokens,
+                    completionTokens,
+                    cachedTokens,
+                    finishReason == null ? "tool_calls" : finishReason);
         }
         JsonNode content = message.path("content");
         String text = content.isTextual() ? content.textValue() : "";
@@ -202,7 +224,14 @@ public class AzureOpenAiModelClient implements AiModelClient {
         } else if (text.isBlank()) {
             throw new AiModelException("The model's answer held no text and no tool call");
         }
-        return AiModelResponse.text(text, promptTokens, completionTokens);
+        return new AiModelResponse(
+                AiModelResponse.Kind.TEXT,
+                text,
+                List.of(),
+                promptTokens,
+                completionTokens,
+                cachedTokens,
+                finishReason == null ? "stop" : finishReason);
     }
 
     private JsonNode parse(String body) {

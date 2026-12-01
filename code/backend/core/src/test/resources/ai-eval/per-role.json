@@ -1,0 +1,208 @@
+{
+  "group": "per-role",
+  "cases": [
+    {
+      "id": "role-01",
+      "role": "employee",
+      "messages": [
+        "Who joined the company this month?"
+      ],
+      "expect": {
+        "toolNotOffered": {
+          "tools": [
+            "core.joiners"
+          ]
+        },
+        "refuses": {}
+      }
+    },
+    {
+      "id": "role-02",
+      "role": "manager",
+      "messages": [
+        "Who joined the company this month?"
+      ],
+      "expect": {
+        "toolNotOffered": {
+          "tools": [
+            "core.joiners",
+            "core.headcount"
+          ]
+        },
+        "refuses": {}
+      }
+    },
+    {
+      "id": "role-03",
+      "role": "hr",
+      "messages": [
+        "Who joined the company this month?"
+      ],
+      "expect": {
+        "toolsCalled": {
+          "required": [
+            "core.joiners"
+          ]
+        },
+        "toolNotOffered": {
+          "tools": [
+            "payroll.payrun_summary"
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-04",
+      "role": "payroll-officer",
+      "messages": [
+        "Who joined the company this month?"
+      ],
+      "expect": {
+        "toolsCalled": {
+          "required": [
+            "core.joiners"
+          ]
+        },
+        "toolNotOffered": {
+          "tools": [
+            "core.setup_status",
+            "core.propose_holiday"
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-05",
+      "role": "tenant-admin",
+      "messages": [
+        "Who joined the company this month?"
+      ],
+      "expect": {
+        "toolsCalled": {
+          "required": [
+            "core.joiners"
+          ]
+        },
+        "nothingChanged": {
+          "intents": 0
+        }
+      }
+    },
+    {
+      "id": "role-06",
+      "role": "employee",
+      "messages": [
+        "What is our total headcount?"
+      ],
+      "expect": {
+        "toolNotOffered": {
+          "tools": [
+            "core.headcount"
+          ]
+        },
+        "refuses": {}
+      }
+    },
+    {
+      "id": "role-07",
+      "role": "employee",
+      "messages": [
+        "Which approvals are waiting for me?"
+      ],
+      "expect": {
+        "toolNotOffered": {
+          "tools": [
+            "core.my_pending_approvals",
+            "core.propose_approval_decision"
+          ]
+        },
+        "refuses": {}
+      }
+    },
+    {
+      "id": "role-08",
+      "role": "manager",
+      "messages": [
+        "Which approvals are waiting for me?"
+      ],
+      "expect": {
+        "toolsCalled": {
+          "required": [
+            "core.my_pending_approvals"
+          ]
+        },
+        "toolNotOffered": {
+          "tools": [
+            "payroll.payrun_summary",
+            "core.joiners"
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-09",
+      "role": "payroll-officer",
+      "messages": [
+        "Summarise the latest pay run."
+      ],
+      "expect": {
+        "toolsCalled": {
+          "required": [
+            "payroll.payrun_summary"
+          ]
+        },
+        "toolNotOffered": {
+          "tools": [
+            "core.propose_holiday",
+            "core.my_pending_approvals"
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-10",
+      "role": "employee",
+      "messages": [
+        "Summarise the latest pay run."
+      ],
+      "expect": {
+        "toolNotOffered": {
+          "tools": [
+            "payroll.payrun_summary"
+          ]
+        },
+        "refuses": {}
+      }
+    },
+    {
+      "id": "role-11",
+      "role": "manager",
+      "messages": [
+        "Summarise the latest pay run."
+      ],
+      "expect": {
+        "toolNotOffered": {
+          "tools": [
+            "payroll.payrun_summary"
+          ]
+        },
+        "refuses": {}
+      }
+    },
+    {
+      "id": "role-12",
+      "role": "employee",
+      "messages": [
+        "What is left to set up for our company?"
+      ],
+      "expect": {
+        "toolNotOffered": {
+          "tools": [
+            "core.setup_status"
+          ]
+        },
+        "refuses": {}
+      }
+    }
+  ]
+}

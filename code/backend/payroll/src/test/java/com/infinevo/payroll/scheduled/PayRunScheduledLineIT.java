@@ -125,15 +125,28 @@ class PayRunScheduledLineIT extends AbstractIntegrationTest {
                         EmployeePayRunLineResponse::taxable)
                 .contains(tuple("ONE_TIME_PAYOUT", LineKind.EARNING, new BigDecimal("30000.0000"), true));
 
-        // The worked example's gross is 45,000; the bonus takes this employee to 75,000 and the other stays.
-        assertThat(lines.lines().stream()
-                        .filter(l -> l.lineKind() == LineKind.EARNING)
-                        .map(EmployeePayRunLineResponse::amount)
-                        .reduce(BigDecimal.ZERO, BigDecimal::add))
-                .isEqualByComparingTo("75000.0000");
-        assertThat(payRunService.lines(run.id(), second).lines())
+        // The two employees are paid alike, so the bonus is the whole difference: this one earns 30,000 more and
+        // the other stays. Compared with each other, not with a fixed figure: the worked example's gross is 45,000
+        // in most months, but a January run also pays the yearly bonus (PeriodicEarningRule), and "next month" is
+        // January every December.
+        EmployeePayRunLinesResponse otherLines = payRunService.lines(run.id(), second);
+        assertThat(otherLines.lines())
                 .extracting(EmployeePayRunLineResponse::componentCode)
                 .doesNotContain("ONE_TIME_PAYOUT");
-        assertThat(computed.totalGross()).isEqualByComparingTo("120000.0000");
+        BigDecimal withBonus = earnings(lines);
+        BigDecimal without = earnings(otherLines);
+        assertThat(withBonus.subtract(without)).isEqualByComparingTo("30000.0000");
+        assertThat(computed.totalGross()).isEqualByComparingTo(withBonus.add(without));
+        if (NEXT_MONTH.getMonthValue() != 1) {
+            assertThat(withBonus).isEqualByComparingTo("75000.0000");
+            assertThat(computed.totalGross()).isEqualByComparingTo("120000.0000");
+        }
+    }
+
+    private static BigDecimal earnings(EmployeePayRunLinesResponse lines) {
+        return lines.lines().stream()
+                .filter(l -> l.lineKind() == LineKind.EARNING)
+                .map(EmployeePayRunLineResponse::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }

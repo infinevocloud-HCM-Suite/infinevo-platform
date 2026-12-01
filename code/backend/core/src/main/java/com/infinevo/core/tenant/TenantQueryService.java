@@ -1,5 +1,6 @@
 package com.infinevo.core.tenant;
 
+import com.infinevo.core.ai.AiPriceProperties;
 import com.infinevo.core.subscription.SubscriptionStatus;
 import com.infinevo.shared.tenant.PlatformTenant;
 import java.sql.Array;
@@ -17,6 +18,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -72,6 +75,10 @@ public class TenantQueryService {
         boolean aiEnabled = rs.getBoolean("ai_enabled");
         Integer aiMonthlyRequestCap = rs.getObject("ai_monthly_request_cap", Integer.class);
         int aiUsageThisMonth = rs.getInt("ai_usage_this_month");
+        // W-114.24: V231 adds this month's token totals; the cost is added by the service from the price settings.
+        long aiInputTokens = rs.getLong("ai_input_tokens_this_month");
+        long aiOutputTokens = rs.getLong("ai_output_tokens_this_month");
+        long aiCachedInputTokens = rs.getLong("ai_cached_input_tokens_this_month");
 
         return new TenantOverview(
                 tenantId,
@@ -90,15 +97,48 @@ public class TenantQueryService {
                 supportPlan,
                 aiEnabled,
                 aiMonthlyRequestCap,
-                aiUsageThisMonth);
+                aiUsageThisMonth,
+                aiInputTokens,
+                aiOutputTokens,
+                aiCachedInputTokens,
+                null,
+                null);
     };
 
     private final JdbcTemplate jdbcTemplate;
     private final PlatformTenant platformTenant;
+    private final AiPriceProperties aiPrices;
 
-    public TenantQueryService(JdbcTemplate jdbcTemplate, PlatformTenant platformTenant) {
+    /**
+     * The price settings are asked for, not required: a context that holds the tenant package without the AI
+     * package (several integration tests) still starts, and reads the default prices.
+     */
+    @Autowired
+    public TenantQueryService(
+            JdbcTemplate jdbcTemplate, PlatformTenant platformTenant, ObjectProvider<AiPriceProperties> aiPrices) {
+        this(jdbcTemplate, platformTenant, aiPrices.getIfAvailable(() -> AiPriceProperties.DEFAULTS));
+    }
+
+    TenantQueryService(JdbcTemplate jdbcTemplate, PlatformTenant platformTenant, AiPriceProperties aiPrices) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");
         this.platformTenant = Objects.requireNonNull(platformTenant, "platformTenant must not be null");
+        this.aiPrices = Objects.requireNonNull(aiPrices, "aiPrices must not be null");
+    }
+
+    /** With the default AI prices. */
+    TenantQueryService(JdbcTemplate jdbcTemplate, PlatformTenant platformTenant) {
+        this(jdbcTemplate, platformTenant, AiPriceProperties.DEFAULTS);
+    }
+
+    /** Adds this month's estimated AI cost from the token totals and the price settings (W-114.24). */
+    private TenantOverview withCost(TenantOverview overview) {
+        String cost = AiCostEstimate.of(
+                        overview.aiInputTokensThisMonth(),
+                        overview.aiOutputTokensThisMonth(),
+                        overview.aiCachedInputTokensThisMonth(),
+                        aiPrices)
+                .toPlainString();
+        return overview.withAiCost(cost, aiPrices.currency());
     }
 
     /**
@@ -109,7 +149,9 @@ public class TenantQueryService {
     @Transactional(readOnly = true)
     public List<TenantOverview> list() {
         platformTenant.requirePlatformTenant();
-        return jdbcTemplate.query("SELECT * FROM core.list_tenants()", ROW_MAPPER);
+        return jdbcTemplate.query("SELECT * FROM core.list_tenants()", ROW_MAPPER).stream()
+                .map(this::withCost)
+                .toList();
     }
 
     /** How many tenants the dashboard's "Recent tenants" table shows (W-73.2 §2). */
@@ -185,6 +227,33 @@ public class TenantQueryService {
         Objects.requireNonNull(id, "tenantId must not be null");
         platformTenant.requirePlatformTenant();
         List<TenantOverview> results = jdbcTemplate.query("SELECT * FROM core.get_tenant_overview(?)", ROW_MAPPER, id);
+        if (results.isEmpty()) {
+            throw new TenantNotFoundException(id);
+        }
+        return withCost(results.get(0));
+    }
+
+    /**
+     * How the customer's users rated the helper answers (W-114.25): numbers only, from the cross-tenant
+     * {@code SECURITY DEFINER} read {@code core.ai_feedback_counts(uuid)} (V232). Platform tenant only.
+     *
+     * @throws TenantNotFoundException if the tenant does not exist
+     */
+    @Transactional(readOnly = true)
+    public AiFeedbackCounts aiFeedbackCounts(UUID id) {
+        Objects.requireNonNull(id, "tenantId must not be null");
+        platformTenant.requirePlatformTenant();
+        List<AiFeedbackCounts> results = jdbcTemplate.query(
+                "SELECT * FROM core.ai_feedback_counts(?)",
+                (rs, rowNum) -> {
+                    Map<String, Long> downByReason = new LinkedHashMap<>();
+                    downByReason.put("WRONG_FIGURE", rs.getLong("down_wrong_figure"));
+                    downByReason.put("DID_NOT_ANSWER", rs.getLong("down_did_not_answer"));
+                    downByReason.put("OTHER", rs.getLong("down_other"));
+                    downByReason.put(AiFeedbackCounts.NO_REASON, rs.getLong("down_no_reason"));
+                    return new AiFeedbackCounts(rs.getLong("up"), rs.getLong("down"), downByReason);
+                },
+                id);
         if (results.isEmpty()) {
             throw new TenantNotFoundException(id);
         }

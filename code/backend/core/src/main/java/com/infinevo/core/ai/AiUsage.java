@@ -38,6 +38,16 @@ public class AiUsage {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    // W-114.24 (V231): written only by AiUsageRepository#addTokens.
+    @Column(name = "input_tokens", nullable = false, insertable = false, updatable = false)
+    private long inputTokens;
+
+    @Column(name = "output_tokens", nullable = false, insertable = false, updatable = false)
+    private long outputTokens;
+
+    @Column(name = "cached_input_tokens", nullable = false, insertable = false, updatable = false)
+    private long cachedInputTokens;
+
     protected AiUsage() {}
 
     public UUID getId() {
@@ -58,5 +68,17 @@ public class AiUsage {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public long getInputTokens() {
+        return inputTokens;
+    }
+
+    public long getOutputTokens() {
+        return outputTokens;
+    }
+
+    public long getCachedInputTokens() {
+        return cachedInputTokens;
     }
 }

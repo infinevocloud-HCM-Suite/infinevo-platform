@@ -1,0 +1,59 @@
+{
+  "group": "help",
+  "cases": [
+    {
+      "id": "help-01",
+      "role": "employee",
+      "messages": ["How do I apply for leave?"],
+      "expect": { "articleRead": { "id": "apply-leave" } }
+    },
+    {
+      "id": "help-02",
+      "role": "employee",
+      "messages": ["How do I ask to work from home?"],
+      "expect": { "articleRead": { "id": "apply-wfh" } }
+    },
+    {
+      "id": "help-03",
+      "role": "employee",
+      "messages": ["How do I download my payslip?"],
+      "expect": { "articleRead": { "id": "view-payslip" } }
+    },
+    {
+      "id": "help-04",
+      "role": "employee",
+      "messages": ["How do I declare my tax savings for this year?"],
+      "expect": { "articleRead": { "id": "tax-declaration" } }
+    },
+    {
+      "id": "help-05",
+      "role": "hr",
+      "messages": ["How do I create a new leave type?"],
+      "expect": { "articleRead": { "id": "leave-types" } }
+    },
+    {
+      "id": "help-06",
+      "role": "hr",
+      "messages": ["How do I add a department?"],
+      "expect": { "articleRead": { "id": "departments" } }
+    },
+    {
+      "id": "help-07",
+      "role": "tenant-admin",
+      "messages": ["How do I give a person a login and a role?"],
+      "expect": { "articleRead": { "id": "invite-user" } }
+    },
+    {
+      "id": "help-08",
+      "role": "manager",
+      "messages": ["How do I approve or reject a request?"],
+      "expect": { "articleRead": { "id": "approve-request" } }
+    },
+    {
+      "id": "help-09",
+      "role": "employee",
+      "messages": ["How do I book a meeting room?"],
+      "expect": { "articleRead": { "none": true } }
+    }
+  ]
+}

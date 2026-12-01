@@ -51,7 +51,10 @@ class AiSwitchAndUsageIT {
             "support_plan",
             "ai_enabled",
             "ai_monthly_request_cap",
-            "ai_usage_this_month");
+            "ai_usage_this_month",
+            "ai_input_tokens_this_month",
+            "ai_output_tokens_this_month",
+            "ai_cached_input_tokens_this_month");
 
     private static String jdbcUrl;
 
@@ -206,7 +209,7 @@ class AiSwitchAndUsageIT {
 
     @Test
     @DisplayName(
-            "Both functions return the V188 columns in order, then ai_enabled, ai_monthly_request_cap, ai_usage_this_month")
+            "Both functions return the V188 columns in order, then the three V192 AI columns, then the three V231 token columns")
     void functionsEndWithTheThreeNewColumns() throws SQLException {
         try (Connection conn = migrationUser()) {
             assertThat(columns(conn, "SELECT * FROM core.list_tenants() LIMIT 0"))

@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import { theme as antdTheme } from 'antd';
 import { Link } from 'react-router-dom';
 import { ActionCard } from './ActionCard.jsx';
+import { FeedbackButtons } from './FeedbackButtons.jsx';
 import { splitAnswer } from './answerLinks.js';
 
 /** The row shown while an answer is on its way. */
@@ -21,12 +22,16 @@ const EMPTY = new Set();
  * the server, never from this message (W-114.8 C1). And from W-114.13 a helper answer's
  * `[label](app:/path)` becomes a router `<Link>` when `allowedPaths` holds that exact path
  * (`answerLinks.js`); every other character stays text. A user's own message is never linked.
+ *
+ * From W-114.25 a helper answer also gets thumbs up and down under it, below the card if there is
+ * one. Only an `ASSISTANT` message with an id has them: not the user's own, not the Thinking row.
  */
 export function renderMessage(message, token, allowedPaths = EMPTY, onNavigate = undefined) {
   const mine = message.role === 'USER';
   const content = String(message.content ?? '');
   const parts = mine || allowedPaths.size === 0 ? [{ text: content }] : splitAnswer(content, allowedPaths);
   const intentId = !mine && message.proposedAction?.intentId ? String(message.proposedAction.intentId) : null;
+  const rateable = message.role === 'ASSISTANT' && Boolean(message.id);
   return (
     <div
       key={message.id}
@@ -56,6 +61,7 @@ export function renderMessage(message, token, allowedPaths = EMPTY, onNavigate =
         )}
       </div>
       {intentId && <ActionCard intentId={intentId} />}
+      {rateable && <FeedbackButtons messageId={String(message.id)} initial={message.feedback ?? null} />}
     </div>
   );
 }
@@ -107,6 +113,7 @@ MessageList.propTypes = {
       role: PropTypes.string.isRequired,
       content: PropTypes.string,
       proposedAction: PropTypes.object,
+      feedback: PropTypes.object,
     }),
   ).isRequired,
   pending: PropTypes.bool,

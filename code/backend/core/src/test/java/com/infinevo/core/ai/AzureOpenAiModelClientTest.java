@@ -203,6 +203,67 @@ class AzureOpenAiModelClientTest {
     }
 
     @Test
+    @DisplayName("W-114.24: usage.prompt_tokens_details.cached_tokens is read; the finish reason is kept")
+    void cachedTokensRead() {
+        reply =
+                """
+                {"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Hi"}}],
+                 "usage":{"prompt_tokens":1200,"completion_tokens":150,
+                          "prompt_tokens_details":{"cached_tokens":1024}}}
+                """;
+        AiModelResponse response = client.send(request(List.of()));
+
+        assertThat(response.promptTokens()).isEqualTo(1200);
+        assertThat(response.completionTokens()).isEqualTo(150);
+        assertThat(response.cachedPromptTokens()).isEqualTo(1024);
+        assertThat(response.finishReason()).isEqualTo("stop");
+    }
+
+    @Test
+    @DisplayName("W-114.24: a reply without cached_tokens gives 0")
+    void cachedTokensAbsent() {
+        reply = textReply("You have 12 days.", "stop");
+
+        assertThat(client.send(request(List.of())).cachedPromptTokens()).isZero();
+    }
+
+    @Test
+    @DisplayName("W-114.24: the filter stop says where it was - the question (400) or the answer (finish_reason)")
+    void filterStopKind() {
+        reply =
+                """
+                {"choices":[{"finish_reason":"content_filter","message":{"role":"assistant","content":null}}]}
+                """;
+        assertThat(client.send(request(List.of())).filterStop()).isEqualTo("answer");
+
+        status = 400;
+        reply = "{\"error\":{\"code\":\"content_filter\",\"message\":\"filtered\"}}";
+        assertThat(client.send(request(List.of())).filterStop()).isEqualTo("question");
+    }
+
+    @Test
+    @DisplayName("W-114.24: an HTTP error carries its status as the error kind; a timeout carries timeout")
+    void errorKind() {
+        status = 503;
+        reply = "{\"error\":{\"code\":\"other\"}}";
+        assertThatThrownBy(() -> client.send(request(List.of())))
+                .isInstanceOfSatisfying(
+                        AiModelException.class, e -> assertThat(e.errorKind()).isEqualTo("503"));
+
+        status = 200;
+        delayMillis = 2000;
+        reply = textReply("late", "stop");
+        assertThatThrownBy(() -> client.send(new AiModelRequest(
+                        "Be helpful.",
+                        List.of(AiModelRequest.Message.user("Hi")),
+                        List.of(),
+                        1024,
+                        Duration.ofMillis(300))))
+                .isInstanceOfSatisfying(
+                        AiModelException.class, e -> assertThat(e.errorKind()).isEqualTo(AiModelException.TIMEOUT));
+    }
+
+    @Test
     @DisplayName("finish_reason length: the text ends with the cut-short note")
     void lengthCut() {
         reply = textReply("You have", "length");

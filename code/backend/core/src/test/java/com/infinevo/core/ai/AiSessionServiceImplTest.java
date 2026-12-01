@@ -50,6 +50,7 @@ class AiSessionServiceImplTest {
     private final List<AiActionIntent> intentStore = new ArrayList<>();
 
     private AiSessionRepository sessions;
+    private AiMessageFeedbackRepository feedback;
     private EmployeeService employeeService;
     private AiSessionServiceImpl service;
 
@@ -100,7 +101,10 @@ class AiSessionServiceImplTest {
         employeeService = mock(EmployeeService.class);
         when(employeeService.currentEmployee()).thenReturn(Optional.empty());
 
-        service = new AiSessionServiceImpl(sessions, messages, intents, employeeService);
+        feedback = mock(AiMessageFeedbackRepository.class);
+        when(feedback.findByTenantIdAndMessageIdIn(any(), anyCollection())).thenReturn(List.of());
+
+        service = new AiSessionServiceImpl(sessions, messages, intents, feedback, employeeService);
     }
 
     @AfterEach

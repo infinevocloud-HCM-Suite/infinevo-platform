@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -39,4 +40,27 @@ public interface AiUsageRepository extends JpaRepository<AiUsage, UUID> {
             nativeQuery = true)
     Optional<Integer> countOne(
             @Param("tenantId") UUID tenantId, @Param("month") LocalDate month, @Param("cap") int cap);
+
+    /**
+     * Adds one request's tokens to the month's row (W-114.24). The row exists, because {@link #countOne} ran first
+     * for the same request; if the month turned between the two, nothing is written and 0 is answered.
+     *
+     * @return the rows updated, 0 or 1
+     */
+    @Transactional
+    @Modifying
+    @Query(
+            value = "UPDATE core.ai_usage"
+                    + " SET input_tokens = input_tokens + :input,"
+                    + " output_tokens = output_tokens + :output,"
+                    + " cached_input_tokens = cached_input_tokens + :cached,"
+                    + " updated_at = now()"
+                    + " WHERE tenant_id = :tenantId AND usage_month = :month",
+            nativeQuery = true)
+    int addTokens(
+            @Param("tenantId") UUID tenantId,
+            @Param("month") LocalDate month,
+            @Param("input") long input,
+            @Param("output") long output,
+            @Param("cached") long cached);
 }

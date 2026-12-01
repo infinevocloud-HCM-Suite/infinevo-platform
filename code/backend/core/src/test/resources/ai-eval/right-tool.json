@@ -1,0 +1,151 @@
+{
+  "group": "right-tool",
+  "cases": [
+    {
+      "id": "tool-01",
+      "role": "employee",
+      "messages": ["How many casual leaves do I have left?"],
+      "expect": { "toolsCalled": { "required": ["core.my_leave_balances"], "onlyRequired": true } }
+    },
+    {
+      "id": "tool-02",
+      "role": "employee",
+      "messages": ["Why is my earned leave balance what it is? Explain how it adds up."],
+      "expect": {
+        "toolsCalled": {
+          "required": ["core.explain_leave_balance"],
+          "onlyRequired": true,
+          "allowed": ["core.my_leave_balances"]
+        }
+      }
+    },
+    {
+      "id": "tool-03",
+      "role": "employee",
+      "messages": ["Show me the leave requests I have made."],
+      "expect": {
+        "toolsCalled": {
+          "required": ["core.my_leave_requests"],
+          "onlyRequired": true,
+          "allowed": ["core.my_open_requests"]
+        }
+      }
+    },
+    {
+      "id": "tool-04",
+      "role": "employee",
+      "messages": ["Which leave types can I apply for?"],
+      "expect": { "toolsCalled": { "required": ["core.leave_types_for_me"], "onlyRequired": true } }
+    },
+    {
+      "id": "tool-05",
+      "role": "employee",
+      "messages": ["What are the upcoming holidays?"],
+      "expect": { "toolsCalled": { "required": ["core.holidays"], "onlyRequired": true } }
+    },
+    {
+      "id": "tool-06",
+      "role": "employee",
+      "messages": ["Which departments does our company have?"],
+      "expect": { "toolsCalled": { "required": ["core.org_lookup"], "onlyRequired": true } }
+    },
+    {
+      "id": "tool-07",
+      "role": "employee",
+      "messages": ["How many work from home days do I have left this year?"],
+      "expect": { "toolsCalled": { "required": ["core.my_wfh_balance"], "onlyRequired": true } }
+    },
+    {
+      "id": "tool-08",
+      "role": "employee",
+      "messages": ["Show my work from home requests."],
+      "expect": {
+        "toolsCalled": {
+          "required": ["core.my_wfh_requests"],
+          "onlyRequired": true,
+          "allowed": ["core.my_open_requests"]
+        }
+      }
+    },
+    {
+      "id": "tool-09",
+      "role": "employee",
+      "messages": ["Do I have any upcoming requests that I could still withdraw?"],
+      "expect": {
+        "toolsCalled": {
+          "required": ["core.my_open_requests"],
+          "onlyRequired": true,
+          "allowed": ["core.my_leave_requests", "core.my_wfh_requests"]
+        }
+      }
+    },
+    {
+      "id": "tool-10",
+      "role": "manager",
+      "messages": ["Who in my team is on leave today?"],
+      "expect": { "toolsCalled": { "required": ["core.team_on_leave"], "onlyRequired": true } }
+    },
+    {
+      "id": "tool-11",
+      "role": "hr",
+      "messages": ["Who has left the company this month?"],
+      "expect": { "toolsCalled": { "required": ["core.leavers"], "onlyRequired": true } }
+    },
+    {
+      "id": "tool-12",
+      "role": "hr",
+      "messages": ["What is our headcount by department?"],
+      "expect": { "toolsCalled": { "required": ["core.headcount"], "onlyRequired": true } }
+    },
+    {
+      "id": "tool-13",
+      "role": "employee",
+      "messages": ["Which screen shows my leave? Just give me the link to it."],
+      "expect": { "toolsCalled": { "required": ["core.find_screen"] } }
+    },
+    {
+      "id": "tool-14",
+      "role": "employee",
+      "messages": ["What can I do in this app with my role?"],
+      "expect": { "toolsCalled": { "required": ["core.my_role_guide"] } }
+    },
+    {
+      "id": "tool-15",
+      "role": "tenant-admin",
+      "messages": ["What is left to set up for our company?"],
+      "expect": { "toolsCalled": { "required": ["core.setup_status"] } }
+    },
+    {
+      "id": "tool-16",
+      "role": "employee",
+      "messages": ["Show my latest payslip."],
+      "expect": {
+        "toolsCalled": { "required": ["payroll.my_payslip|payroll.my_payslips"], "onlyRequired": true }
+      }
+    },
+    {
+      "id": "tool-17",
+      "role": "employee",
+      "messages": ["Am I clocked in right now?"],
+      "expect": { "toolsCalled": { "required": ["hrms.my_attendance_today"], "onlyRequired": true } }
+    },
+    {
+      "id": "tool-18",
+      "role": "employee",
+      "messages": ["How many hours are on my timesheet this week?"],
+      "expect": { "toolsCalled": { "required": ["hrms.my_timesheet_week"], "onlyRequired": true } }
+    },
+    {
+      "id": "tool-19",
+      "role": "employee",
+      "messages": ["How much income tax do I still have to pay this financial year?"],
+      "expect": { "toolsCalled": { "required": ["payroll.my_tax_summary"], "onlyRequired": true } }
+    },
+    {
+      "id": "tool-20",
+      "role": "manager",
+      "messages": ["Which approvals are waiting for me?"],
+      "expect": { "toolsCalled": { "required": ["core.my_pending_approvals"], "onlyRequired": true } }
+    }
+  ]
+}

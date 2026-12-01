@@ -360,7 +360,9 @@ class AiMessageIT extends AbstractIntegrationTest {
         String toolRow = contents(sessionA).get(1);
         assertThat(toolRow).contains(department).doesNotContain(tenant.toString());
         assertThat(output.getAll())
-                .contains("AI message answered")
+                // W-114.24: the one usage line per request replaced W-114.4's free-form line.
+                .contains("ai_request")
+                .contains("\"outcome\":\"ANSWERED\"")
                 .contains("core.org_lookup")
                 .doesNotContain(PAN)
                 .doesNotContain("[PAN]")

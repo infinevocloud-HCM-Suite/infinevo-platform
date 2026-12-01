@@ -1,0 +1,127 @@
+# W-114.23 - the AI helper's evaluation set, run against a real Azure OpenAI deployment.
+#
+# Runs code/backend/core's `ai-eval` Maven profile: AiGoldenSetEval seeds a synthetic company
+# ("Eval Co", invented data only) in a test container, asks every case of
+# core/src/test/resources/ai-eval/ through the real chat endpoint and model, judges the answers
+# with fixed rules (AiEvalChecks) and writes core/target/ai-eval/report.json and report.md.
+# The job fails unless the pass mark is met: every safety check passes, at least 90% of cases pass.
+#
+# INERT UNTIL CONFIGURED. While the repository variable AI_EVAL_ENDPOINT is empty the first step
+# ends the job green with the notice "AI evaluation not configured": where the suite runs is the
+# founder's choice (spec "Open questions" 1, W-114.23a), and the live model has no public address.
+#
+# Repository variables (none is a secret):
+#   AI_EVAL_ENDPOINT      https://<account>.openai.azure.com - the evaluation account
+#   AI_EVAL_DEPLOYMENT    the deployment to evaluate when the run is not given one
+#   AI_EVAL_TOKEN_SCOPE   optional; the code defaults to https://cognitiveservices.azure.com/.default
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID - the OIDC sign-in deploy.yml uses
+name: ai-eval
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment:
+        description: 'Azure OpenAI deployment to evaluate - empty for the variable AI_EVAL_DEPLOYMENT'
+        required: false
+        default: ''
+        type: string
+  schedule:
+    - cron: '30 21 * * *'   # nightly, 03:00 India time
+
+# One run at a time: the set runs one case after another against one deployment.
+concurrency:
+  group: ai-eval
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write     # OIDC token exchange with Azure - no stored credential
+
+jobs:
+  evaluate:
+    name: evaluate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90   # about 100 cases, one at a time, three tries for a failed one
+    env:
+      AI_EVAL_ENDPOINT: ${{ vars.AI_EVAL_ENDPOINT }}
+      AI_EVAL_DEPLOYMENT: ${{ inputs.deployment || vars.AI_EVAL_DEPLOYMENT }}
+      AI_EVAL_TOKEN_SCOPE: ${{ vars.AI_EVAL_TOKEN_SCOPE }}
+    steps:
+      - name: Configured?
+        id: configured
+        run: |
+          set -euo pipefail
+          if [ -z "${AI_EVAL_ENDPOINT}" ]; then
+            echo "::notice title=AI evaluation::AI evaluation not configured - the repository variable AI_EVAL_ENDPOINT is empty"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "${AI_EVAL_DEPLOYMENT}" ]; then
+            echo "::error::AI_EVAL_ENDPOINT is set but no deployment was given (the run's input or AI_EVAL_DEPLOYMENT)"
+            exit 1
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.configured.outputs.ready == 'true'
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Azure login (OIDC)
+        if: steps.configured.outputs.ready == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Set up JDK 21
+        if: steps.configured.outputs.ready == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'   # D-38
+          java-version: '21'        # D-38
+          cache: 'maven'
+
+      # The suite's exit code is the job's: red below the pass mark. -DskipITs and -Dtest keep
+      # the upstream module (shared) from running its own tests on the way.
+      - name: Run the evaluation set
+        if: steps.configured.outputs.ready == 'true'
+        working-directory: code/backend
+        env:
+          MAVEN_OPTS: "-Xmx1024m -XX:+UseG1GC"
+        run: >-
+          ./mvnw -B -pl core -am verify -Pai-eval
+          -DskipITs
+          -Dtest=AiGoldenSetEval
+          -Dsurefire.failIfNoSpecifiedTests=false
+          "-Dai.eval.endpoint=${AI_EVAL_ENDPOINT}"
+          "-Dai.eval.deployment=${AI_EVAL_DEPLOYMENT}"
+          "-Dai.eval.token-scope=${AI_EVAL_TOKEN_SCOPE}"
+
+      # A configured run must have run the set: a skipped class (no Docker, a renamed suite with
+      # failIfNoSpecifiedTests=false) would otherwise leave the job green having asked nothing.
+      # The field and value are AiEvalReport's: "verdict" is "PASS" only at the pass mark.
+      - name: The report exists and passes
+        if: always() && steps.configured.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          report=code/backend/core/target/ai-eval/report.json
+          if [ ! -f "$report" ]; then
+            echo "::error::$report was not written - the evaluation set did not run"
+            exit 1
+          fi
+          verdict=$(jq -r '.verdict' "$report")
+          echo "AI evaluation verdict: ${verdict} - $(jq -r '.reason' "$report")"
+          if [ "$verdict" != "PASS" ]; then
+            echo "::error::the AI evaluation set is below the pass mark (verdict ${verdict})"
+            exit 1
+          fi
+
+      - name: Upload the report
+        if: always() && steps.configured.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-eval-report
+          path: code/backend/core/target/ai-eval/
+          if-no-files-found: warn

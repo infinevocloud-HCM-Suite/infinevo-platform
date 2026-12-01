@@ -13,7 +13,7 @@ import * as screens from '@shell/screens';
 vi.mock('./tenantService.js', () => ({
   tenantService: {
     get: vi.fn(), setModules: vi.fn(), setStatus: vi.fn(), setPlan: vi.fn(), setAi: vi.fn(),
-    applyTemplate: vi.fn(),
+    applyTemplate: vi.fn(), aiFeedback: vi.fn(),
   },
 }));
 vi.mock('./impersonationService.js', () => ({
@@ -84,6 +84,7 @@ describe('TenantDetail', () => {
     tenantService.setStatus.mockResolvedValue({});
     tenantService.setPlan.mockResolvedValue({});
     tenantService.setAi.mockResolvedValue({});
+    tenantService.aiFeedback.mockRejectedValue({ status: 404 });
     auditService.search.mockResolvedValue({ content: [], totalElements: 0 });
     document.body.querySelectorAll('.ant-modal-root').forEach((n) => n.remove());
   });
@@ -290,6 +291,79 @@ describe('TenantDetail', () => {
     expect(await screen.findByText('Used this month: 12 of 500')).toBeDefined();
     expect(screen.getByRole('switch', { name: 'AI helper' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('spinbutton', { name: 'Monthly request cap' }).value).toBe('500');
+  });
+
+  it('W-114.25: shows how the answers were rated, counts only', async () => {
+    tenantService.aiFeedback.mockResolvedValue({
+      up: 41,
+      down: 6,
+      downByReason: { WRONG_FIGURE: 2, DID_NOT_ANSWER: 3, OTHER: 0, NONE: 1 },
+    });
+    setup();
+    expect(
+      await screen.findByText('Answers rated: 41 up · 6 down (2 wrong figure · 3 did not answer)'),
+    ).toBeDefined();
+    expect(tenantService.aiFeedback).toHaveBeenCalledWith('tenant-globex');
+  });
+
+  it('W-114.25: nothing rated down shows the two counts alone', async () => {
+    tenantService.aiFeedback.mockResolvedValue({ up: 0, down: 0, downByReason: {} });
+    setup();
+    expect(await screen.findByText('Answers rated: 0 up · 0 down')).toBeDefined();
+  });
+
+  it('W-114.25: a 404 from the counts hides the line and the card still shows', async () => {
+    tenantService.aiFeedback.mockRejectedValue({ status: 404 });
+    setup();
+    expect(await screen.findByRole('switch', { name: 'AI helper' })).toBeDefined();
+    await waitFor(() => expect(tenantService.aiFeedback).toHaveBeenCalled());
+    expect(screen.queryByText(/Answers rated/)).toBeNull();
+  });
+
+  it('W-114.24: shows the tokens of this month in Indian grouping and the estimated cost', async () => {
+    setup({
+      overview: {
+        ...globex,
+        ai_enabled: true,
+        ai_monthly_request_cap: 500,
+        ai_usage_this_month: 12,
+        ai_input_tokens_this_month: 124500,
+        ai_output_tokens_this_month: 18200,
+        ai_cached_input_tokens_this_month: 0,
+        ai_estimated_cost_this_month: '0.09',
+        ai_cost_currency: 'USD',
+      },
+    });
+    expect(await screen.findByText('Tokens this month: 1,24,500 in · 18,200 out')).toBeDefined();
+    expect(screen.getByText('Estimated cost this month: USD 0.09')).toBeDefined();
+    expect(screen.queryByText('80% of the cap used')).toBeNull();
+    expect(screen.queryByText('Cap reached')).toBeNull();
+  });
+
+  it('W-114.24: the orange tag at 400 of 500 and not at 399', async () => {
+    setup({ overview: { ...globex, ai_enabled: true, ai_monthly_request_cap: 500, ai_usage_this_month: 400 } });
+    expect(await screen.findByText('80% of the cap used')).toBeDefined();
+    expect(screen.queryByText('Cap reached')).toBeNull();
+  });
+
+  it('W-114.24: no tag at 399 of 500', async () => {
+    setup({ overview: { ...globex, ai_enabled: true, ai_monthly_request_cap: 500, ai_usage_this_month: 399 } });
+    expect(await screen.findByText('Used this month: 399 of 500')).toBeDefined();
+    expect(screen.queryByText('80% of the cap used')).toBeNull();
+  });
+
+  it('W-114.24: "Cap reached" at 500 of 500, without the orange tag', async () => {
+    setup({ overview: { ...globex, ai_enabled: true, ai_monthly_request_cap: 500, ai_usage_this_month: 500 } });
+    expect(await screen.findByText('Cap reached')).toBeDefined();
+    expect(screen.queryByText('80% of the cap used')).toBeNull();
+  });
+
+  it('W-114.24: no token or cost fields read as zeros, with no tag', async () => {
+    setup();
+    expect(await screen.findByText('Tokens this month: 0 in · 0 out')).toBeDefined();
+    expect(screen.getByText('Estimated cost this month: USD 0.00')).toBeDefined();
+    expect(screen.queryByText('80% of the cap used')).toBeNull();
+    expect(screen.queryByText('Cap reached')).toBeNull();
   });
 
   it('W-114.1: disables Save while the switch is on and the cap is empty', async () => {

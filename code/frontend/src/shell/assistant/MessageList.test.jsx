@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { MessageList, THINKING_TEXT } from './MessageList.jsx';
 import { assistantService } from './assistantService.js';
 import { ActionCard, ACTION_TEXT } from './ActionCard.jsx';
+import { FEEDBACK_TEXT } from './FeedbackButtons.jsx';
 
 // The real card, wrapped so a test can read the props MessageList gave it.
 vi.mock('./ActionCard.jsx', async (importOriginal) => {
@@ -146,5 +147,62 @@ describe('MessageList', () => {
     expect(log.querySelector('img')).toBeNull();
     expect(window.__aiPwned).toBeUndefined();
     expect(screen.getByTestId('assistant-user-message').textContent).toContain('[Leave types](app:/leave/types)');
+  });
+
+  it('W-114.25: thumbs under assistant messages only, not the user message or the Thinking row', () => {
+    render(
+      <MessageList
+        messages={[
+          { id: 'u1', role: 'USER', content: 'How many days?' },
+          { id: 'a1', role: 'ASSISTANT', content: 'Twelve.' },
+          { id: 'u2', role: 'USER', content: 'And sick leave?' },
+          { id: 'a2', role: 'ASSISTANT', content: 'Six.' },
+        ]}
+        pending
+      />,
+    );
+
+    expect(screen.getAllByTestId('assistant-feedback')).toHaveLength(2);
+    for (const row of screen.getAllByTestId('assistant-helper-message')) {
+      expect(within(row).getByRole('button', { name: FEEDBACK_TEXT.up })).toBeDefined();
+      expect(within(row).getByRole('button', { name: FEEDBACK_TEXT.down })).toBeDefined();
+    }
+    for (const row of screen.getAllByTestId('assistant-user-message')) {
+      expect(within(row).queryByTestId('assistant-feedback')).toBeNull();
+    }
+    expect(within(screen.getByTestId('assistant-thinking')).queryByTestId('assistant-feedback')).toBeNull();
+  });
+
+  it('W-114.25: a loaded chat shows the saved rating, and the thumbs sit below the action card', () => {
+    vi.spyOn(assistantService, 'getAction').mockReturnValue(new Promise(() => {}));
+    render(
+      <MessageList
+        messages={[
+          { id: 'a1', role: 'ASSISTANT', content: 'Twelve.', feedback: { rating: 'UP', reasonCode: null } },
+          {
+            id: 'a2',
+            role: 'ASSISTANT',
+            content: 'Shall I apply?',
+            proposedAction: { intentId: 'i1' },
+            feedback: { rating: 'DOWN', reasonCode: 'WRONG_FIGURE' },
+          },
+          { id: 'a3', role: 'ASSISTANT', content: 'Six.', feedback: null },
+        ]}
+      />,
+    );
+
+    const [first, second, third] = screen.getAllByTestId('assistant-helper-message');
+    expect(within(first).getByRole('button', { name: FEEDBACK_TEXT.up }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(second).getByRole('button', { name: FEEDBACK_TEXT.down }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(second).getByRole('button', { name: 'Wrong figure' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(third).getByRole('button', { name: FEEDBACK_TEXT.up }).getAttribute('aria-pressed')).toBe('false');
+    expect(within(third).getByRole('button', { name: FEEDBACK_TEXT.down }).getAttribute('aria-pressed')).toBe('false');
+
+    const card = second.querySelector('.assistant-action');
+    const thumbs = within(second).getByTestId('assistant-feedback');
+    if (card) {
+      expect(card.compareDocumentPosition(thumbs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(second.lastElementChild).toBe(thumbs);
   });
 });
