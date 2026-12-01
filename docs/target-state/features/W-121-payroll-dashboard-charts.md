@@ -25,7 +25,7 @@
 | 3 | Statutory slices opened settings and TDS screens | A dashboard viewer may not hold those screens and would land on Not Found. The donut is not clickable (§3) |
 | 4 | New hex colours in `chartColors.js` | A second green and red, and it passed lint only because the hex rule covers `.jsx`. Colours now come from the theme tokens (§3) |
 | 5 | Donut had no period label | It covers PAID runs of the whole year, unlike the bars; it says so (§3) |
-| 6 | Four tiles on top of every old card | `HeadcountCard` is removed, its figures move to the fourth tile and the ring. **Proposed; founder to confirm** (§3) |
+| 6 | Four tiles on top of every old card | `HeadcountCard` is removed, its figures move to the fourth tile and the ring. **Founder decided 2026-12-01** (§3) |
 | 7 | Tile "Deductions & Tax" | Shows `deductions` with tax as a sub-line; the two are never added (§3) |
 | 8 | `formatCompactMoney` in the colour file | Lives in `format.js` beside `formatMoney` (§6) |
 | 9 | No AI helper section | Added (§12) |
@@ -89,7 +89,7 @@
 | Month-on-month arrow | Compare the **last two entries of `regularSeries(months)`**. Show `"↑ X.X% vs <period>"` or `↓`; hide the arrow when the series has fewer than 2 entries or the earlier net pay is `<= 0`. `current_run` and `recent_runs` are not used | `current_run` is the newest run of any status and any year, and may be a computing or off-cycle run with no comparable figure (`PayrollDashboardServiceImpl.java:87-88, 109-110`). In April the arrow hides (one month in the year); that is honest, not a defect |
 | KPI tiles | All four describe the **last entry of `regularSeries(months)`** and name its period and status in the tile's caption: (1) Net pay, with the arrow; (2) Gross; (3) Deductions, with a sub-line "of which tax ₹…" from `tax`; (4) Employees: `included` paid, `skipped` skipped from `employees.as_at_run` (captioned with its own period), sub-line "`active_today` active today" | A tile without a period is a number nobody can check |
 | Deductions and tax | Show `deductions` as the API gives it. `tax` is shown beside it, **never added to it** | In the fixture `gross − deductions = net_pay` with tax listed separately, so tax is already inside deductions (`dashboardFixture.js:25-27, 61`) |
-| Old cards | **Proposed; founder to confirm.** `HeadcountCard` is removed: tile 4 and the ring show every figure it had. `CurrentRunCard` stays (status, compute progress, payment due). `StatutoryTiles` and `YearTable` stay | Otherwise the same numbers appear two or three times on one screen (`CurrentRunCard.jsx:41-52`, `HeadcountCard.jsx:15-35`) |
+| Old cards | **Founder decided 2026-12-01.** `HeadcountCard` is removed: tile 4 and the ring show every figure it had. `CurrentRunCard` stays (status, compute progress, payment due). `StatutoryTiles` and `YearTable` stay | Otherwise the same numbers appear two or three times on one screen (`CurrentRunCard.jsx:41-52`, `HeadcountCard.jsx:15-35`) |
 | Statutory donut | Sum `epf.employee + epf.employer`, `esi.employee + esi.employer`, `professional_tax.employee`, `tds.employee`; leave out zero slices; show the empty state if all four are 0. Card title: "Statutory, PAID runs, FY …", the same words as `StatutoryTiles.jsx:35`. **Not clickable** | `statutory` covers PAID runs of the whole year (`PayrollDashboardServiceImpl.java:102`), unlike the bars. The settings screens need `payroll.settings.manage` and the TDS return needs `payroll.tax.view`, while the dashboard needs only `payroll.run.read` (`PayrollNavigation.java:17-32, 90-109`); the shell does not mount routes outside the caller's menu (`shell/routes.js:63-76`), so a click would land on Not Found |
 | Click navigation | Bar or trend point → `/payroll/runs/${row.payrun_id}`; ring → `/payroll/runs/${as_at_run.payrun_id}` | The pay run screen needs `payroll.run.read`, the same action as the dashboard |
 | Arithmetic in the browser | The percentage and the donut shares are for display only, one decimal place. No amount shown as money is worked out in the browser; every rupee figure is the API's own, through `formatMoney` / `MoneyText` | `MoneyText.jsx:5-8` |
@@ -144,7 +144,7 @@ Paths are under `code/frontend/`.
 | `src/payroll/dashboard/regularSeries.js` (new) | `regularSeries(months)` and `momChange(series)` as in §3; pure functions |
 | `src/payroll/dashboard/PayrollKpiRow.jsx` (new) | The 4 tiles of §3 |
 | `src/payroll/dashboard/PayrollChartsGrid.jsx` (new) | 2×2 chart cards (`MonthlyPayrollChart`, `NetPayTrendChart`, `StatutoryDonutChart`, `IncludedSkippedRingChart`) using `recharts`, `chartColors(token)` and `useNavigate()` for the three clickable charts |
-| `src/payroll/dashboard/HeadcountCard.jsx`, `HeadcountCard.test.jsx` | Removed (§3, founder to confirm) |
+| `src/payroll/dashboard/HeadcountCard.jsx`, `HeadcountCard.test.jsx` | Removed (§3) |
 | `src/payroll/dashboard/DashboardPage.jsx` | When `!noRuns`: `PayrollKpiRow` → `PayrollChartsGrid` → `CurrentRunCard` → `StatutoryTiles` → `YearTable`. When `noRuns`: the existing "No pay run yet" empty state and no tiles or charts |
 | `src/payroll/dashboard/dashboardFixture.js` | Add `run_type` to each month row, and one off-cycle row so the tests cover it |
 
@@ -204,7 +204,6 @@ grep -rnE "#[0-9a-fA-F]{3,8}\b" src/shared/ui/chartColors.js src/payroll/dashboa
 | Risk | Likelihood | Mitigation |
 |---|---|---|
 | `recharts` `ResponsiveContainer` renders 0×0 in Vitest jsdom | High | Mock `ResponsiveContainer` in the chart tests, or give the charts a fixed `minHeight` |
-| The founder keeps `HeadcountCard` | Medium | Then tile 4 is dropped instead and the row has three tiles; no other part of this spec depends on the choice |
 | `deductions` turns out not to include tax in the compute | Low | The tile shows both figures as given and adds nothing, so it is right either way |
 
 ---
