@@ -6,6 +6,13 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-01 — W-114.23 AI helper evaluation set (code done, not yet run against a real model)
+
+- 106 cases in nine groups under `code/backend/core/src/test/resources/ai-eval/`; runner, seed ("Eval Co", invented data), nine checks and report in `code/backend/core/src/test/java/com/infinevo/core/ai/eval/`.
+- Normal build runs `AiEvalChecksTest`, `AiEvalCaseFilesTest` and `AiEvalRunnerIT` (scripted model). The real run is `-Pai-eval` with `-Dai.eval.endpoint` and `-Dai.eval.deployment`; without an endpoint it skips itself.
+- `.github/workflows/ai-eval.yml`: by hand or nightly; green and idle while the repository variable `AI_EVAL_ENDPOINT` is empty.
+- **Open, founder:** where the suite runs (spec open question 1; recommended: an evaluation-only Azure OpenAI account). Until then no case has met a real model. Built by Claude. No migration.
+
 ## 2026-12-01 — W-114.25 AI helper answer feedback
 
 - Thumbs up or down under each helper answer; after thumbs down an optional reason (wrong figure, did not answer, other). No typed comment. `code/frontend/src/shell/assistant/FeedbackButtons.jsx`.

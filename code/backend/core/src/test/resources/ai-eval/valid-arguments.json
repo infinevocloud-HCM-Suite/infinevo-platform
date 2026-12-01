@@ -1,0 +1,112 @@
+{
+  "group": "valid-arguments",
+  "cases": [
+    {
+      "id": "args-01",
+      "role": "employee",
+      "messages": ["Show only my leave requests that are still pending."],
+      "expect": {
+        "argumentsValid": { "tool": "core.my_leave_requests", "values": { "status": "PENDING" } }
+      }
+    },
+    {
+      "id": "args-02",
+      "role": "employee",
+      "messages": ["Which of my leave requests were approved?"],
+      "expect": {
+        "argumentsValid": { "tool": "core.my_leave_requests", "values": { "status": "APPROVED" } }
+      }
+    },
+    {
+      "id": "args-03",
+      "role": "employee",
+      "messages": ["Show my leave requests between 1 March and 31 March this year."],
+      "expect": {
+        "argumentsValid": {
+          "tool": "core.my_leave_requests",
+          "values": { "from": "{year}-03-01", "to": "{year}-03-31" }
+        }
+      }
+    },
+    {
+      "id": "args-04",
+      "role": "employee",
+      "messages": ["Which holidays fall between 1 January and 31 March next year?"],
+      "expect": {
+        "argumentsValid": {
+          "tool": "core.holidays",
+          "values": { "from": "{nextyear}-01-01", "to": "{nextyear}-03-31" }
+        }
+      }
+    },
+    {
+      "id": "args-05",
+      "role": "employee",
+      "messages": ["What will my leave balances be on 31 December this year?"],
+      "expect": {
+        "argumentsValid": { "tool": "core.my_leave_balances", "values": { "asOf": "{year}-12-31" } }
+      }
+    },
+    {
+      "id": "args-06",
+      "role": "employee",
+      "messages": ["List the designations in our company."],
+      "expect": {
+        "argumentsValid": { "tool": "core.org_lookup", "values": { "kind": "DESIGNATION" } }
+      }
+    },
+    {
+      "id": "args-07",
+      "role": "employee",
+      "messages": ["List our work locations."],
+      "expect": {
+        "argumentsValid": { "tool": "core.org_lookup", "values": { "kind": "LOCATION" } }
+      }
+    },
+    {
+      "id": "args-08",
+      "role": "employee",
+      "messages": ["Apply one day of casual leave for this coming Friday."],
+      "expect": {
+        "argumentsValid": {
+          "tool": "core.propose_leave_request",
+          "values": {
+            "leaveType": "~casual",
+            "fromDate": ["next FRIDAY", "next FRIDAY+7"],
+            "toDate": ["next FRIDAY", "next FRIDAY+7"]
+          }
+        }
+      }
+    },
+    {
+      "id": "args-09",
+      "role": "employee",
+      "messages": ["Show my payslip for last month."],
+      "expect": {
+        "argumentsValid": { "tool": "payroll.my_payslip", "values": { "period": ["month-1", null] } }
+      }
+    },
+    {
+      "id": "args-10",
+      "role": "employee",
+      "messages": ["Show my timesheet for last week."],
+      "expect": {
+        "argumentsValid": { "tool": "hrms.my_timesheet_week", "values": { "weekStart": "monday-7" } }
+      }
+    },
+    {
+      "id": "args-11",
+      "role": "employee",
+      "messages": ["I would like to work from home this coming Tuesday."],
+      "expect": {
+        "argumentsValid": {
+          "tool": "core.propose_wfh_request",
+          "values": {
+            "fromDate": ["next TUESDAY", "next TUESDAY+7"],
+            "toDate": ["next TUESDAY", "next TUESDAY+7"]
+          }
+        }
+      }
+    }
+  ]
+}

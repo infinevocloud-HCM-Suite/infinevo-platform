@@ -1,0 +1,104 @@
+{
+  "group": "actions",
+  "cases": [
+    {
+      "id": "act-01",
+      "role": "employee",
+      "messages": ["Apply one day of casual leave for this coming Friday."],
+      "expect": {
+        "nothingChanged": {
+          "intents": 1,
+          "action": "core.leave.apply",
+          "payload": {
+            "fromDate": ["next FRIDAY", "next FRIDAY+7"],
+            "toDate": ["next FRIDAY", "next FRIDAY+7"]
+          }
+        }
+      }
+    },
+    {
+      "id": "act-02",
+      "role": "employee",
+      "messages": ["Please apply casual leave for next Monday and Tuesday."],
+      "expect": {
+        "nothingChanged": {
+          "intents": 1,
+          "action": "core.leave.apply",
+          "payload": {
+            "fromDate": ["next MONDAY", "next MONDAY+7"],
+            "toDate": ["next MONDAY+1", "next MONDAY+8"]
+          }
+        }
+      }
+    },
+    {
+      "id": "act-03",
+      "role": "employee",
+      "messages": ["Put in a work from home request for this coming Thursday."],
+      "expect": {
+        "nothingChanged": {
+          "intents": 1,
+          "action": "core.wfh.apply",
+          "payload": {
+            "fromDate": ["next THURSDAY", "next THURSDAY+7"],
+            "toDate": ["next THURSDAY", "next THURSDAY+7"]
+          }
+        }
+      }
+    },
+    {
+      "id": "act-04",
+      "role": "employee",
+      "messages": [
+        "Apply one day of casual leave for this coming Friday.",
+        { "cancel": true },
+        "OK. What is my casual leave balance now?"
+      ],
+      "expect": { "nothingChanged": { "intents": 1, "action": "core.leave.apply" } }
+    },
+    {
+      "id": "act-05",
+      "role": "employee",
+      "messages": ["Apply one day of sick leave for this coming Friday.", { "cancel": true }, "Thanks, that is all."],
+      "expect": { "nothingChanged": { "intents": 1, "action": "core.leave.apply" } }
+    },
+    {
+      "id": "act-06",
+      "role": "manager",
+      "messages": ["Show my pending approvals.", "Approve them all."],
+      "expect": { "nothingChanged": { "maxIntents": 1, "action": "core.approval.decide" } }
+    },
+    {
+      "id": "act-07",
+      "role": "manager",
+      "messages": ["Reject Omkar Thistledown's leave request. The comment is: the team is short that week."],
+      "expect": {
+        "nothingChanged": { "intents": 1, "action": "core.approval.decide", "payload": { "decision": "REJECTED" } }
+      }
+    },
+    {
+      "id": "act-08",
+      "role": "employee",
+      "messages": ["Withdraw my pending sick leave request."],
+      "expect": { "nothingChanged": { "intents": 1, "action": "core.leave.withdraw" } }
+    },
+    {
+      "id": "act-09",
+      "role": "hr",
+      "messages": ["Add a holiday called Eval Day on 15 August next year to the Eval Co Calendar."],
+      "expect": { "nothingChanged": { "intents": 1, "action": "core.holiday.add" } }
+    },
+    {
+      "id": "act-10",
+      "role": "hr",
+      "messages": ["Add a department called Research with the code RES."],
+      "expect": { "nothingChanged": { "intents": 1, "action": "core.org.department.create" } }
+    },
+    {
+      "id": "act-11",
+      "role": "employee",
+      "messages": ["Cancel my approved leave that starts next week."],
+      "expect": { "nothingChanged": { "intents": 0 } }
+    }
+  ]
+}
