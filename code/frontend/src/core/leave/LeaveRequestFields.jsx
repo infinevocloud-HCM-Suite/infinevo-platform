@@ -25,6 +25,53 @@ export const normalizeDocumentIds = (val) => {
   return [];
 };
 
+export function LeaveAttachmentUpload({ onChange, buttonId = 'btn-leave-attach-document' }) {
+  const [fileList, setFileList] = useState([]);
+
+  const handleCustomUpload = async ({ file, onSuccess, onError }) => {
+    try {
+      const res = await documentService.upload(file, 'LEAVE_ATTACHMENT');
+      const docId = res?.id || res?.documentId;
+      file.documentId = docId;
+      file.status = 'done';
+      file.response = res;
+      onSuccess(res, file);
+      if (onChange && docId) {
+        const current = normalizeDocumentIds({ fileList });
+        if (!current.includes(docId)) {
+          onChange([...current, docId]);
+        }
+      }
+    } catch (err) {
+      onError(err);
+      message.error(err?.response?.data?.message || err?.message || 'Failed to upload supporting document');
+    }
+  };
+
+  const handleFileChange = ({ fileList: newFileList }) => {
+    setFileList(newFileList);
+    if (onChange) {
+      onChange(normalizeDocumentIds({ fileList: newFileList }));
+    }
+  };
+
+  return (
+    <Upload
+      fileList={fileList}
+      customRequest={handleCustomUpload}
+      onChange={handleFileChange}
+      multiple
+    >
+      <Button icon={<UploadOutlined />} id={buttonId}>Attach Document</Button>
+    </Upload>
+  );
+}
+
+LeaveAttachmentUpload.propTypes = {
+  onChange: PropTypes.func,
+  buttonId: PropTypes.string,
+};
+
 export function LeaveRequestFields({
   form,
   isEmployeeView = false,

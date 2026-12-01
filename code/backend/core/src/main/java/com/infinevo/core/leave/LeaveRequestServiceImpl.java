@@ -14,9 +14,11 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -109,16 +111,79 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
         this.employeeService = employeeService;
     }
 
+    static final int MAX_BATCH_SIZE = 20;
+
     @Override
     public LeaveRequestResponse createRequest(UUID tenantId, UUID employeeId, LeaveApplyRequest request) {
         LeaveApplyCheck check = validateApply(tenantId, employeeId, request);
+        return persistValidatedRow(tenantId, employeeId, request, check, request.shouldSubmit());
+    }
 
+    @Override
+    public List<LeaveRequestResponse> createBatch(UUID tenantId, UUID employeeId, LeaveBatchApplyRequest request) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(employeeId, "employeeId must not be null");
+        if (request == null || request.rows() == null || request.rows().isEmpty()) {
+            throw new IllegalArgumentException("At least one leave row is required");
+        }
+        List<LeaveApplyRequest> rows = request.rows();
+        if (rows.size() > MAX_BATCH_SIZE) {
+            throw new IllegalArgumentException("Cannot submit more than " + MAX_BATCH_SIZE + " leave rows at once");
+        }
+
+        boolean submit = request.shouldSubmit();
+        Map<String, String> rowErrors = new LinkedHashMap<>();
+        List<LeaveApplyCheck> checks = new ArrayList<>(rows.size());
+        Map<UUID, BigDecimal> batchPendingByType = new HashMap<>();
+        List<AcceptedRange> acceptedRanges = new ArrayList<>(rows.size());
+
+        for (int i = 0; i < rows.size(); i++) {
+            LeaveApplyRequest row = rows.get(i);
+            try {
+                if (row == null) {
+                    throw new IllegalArgumentException("Leave row must not be null");
+                }
+                BigDecimal extraPending = row.leaveTypeId() != null
+                        ? batchPendingByType.getOrDefault(row.leaveTypeId(), BigDecimal.ZERO)
+                        : BigDecimal.ZERO;
+                LeaveApplyCheck check = validateApplyRow(tenantId, employeeId, row, submit, extraPending);
+
+                for (AcceptedRange prev : acceptedRanges) {
+                    if (!prev.fromDate().isAfter(row.toDate()) && !prev.toDate().isBefore(row.fromDate())) {
+                        throw new IllegalStateException(
+                                "Overlaps with Row " + (prev.rowIndex() + 1) + " in this submission");
+                    }
+                }
+
+                checks.add(check);
+                acceptedRanges.add(new AcceptedRange(i, row.fromDate(), row.toDate()));
+                if (submit) {
+                    batchPendingByType.merge(check.leaveTypeId(), check.workingDays(), BigDecimal::add);
+                }
+            } catch (IllegalArgumentException | IllegalStateException | NullPointerException ex) {
+                rowErrors.put("rows[" + i + "]", ex.getMessage() != null ? ex.getMessage() : "Invalid leave row");
+                checks.add(null);
+            }
+        }
+
+        if (!rowErrors.isEmpty()) {
+            throw new LeaveBatchValidationException("One or more leave rows could not be submitted", rowErrors);
+        }
+
+        List<LeaveRequestResponse> responses = new ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            responses.add(persistValidatedRow(tenantId, employeeId, rows.get(i), checks.get(i), submit));
+        }
+        return responses;
+    }
+
+    private LeaveRequestResponse persistValidatedRow(
+            UUID tenantId, UUID employeeId, LeaveApplyRequest request, LeaveApplyCheck check, boolean submit) {
         UUID leaveTypeId = check.leaveTypeId();
         LocalDate fromDate = request.fromDate();
         LocalDate toDate = request.toDate();
         boolean isHalfDay = check.halfDay();
         BigDecimal workingDays = check.workingDays();
-        boolean submit = request.shouldSubmit();
 
         LeaveRequestStatus status = submit ? LeaveRequestStatus.PENDING : LeaveRequestStatus.DRAFT;
         LeaveRequest entity = new LeaveRequest(
@@ -153,6 +218,8 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
         return respond(tenantId, entity, docIds);
     }
 
+    private record AcceptedRange(int rowIndex, LocalDate fromDate, LocalDate toDate) {}
+
     /**
      * Every check {@link #createRequest} makes before its first save, in the same order (W-114.8): dates and half day,
      * an active leave type of the tenant, half day allowed, eligibility, the policy's booking limits and documents, the
@@ -162,6 +229,16 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
      */
     @Override
     public LeaveApplyCheck validateApply(UUID tenantId, UUID employeeId, LeaveApplyRequest request) {
+        Objects.requireNonNull(request, "request must not be null");
+        return validateApplyRow(tenantId, employeeId, request, request.shouldSubmit(), BigDecimal.ZERO);
+    }
+
+    private LeaveApplyCheck validateApplyRow(
+            UUID tenantId,
+            UUID employeeId,
+            LeaveApplyRequest request,
+            boolean submit,
+            BigDecimal additionalPendingDays) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(employeeId, "employeeId must not be null");
         Objects.requireNonNull(request, "request must not be null");
@@ -214,10 +291,16 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
 
         checkOverlap(tenantId, employeeId, fromDate, toDate, null);
 
-        boolean submit = request.shouldSubmit();
         if (submit) {
             validateBalanceLimit(
-                    policyOpt.orElse(null), tenantId, employeeId, leaveTypeId, fromDate, workingDays, null);
+                    policyOpt.orElse(null),
+                    tenantId,
+                    employeeId,
+                    leaveTypeId,
+                    fromDate,
+                    workingDays,
+                    null,
+                    additionalPendingDays);
         }
 
         return new LeaveApplyCheck(leaveTypeId, leaveType.getName(), isHalfDay, workingDays);
@@ -596,6 +679,19 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
             LocalDate fromDate,
             BigDecimal workingDays,
             UUID currentRequestId) {
+        validateBalanceLimit(
+                policy, tenantId, employeeId, leaveTypeId, fromDate, workingDays, currentRequestId, BigDecimal.ZERO);
+    }
+
+    private void validateBalanceLimit(
+            LeavePolicy policy,
+            UUID tenantId,
+            UUID employeeId,
+            UUID leaveTypeId,
+            LocalDate fromDate,
+            BigDecimal workingDays,
+            UUID currentRequestId,
+            BigDecimal additionalPendingDays) {
         if (policy == null || policy.getExceedBalanceMode() == null) {
             return;
         }
@@ -610,7 +706,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
                     .map(LeaveBalanceResponse::remainingDays)
                     .orElse(BigDecimal.ZERO);
 
-            BigDecimal pendingDays = BigDecimal.ZERO;
+            BigDecimal pendingDays = additionalPendingDays != null ? additionalPendingDays : BigDecimal.ZERO;
             List<LeaveRequest> pendingRequests =
                     leaveRequestRepository.findByTenantIdAndEmployeeIdAndLeaveTypeIdAndStatus(
                             tenantId, employeeId, leaveTypeId, LeaveRequestStatus.PENDING);

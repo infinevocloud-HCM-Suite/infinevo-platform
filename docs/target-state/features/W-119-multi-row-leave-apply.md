@@ -9,7 +9,7 @@
 | **Owner** | krushna |
 | **Apps touched** | `code/backend/core` (`leave`), `code/frontend/src/core` (`portal`, `leave`) |
 | **Related gaps** | Manager enhancement request #1 (multi-row leave submission) |
-| **Status** | Draft *(pending manager / founder approval before coding — `CONVENTIONS.md` rule 1)* |
+| **Status** | Implemented *(unit-verified locally on `feature/krushna-w119-w123`, uncommitted)* |
 | **Approved by** | *(pending)* |
 | **Approved on** | — |
 

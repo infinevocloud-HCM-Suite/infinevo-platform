@@ -9,6 +9,7 @@ import com.infinevo.shared.error.ApiError;
 import com.infinevo.shared.error.ApiErrorResponse;
 import com.infinevo.shared.logging.MdcLoggingContext;
 import com.infinevo.shared.tenant.TenantContext;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -63,6 +64,15 @@ public class LeaveRequestController {
         UUID tenantId = TenantContext.require();
         EmployeeResponse caller = currentCallerEmployee();
         return leaveRequestService.createRequest(tenantId, caller.id(), request);
+    }
+
+    @PostMapping("/api/v1/leave-requests/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    @RequiresAction("core.leave.apply")
+    public List<LeaveRequestResponse> createBatch(@RequestBody LeaveBatchApplyRequest request) {
+        UUID tenantId = TenantContext.require();
+        EmployeeResponse caller = currentCallerEmployee();
+        return leaveRequestService.createBatch(tenantId, caller.id(), request);
     }
 
     @PostMapping("/api/v1/leave-requests/on-behalf")
@@ -232,6 +242,17 @@ public class LeaveRequestController {
     public ResponseEntity<ApiErrorResponse> handleIllegalState(IllegalStateException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiErrorResponse.of(ApiError.VALIDATION_FAILED, e.getMessage(), traceId()));
+    }
+
+    @ExceptionHandler(LeaveBatchValidationException.class)
+    public ResponseEntity<ApiErrorResponse> handleBatchValidation(LeaveBatchValidationException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ApiErrorResponse(
+                        ApiError.VALIDATION_FAILED.code(),
+                        e.getMessage(),
+                        e.getFieldErrors(),
+                        traceId(),
+                        Instant.now()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

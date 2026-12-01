@@ -1,17 +1,184 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { useNavigate } from 'react-router-dom';
-import { Card, Form, Button, Space, Alert, Spin, theme } from 'antd';
-import { SaveOutlined, SendOutlined } from '@ant-design/icons';
+import { Card, Form, Button, Space, Alert, Spin, Select, DatePicker, Switch, Input, Row, Col, Typography, theme } from 'antd';
+import { SaveOutlined, SendOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useCan, NotEntitled } from '@shell/screens';
 import { portalService } from '@shell/portal/portalService.js';
 import { leaveTypeService } from '../leave/leaveTypeService.js';
 import { leaveRequestService } from '../leave/leaveRequestService.js';
-import { LeaveRequestFields, normalizeDocumentIds } from '../leave/LeaveRequestFields.jsx';
+import { LeaveAttachmentUpload, normalizeDocumentIds } from '../leave/LeaveRequestFields.jsx';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 
+const { TextArea } = Input;
+const { Text } = Typography;
+
+export const MAX_BATCH_ROWS = 20;
+
+function buildInitialRows(initialValues) {
+  if (Array.isArray(initialValues?.rows) && initialValues.rows.length > 0) {
+    return initialValues.rows.map((r) => ({ isHalfDay: false, ...r }));
+  }
+  if (initialValues && typeof initialValues === 'object' && Object.keys(initialValues).length > 0) {
+    return [{ isHalfDay: false, ...initialValues }];
+  }
+  return [{ isHalfDay: false }];
+}
+
+function extractRowErrors(err) {
+  const fieldErrors = err?.fieldErrors || err?.response?.data?.fieldErrors || {};
+  const mapped = {};
+  for (const [key, msg] of Object.entries(fieldErrors)) {
+    const match = /^rows\[(\d+)\]$/.exec(key);
+    if (match) {
+      mapped[Number(match[1])] = msg;
+    }
+  }
+  return mapped;
+}
+
+function LeaveRowCard({
+  form,
+  field,
+  index,
+  canRemove,
+  onRemove,
+  leaveTypes,
+  errorText,
+  token,
+}) {
+  const isHalfDay = Boolean(Form.useWatch(['rows', field.name, 'isHalfDay'], form));
+
+  return (
+    <Card
+      size="small"
+      data-testid={`leave-row-${index}`}
+      style={{
+        marginBottom: token.marginMD,
+        borderColor: errorText ? token.colorErrorBorder : token.colorBorderSecondary,
+        background: errorText ? token.colorErrorBg : token.colorBgContainer,
+        borderRadius: token.borderRadiusLG,
+      }}
+      title={<Text strong>{`Row ${index + 1}`}</Text>}
+      extra={
+        <Button
+          type="text"
+          danger
+          size="small"
+          icon={<DeleteOutlined />}
+          disabled={!canRemove}
+          onClick={() => onRemove(field.name, index)}
+          data-testid={`btn-remove-row-${index}`}
+        >
+          Remove
+        </Button>
+      }
+    >
+      {errorText && (
+        <Alert
+          type="error"
+          showIcon
+          message={errorText}
+          data-testid={`leave-row-error-${index}`}
+          style={{ marginBottom: token.marginSM }}
+        />
+      )}
+
+      <Form.Item
+        name={[field.name, 'leaveTypeId']}
+        label="Leave Type"
+        rules={[{ required: true, message: 'Please select a leave type' }]}
+      >
+        <Select
+          placeholder="Select leave type"
+          showSearch
+          optionFilterProp="label"
+          options={leaveTypes.map((t) => ({
+            value: t.id,
+            label: `${t.name} (${t.code})`,
+          }))}
+        />
+      </Form.Item>
+
+      <Row gutter={16}>
+        <Col xs={24} sm={12}>
+          <Form.Item
+            name={[field.name, 'fromDate']}
+            label="From Date"
+            rules={[{ required: true, message: 'Please select start date' }]}
+          >
+            <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
+          </Form.Item>
+        </Col>
+        <Col xs={24} sm={12}>
+          <Form.Item
+            name={[field.name, 'toDate']}
+            label="To Date"
+            rules={[{ required: true, message: 'Please select end date' }]}
+          >
+            <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
+          </Form.Item>
+        </Col>
+      </Row>
+
+      <Row gutter={16} align="middle">
+        <Col span={8}>
+          <Form.Item name={[field.name, 'isHalfDay']} label="Half Day" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+        </Col>
+        {isHalfDay && (
+          <Col span={16}>
+            <Form.Item
+              name={[field.name, 'halfDayPeriod']}
+              label="Period"
+              rules={[{ required: true, message: 'Select half day period' }]}
+            >
+              <Select
+                placeholder="Select period"
+                options={[
+                  { value: 'FIRST', label: 'First Half' },
+                  { value: 'SECOND', label: 'Second Half' },
+                ]}
+              />
+            </Form.Item>
+          </Col>
+        )}
+      </Row>
+
+      <Form.Item
+        name={[field.name, 'reason']}
+        label="Reason"
+        rules={[{ required: true, message: 'Please enter a reason' }]}
+      >
+        <TextArea rows={2} placeholder="Enter reason for leave" />
+      </Form.Item>
+
+      <Form.Item
+        name={[field.name, 'documentIds']}
+        label="Supporting Documents / Attachments"
+        extra="Upload supporting documents (PDF, JPG, PNG) if required by the leave policy."
+        getValueFromEvent={normalizeDocumentIds}
+        style={{ marginBottom: 0 }}
+      >
+        <LeaveAttachmentUpload buttonId={index === 0 ? 'btn-leave-attach-document' : `btn-leave-attach-document-${index}`} />
+      </Form.Item>
+    </Card>
+  );
+}
+
+LeaveRowCard.propTypes = {
+  form: PropTypes.object.isRequired,
+  field: PropTypes.object.isRequired,
+  index: PropTypes.number.isRequired,
+  canRemove: PropTypes.bool.isRequired,
+  onRemove: PropTypes.func.isRequired,
+  leaveTypes: PropTypes.array.isRequired,
+  errorText: PropTypes.string,
+  token: PropTypes.object.isRequired,
+};
 
 export function ApplyLeave({ employeeId: propEmployeeId, initialValues, onSuccess }) {
   const navigate = useNavigate();
@@ -23,8 +190,10 @@ export function ApplyLeave({ employeeId: propEmployeeId, initialValues, onSucces
   const [submitting, setSubmitting] = useState(false);
   const [panels, setPanels] = useState(null);
   const [eligibleTypes, setEligibleTypes] = useState([]);
-  const [isHalfDay, setIsHalfDay] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [rowErrors, setRowErrors] = useState({});
+
+  const initialRows = useMemo(() => buildInitialRows(initialValues), [initialValues]);
 
   useEffect(() => {
     let active = true;
@@ -53,7 +222,7 @@ export function ApplyLeave({ employeeId: propEmployeeId, initialValues, onSucces
         }
       } catch (err) {
         if (active) {
-          setErrorMessage(err?.response?.data?.message || err?.message || 'Failed to initialize leave application');
+          setErrorMessage(err?.message || err?.response?.data?.message || 'Failed to initialize leave application');
         }
       } finally {
         if (active) setLoading(false);
@@ -78,25 +247,30 @@ export function ApplyLeave({ employeeId: propEmployeeId, initialValues, onSucces
   const handleFinish = async (values, submitNow) => {
     setSubmitting(true);
     setErrorMessage(null);
+    setRowErrors({});
     try {
-      const fromDate = values.fromDate ? dayjs(values.fromDate).format('YYYY-MM-DD') : null;
-      const toDate = values.toDate ? dayjs(values.toDate).format('YYYY-MM-DD') : null;
+      const normalizedRows = (values.rows || []).map((row) => ({
+        leaveTypeId: row.leaveTypeId,
+        fromDate: row.fromDate ? dayjs(row.fromDate).format('YYYY-MM-DD') : null,
+        toDate: row.toDate ? dayjs(row.toDate).format('YYYY-MM-DD') : null,
+        isHalfDay: !!row.isHalfDay,
+        halfDayPeriod: row.isHalfDay ? row.halfDayPeriod : null,
+        reason: row.reason,
+        documentIds: normalizeDocumentIds(row.documentIds),
+      }));
 
-      const payload = {
-        leaveTypeId: values.leaveTypeId,
-        fromDate,
-        toDate,
-        isHalfDay: !!values.isHalfDay,
-        halfDayPeriod: values.isHalfDay ? values.halfDayPeriod : null,
-        reason: values.reason,
-        documentIds: normalizeDocumentIds(values.documentIds),
-        submit: submitNow,
-      };
+      if (normalizedRows.length === 1) {
+        await leaveRequestService.create({ ...normalizedRows[0], submit: submitNow });
+      } else {
+        await leaveRequestService.createBatch({ rows: normalizedRows, submit: submitNow });
+      }
 
-      await leaveRequestService.create(payload);
+      const count = normalizedRows.length;
       await successMsg(
         submitNow ? 'Leave Request Submitted' : 'Draft Saved',
-        submitNow ? 'Your leave request has been submitted for approval.' : 'Your leave request draft has been saved.'
+        count === 1
+          ? (submitNow ? 'Your leave request has been submitted for approval.' : 'Your leave request draft has been saved.')
+          : (submitNow ? `${count} leave requests have been submitted for approval.` : `${count} leave request drafts have been saved.`),
       );
 
       if (onSuccess) {
@@ -105,7 +279,11 @@ export function ApplyLeave({ employeeId: propEmployeeId, initialValues, onSucces
         navigate('/me/leave');
       }
     } catch (err) {
-      const msg = err?.response?.data?.message || err?.message || 'Failed to save leave request';
+      const mappedRowErrors = extractRowErrors(err);
+      if (Object.keys(mappedRowErrors).length > 0) {
+        setRowErrors(mappedRowErrors);
+      }
+      const msg = err?.message || err?.response?.data?.message || 'Failed to save leave request';
       setErrorMessage(msg);
       await errorMsg(err);
     } finally {
@@ -113,8 +291,19 @@ export function ApplyLeave({ employeeId: propEmployeeId, initialValues, onSucces
     }
   };
 
+  const handleValuesChange = (changedValues) => {
+    if (!changedValues?.rows || Object.keys(rowErrors).length === 0) return;
+    setRowErrors((prev) => {
+      const next = { ...prev };
+      Object.keys(changedValues.rows).forEach((idx) => {
+        delete next[Number(idx)];
+      });
+      return next;
+    });
+  };
+
   return (
-    <div className="saas-page-container fadeSlideUp" style={{ maxWidth: 800, margin: '0 auto', padding: token.paddingLG }} data-testid="apply-leave-page">
+    <div className="saas-page-container fadeSlideUp" style={{ maxWidth: 860, margin: '0 auto', padding: token.paddingLG }} data-testid="apply-leave-page">
       <Space direction="vertical" size="large" style={{ width: '100%' }}>
         <PageHeader
           title="Apply for Leave"
@@ -143,16 +332,52 @@ export function ApplyLeave({ employeeId: propEmployeeId, initialValues, onSucces
             <Form
               form={form}
               layout="vertical"
-              initialValues={{ isHalfDay: false, ...initialValues }}
+              initialValues={{ rows: initialRows }}
+              onValuesChange={handleValuesChange}
               onFinish={(vals) => handleFinish(vals, true)}
             >
-              <LeaveRequestFields
-                form={form}
-                isEmployeeView={true}
-                leaveTypes={eligibleTypes}
-                isHalfDay={isHalfDay}
-                onHalfDayChange={(checked) => setIsHalfDay(checked)}
-              />
+              <Form.List name="rows">
+                {(fields, { add, remove }) => (
+                  <>
+                    {fields.map((field, index) => (
+                      <LeaveRowCard
+                        key={field.key}
+                        form={form}
+                        field={field}
+                        index={index}
+                        canRemove={fields.length > 1}
+                        onRemove={(name, idx) => {
+                          remove(name);
+                          setRowErrors((prev) => {
+                            const next = {};
+                            for (const [k, v] of Object.entries(prev)) {
+                              const num = Number(k);
+                              if (num < idx) next[num] = v;
+                              else if (num > idx) next[num - 1] = v;
+                            }
+                            return next;
+                          });
+                        }}
+                        leaveTypes={eligibleTypes}
+                        errorText={rowErrors[index]}
+                        token={token}
+                      />
+                    ))}
+
+                    <Button
+                      type="dashed"
+                      block
+                      icon={<PlusOutlined />}
+                      disabled={fields.length >= MAX_BATCH_ROWS}
+                      onClick={() => add({ isHalfDay: false })}
+                      id="btn-add-leave-row"
+                      style={{ marginBottom: token.marginMD }}
+                    >
+                      Add Another Leave Row
+                    </Button>
+                  </>
+                )}
+              </Form.List>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: token.marginSM, marginTop: token.marginLG }}>
                 <Button
