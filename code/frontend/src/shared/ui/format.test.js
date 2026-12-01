@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatDate, formatDateTime, formatMoney, formatMonth, getAmountInWords, humanize, orEmpty, statusLabel, statusTag, toTitleCase } from './format.js';
+import { formatCompactMoney, formatDate, formatDateTime, formatMoney, formatMonth, getAmountInWords, humanize, orEmpty, statusLabel, statusTag, toTitleCase } from './format.js';
 
 describe('formatDate', () => {
   it('shows an ISO date as day, short month and year', () => {
@@ -53,6 +53,22 @@ describe('formatMoney', () => {
     expect(formatMoney('')).toBe('—');
     expect(formatMoney('abc')).toBe('—');
     expect(formatMoney(Number.NaN)).toBe('—');
+  });
+});
+
+describe('formatCompactMoney', () => {
+  it('formats crores, lakhs, thousands and small amounts for chart axes', () => {
+    expect(formatCompactMoney(12000000)).toBe('₹ 1.2 Cr');
+    expect(formatCompactMoney(1140952.5)).toBe('₹ 11.4 L');
+    expect(formatCompactMoney('45000')).toBe('₹ 45 K');
+    expect(formatCompactMoney(500)).toBe('₹ 500');
+    expect(formatCompactMoney(-250000)).toBe('₹ -2.5 L');
+  });
+
+  it('shows a dash for missing or non-numeric values', () => {
+    expect(formatCompactMoney(null)).toBe('—');
+    expect(formatCompactMoney('')).toBe('—');
+    expect(formatCompactMoney('abc')).toBe('—');
   });
 });
 

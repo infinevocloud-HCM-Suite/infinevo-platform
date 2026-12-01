@@ -47,7 +47,9 @@ describe('DashboardPage (W-47.5 §7)', () => {
     renderPage();
     expect(await screen.findByText('Current run: Sep 2026')).toBeDefined();
     expect(dashboardService.summary).toHaveBeenCalledWith(2026);
-    expect(screen.getByText('Active today')).toBeDefined();
+    expect(screen.getByTestId('kpi-net-pay')).toBeDefined();
+    expect(screen.getByTestId('chart-monthly-payroll')).toBeDefined();
+    expect(screen.getByText('42 active today')).toBeDefined();
     expect(screen.getAllByText('PAID runs, FY 2026-27')).toHaveLength(4);
     expect(screen.getByText('Paid (1 runs)')).toBeDefined();
     expect(screen.getByRole('table', { name: 'Recent runs' })).toBeDefined();
@@ -72,6 +74,8 @@ describe('DashboardPage (W-47.5 §7)', () => {
     );
     renderPage();
     expect(await screen.findByText('No pay run yet')).toBeDefined();
+    expect(screen.queryByTestId('kpi-net-pay')).toBeNull();
+    expect(screen.queryByTestId('chart-monthly-payroll')).toBeNull();
     expect(screen.queryByText('Paid (0 runs)')).toBeNull();
     fireEvent.click(screen.getByRole('link', { name: 'Go to pay runs' }));
     expect(screen.getByText('runs page')).toBeDefined();
@@ -82,7 +86,7 @@ describe('DashboardPage (W-47.5 §7)', () => {
     renderPage();
     expect(await screen.findByText('Could not load the payroll dashboard')).toBeDefined();
     expect(screen.getByText('Server down')).toBeDefined();
-    expect(screen.queryByText('Active today')).toBeNull();
+    expect(screen.queryByText(/active today/i)).toBeNull();
     expect(screen.queryByText(/\d,\d{3}\.\d{2}/)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

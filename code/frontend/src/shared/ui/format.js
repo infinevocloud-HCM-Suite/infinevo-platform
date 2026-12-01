@@ -78,6 +78,35 @@ export function formatMoney(value, symbol = '₹') {
   return EMPTY;
 }
 
+const compactFormat = new Intl.NumberFormat('en-IN', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 1,
+});
+
+/**
+ * Compact rupee label for chart axes ("₹ 11.4 L", "₹ 1.2 Cr", "₹ 45 K").
+ *
+ * Display-only approximation built on the same `en-IN` grouping as `formatMoney`; never use for
+ * tabular or statutory amounts.
+ *
+ * @param {string|number|null} value
+ * @param {string} [symbol='₹']
+ * @returns {string}
+ */
+export function formatCompactMoney(value, symbol = '₹') {
+  if (isBlank(value)) return EMPTY;
+  const num = typeof value === 'string'
+    ? (DECIMAL.test(value.trim()) ? Number(value.trim()) : Number.NaN)
+    : value;
+  if (typeof num !== 'number' || !Number.isFinite(num)) return EMPTY;
+  const sign = num < 0 ? '-' : '';
+  const abs = Math.abs(num);
+  if (abs >= 1e7) return `${symbol} ${sign}${compactFormat.format(abs / 1e7)} Cr`;
+  if (abs >= 1e5) return `${symbol} ${sign}${compactFormat.format(abs / 1e5)} L`;
+  if (abs >= 1e3) return `${symbol} ${sign}${compactFormat.format(abs / 1e3)} K`;
+  return `${symbol} ${sign}${compactFormat.format(abs)}`;
+}
+
 /**
  * A server code read as words: 'ACTIVE' -> 'Active', 'PART_TIME' -> 'Part time'.
  *

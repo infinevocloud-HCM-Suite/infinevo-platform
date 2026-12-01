@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Col, Empty, Result, Row, Select, Space, Spin } from 'antd';
+import { Button, Empty, Result, Select, Space, Spin } from 'antd';
 import { dashboardService } from './dashboardService.js';
 import { currentStartYear, options } from './financialYear.js';
 import { CurrentRunCard } from './CurrentRunCard.jsx';
-import { HeadcountCard } from './HeadcountCard.jsx';
+import { PayrollChartsGrid } from './PayrollChartsGrid.jsx';
+import { PayrollKpiRow } from './PayrollKpiRow.jsx';
 import { StatutoryTiles } from './StatutoryTiles.jsx';
 import { YearTable } from './YearTable.jsx';
 import { SetupCard } from './SetupCard.jsx';
@@ -84,24 +85,20 @@ export function DashboardPage() {
   } else if (data) {
     body = (
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
-        <Row gutter={[16, 16]}>
-          <Col xs={24} lg={16}>
-            {data.current_run ? (
-              <CurrentRunCard run={data.current_run} />
-            ) : (
-              noRuns && (
-                <Empty description="No pay run yet">
-                  <Link to="/payroll/runs">Go to pay runs</Link>
-                </Empty>
-              )
-            )}
-          </Col>
-          <Col xs={24} lg={8}>
-            <HeadcountCard employees={data.employees} />
-          </Col>
-        </Row>
-        {!noRuns && (
+        {noRuns ? (
+          <Empty description="No pay run yet">
+            <Link to="/payroll/runs">Go to pay runs</Link>
+          </Empty>
+        ) : (
           <>
+            <PayrollKpiRow months={data.months} employees={data.employees} />
+            <PayrollChartsGrid
+              months={data.months}
+              statutory={data.statutory}
+              employees={data.employees}
+              fy={fy}
+            />
+            {data.current_run && <CurrentRunCard run={data.current_run} />}
             <StatutoryTiles statutory={data.statutory} fy={fy} />
             <YearTable months={data.months} yearTotals={data.year_totals} recentRuns={data.recent_runs} />
           </>

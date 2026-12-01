@@ -3,6 +3,7 @@ package com.infinevo.payroll.dashboard;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.infinevo.payroll.payrun.PayRunStatus;
+import com.infinevo.payroll.payrun.PayRunType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -62,6 +63,7 @@ public record PayrollDashboardResponse(
             @JsonProperty("payrun_id") UUID payrunId,
             @JsonProperty("period") String period,
             @JsonProperty("status") PayRunStatus status,
+            @JsonProperty("run_type") PayRunType runType,
             @JsonProperty("gross") BigDecimal gross,
             @JsonProperty("deductions") BigDecimal deductions,
             @JsonProperty("tax") BigDecimal tax,

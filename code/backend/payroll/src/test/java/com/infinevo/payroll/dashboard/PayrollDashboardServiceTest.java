@@ -17,6 +17,7 @@ import com.infinevo.payroll.dashboard.DashboardQueryRepository.RunRow;
 import com.infinevo.payroll.payrun.LineKind;
 import com.infinevo.payroll.payrun.LineSource;
 import com.infinevo.payroll.payrun.PayRunStatus;
+import com.infinevo.payroll.payrun.PayRunType;
 import com.infinevo.payroll.payrun.SkipReason;
 import com.infinevo.payroll.taxdeclaration.FinancialYear;
 import com.infinevo.shared.tenant.TenantContext;
@@ -156,12 +157,37 @@ class PayrollDashboardServiceTest {
     }
 
     @Test
+    @DisplayName("Regular and off-cycle runs of one period come back as two month rows with run_type")
+    void monthRowsCarryRunType() {
+        RunRow regular =
+                run("2026-08", PayRunStatus.PAID, PayRunType.REGULAR, "100000.0000", "12000.0000", "88000.0000");
+        RunRow offCycle =
+                run("2026-08", PayRunStatus.PAID, PayRunType.OFF_CYCLE, "25000.0000", "2500.0000", "22500.0000");
+        when(queries.recentRuns(TENANT, 6)).thenReturn(List.of(offCycle, regular));
+        when(queries.skippedByReason(TENANT, offCycle.id())).thenReturn(Map.of());
+        when(queries.runsInPeriods(eq(TENANT), eq("2026-04"), eq("2027-03"), any()))
+                .thenReturn(List.of(regular, offCycle));
+        when(queries.taxByRun(eq(TENANT), any())).thenReturn(Map.of());
+        when(queries.paidLineSums(eq(TENANT), anyString(), anyString(), any())).thenReturn(List.of());
+        when(employeeService.listEmployedBetween(any(), any())).thenReturn(List.of());
+
+        PayrollDashboardResponse r = service.summary(null);
+
+        assertThat(r.months())
+                .extracting(PayrollDashboardResponse.MonthRow::period, PayrollDashboardResponse.MonthRow::runType)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("2026-08", PayRunType.REGULAR),
+                        org.assertj.core.groups.Tuple.tuple("2026-08", PayRunType.OFF_CYCLE));
+    }
+
+    @Test
     @DisplayName("Progress is shown only while COMPUTING")
     void progressOnlyWhileComputing() {
         RunRow computing = new RunRow(
                 UUID.randomUUID(),
                 "2026-09",
                 PayRunStatus.COMPUTING,
+                PayRunType.REGULAR,
                 LocalDate.of(2026, 9, 30),
                 null,
                 10,
@@ -194,10 +220,16 @@ class PayrollDashboardServiceTest {
     }
 
     private static RunRow run(String period, PayRunStatus status, String gross, String deductions, String net) {
+        return run(period, status, PayRunType.REGULAR, gross, deductions, net);
+    }
+
+    private static RunRow run(
+            String period, PayRunStatus status, PayRunType runType, String gross, String deductions, String net) {
         return new RunRow(
                 UUID.randomUUID(),
                 period,
                 status,
+                runType,
                 LocalDate.parse(period + "-28"),
                 status == PayRunStatus.PAID ? LocalDate.parse(period + "-28") : null,
                 3,
