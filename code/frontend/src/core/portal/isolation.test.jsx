@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import dayjs from 'dayjs';
 import { ApplyLeave } from './ApplyLeave.jsx';
 import { MyRequests } from './MyRequests.jsx';
 import { EditOwnSection } from './EditOwnSection.jsx';
@@ -169,8 +170,8 @@ describe('Employee Portal Isolation (W-46.5 §7, §9)', () => {
       {
         id: 'req-approved-3',
         leaveTypeName: 'Casual Leave',
-        fromDate: '2026-12-01',
-        toDate: '2026-12-02',
+        fromDate: dayjs().add(5, 'day').format('YYYY-MM-DD'),
+        toDate: dayjs().add(6, 'day').format('YYYY-MM-DD'),
         workingDays: 2,
         status: 'APPROVED',
       },

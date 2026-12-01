@@ -27,8 +27,22 @@ async function pickMonth(n, period) {
   const input = dataRows()[n].querySelector('.ant-picker input');
   fireEvent.mouseDown(input);
   fireEvent.click(input);
+  await waitFor(() => expect(document.querySelector('.ant-picker-dropdown')).toBeTruthy());
   // Each picker renders its own dropdown into the body, in the order opened: the last is this row's.
   const cellSelector = `.ant-picker-dropdown td[title="${period}"]`;
+  if (!document.querySelector(cellSelector)) {
+    const dropdowns = Array.from(document.querySelectorAll('.ant-picker-dropdown'))
+      .filter((el) => !el.classList.contains('ant-picker-dropdown-hidden'));
+    const activeDropdown = dropdowns[dropdowns.length - 1];
+    const targetYear = Number(period.slice(0, 4));
+    const shownYear = Number(activeDropdown?.querySelector('.ant-picker-header-view')?.textContent?.trim());
+    const btnSelector =
+      Number.isFinite(shownYear) && targetYear < shownYear
+        ? '.ant-picker-header-super-prev-btn'
+        : '.ant-picker-header-super-next-btn';
+    const navBtn = activeDropdown?.querySelector(btnSelector);
+    if (navBtn) fireEvent.click(navBtn);
+  }
   await waitFor(() => expect(document.querySelector(cellSelector)).toBeTruthy());
   const cells = document.querySelectorAll(cellSelector);
   fireEvent.click(cells[cells.length - 1]);
