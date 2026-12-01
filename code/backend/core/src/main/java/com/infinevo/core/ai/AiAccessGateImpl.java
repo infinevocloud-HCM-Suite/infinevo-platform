@@ -85,7 +85,8 @@ public class AiAccessGateImpl implements AiAccessGate {
                 .orElseThrow(() -> new AiCapReachedException(cap));
         if (used == eightyPercentMark(cap)) {
             // W-114.24: an equality, so it is written once a month per customer with no stored flag.
-            usage.warn("ai_cap_80", kv("tenantId", tenantId), kv("used", used), kv("cap", cap), kv("month", month));
+            AiUsageRecorder.withoutUserId(() -> usage.warn(
+                    "ai_cap_80", kv("tenantId", tenantId), kv("used", used), kv("cap", cap), kv("month", month)));
         }
         return used;
     }

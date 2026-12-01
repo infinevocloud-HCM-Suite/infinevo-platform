@@ -2,6 +2,7 @@ package com.infinevo.core.ai;
 
 import static net.logstash.logback.argument.StructuredArguments.kv;
 
+import com.infinevo.shared.logging.MdcLoggingContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -15,6 +16,7 @@ import java.time.ZoneOffset;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -101,8 +103,27 @@ public class AiUsageRecorder {
         repository.addTokens(o.tenantId(), month, o.inputTokens(), o.outputTokens(), o.cachedInputTokens());
     }
 
+    /**
+     * Writes a usage line with no user id on it. Outside local runs the JSON encoder copies the request's
+     * {@code userId} from the logging context onto every line, and the usage lines must carry none (W-114.24,
+     * the field table: "No user id"). The id is taken off for this one line and put back.
+     */
+    static void withoutUserId(Runnable line) {
+        String userId = MDC.get(MdcLoggingContext.USER_ID_KEY);
+        if (userId == null) {
+            line.run();
+            return;
+        }
+        MDC.remove(MdcLoggingContext.USER_ID_KEY);
+        try {
+            line.run();
+        } finally {
+            MDC.put(MdcLoggingContext.USER_ID_KEY, userId);
+        }
+    }
+
     private void writeLine(AiRequestOutcome o) {
-        usage.info(
+        withoutUserId(() -> usage.info(
                 "ai_request",
                 kv("tenantId", o.tenantId()),
                 kv("sessionId", o.sessionId()),
@@ -116,7 +137,7 @@ public class AiUsageRecorder {
                 kv("durationMs", o.durationMs()),
                 kv("filterStop", o.filterStop()),
                 kv("errorKind", o.errorKind()),
-                kv("deployment", deployment));
+                kv("deployment", deployment)));
     }
 
     private void count(AiRequestOutcome o) {
