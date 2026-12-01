@@ -6,6 +6,12 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-01 — W-91 Gratuity on `main` (`f56e5eb9`)
+
+- Gratuity estimate, company wage-base setting and one record per leaver, backend only (`code/backend/payroll/src/main/java/com/infinevo/payroll/gratuity/`, V280).
+- Founder 2026-12-01: 4 years 240 days qualifies; wage base is a company setting. Krushna's build, fixed by Claude.
+- Order now (founder 2026-12-01): `W-90` → `W-103` → `W-106.1` → `W-106.2` → `W-111` → `W-110` → `W-85.1` → … → `D-155` last. Next: `W-90` from mohit's `feature/mohit-branch-3-w90-fnf`.
+
 ## 2026-12-01 — W-114.23 AI helper evaluation set (code done, not yet run against a real model)
 
 - 106 cases in nine groups under `code/backend/core/src/test/resources/ai-eval/`; runner, seed ("Eval Co", invented data), nine checks and report in `code/backend/core/src/test/java/com/infinevo/core/ai/eval/`.
