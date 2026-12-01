@@ -287,6 +287,59 @@ class LeaveRequestBatchTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void doesNotCombineBalanceAcrossDifferentLeaveYears() {
+        LeavePolicy strictPolicy = policyWithLimit(BigDecimal.ZERO);
+        when(leavePolicyRepository
+                        .findFirstByTenantIdAndLeaveTypeIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescCreatedAtDesc(
+                                eq(tenantId), eq(casualTypeId), any()))
+                .thenReturn(Optional.of(strictPolicy));
+
+        LocalDate dec2026 = LocalDate.of(2026, 12, 28);
+        LocalDate jan2027 = LocalDate.of(2027, 1, 4);
+        when(leaveBalanceService.getBalance(tenantId, employeeId, casualTypeId, dec2026))
+                .thenReturn(Optional.of(balance("2026", new BigDecimal("2.00"))));
+        when(leaveBalanceService.getBalance(tenantId, employeeId, casualTypeId, jan2027))
+                .thenReturn(Optional.of(balance("2027", new BigDecimal("2.00"))));
+
+        List<LeaveApplyRequest> rows = List.of(
+                new LeaveApplyRequest(
+                        casualTypeId, dec2026, dec2026.plusDays(1), false, null, "Dec leave", List.of(), true),
+                new LeaveApplyRequest(
+                        casualTypeId, jan2027, jan2027.plusDays(1), false, null, "Jan leave", List.of(), true));
+
+        List<LeaveRequestResponse> responses =
+                service.createBatch(tenantId, employeeId, new LeaveBatchApplyRequest(rows, true));
+
+        assertThat(responses).hasSize(2);
+        verify(approvalService, times(2)).start(eq(ApprovalFlowType.LEAVE), any(), eq(employeeId));
+    }
+
+    @Test
+    void intraBatchOverlapIsRefusedForDraftToo() {
+        List<LeaveApplyRequest> rows = List.of(
+                new LeaveApplyRequest(
+                        casualTypeId, baseDate, baseDate.plusDays(1), false, null, "Draft 1", List.of(), false),
+                new LeaveApplyRequest(
+                        sickTypeId,
+                        baseDate.plusDays(1),
+                        baseDate.plusDays(2),
+                        false,
+                        null,
+                        "Draft 2",
+                        List.of(),
+                        false));
+
+        assertThatThrownBy(() -> service.createBatch(tenantId, employeeId, new LeaveBatchApplyRequest(rows, false)))
+                .isInstanceOf(LeaveBatchValidationException.class)
+                .satisfies(ex -> {
+                    LeaveBatchValidationException bve = (LeaveBatchValidationException) ex;
+                    assertThat(bve.getFieldErrors()).containsOnlyKeys("rows[1]");
+                });
+
+        verify(leaveRequestRepository, never()).save(any());
+    }
+
     private static LeavePolicy policyWithLimit(BigDecimal limitDays) {
         LeavePolicy policy = new LeavePolicy();
         policy.setExceedBalanceMode(ExceedBalanceMode.YEAR_END_LIMIT);
@@ -295,12 +348,16 @@ class LeaveRequestBatchTest {
     }
 
     private static LeaveBalanceResponse balance(BigDecimal remaining) {
+        return balance("DAYS", remaining);
+    }
+
+    private static LeaveBalanceResponse balance(String leaveYear, BigDecimal remaining) {
         return new LeaveBalanceResponse(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 "CL",
                 "Casual Leave",
-                "DAYS",
+                leaveYear,
                 remaining,
                 BigDecimal.ZERO,
                 remaining,

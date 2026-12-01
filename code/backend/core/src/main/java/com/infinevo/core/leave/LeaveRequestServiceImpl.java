@@ -134,7 +134,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
         boolean submit = request.shouldSubmit();
         Map<String, String> rowErrors = new LinkedHashMap<>();
         List<LeaveApplyCheck> checks = new ArrayList<>(rows.size());
-        Map<UUID, BigDecimal> batchPendingByType = new HashMap<>();
+        Map<BatchBalanceKey, BigDecimal> batchPendingByTypeAndYear = new HashMap<>();
         List<AcceptedRange> acceptedRanges = new ArrayList<>(rows.size());
 
         for (int i = 0; i < rows.size(); i++) {
@@ -143,8 +143,11 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
                 if (row == null) {
                     throw new IllegalArgumentException("Leave row must not be null");
                 }
-                BigDecimal extraPending = row.leaveTypeId() != null
-                        ? batchPendingByType.getOrDefault(row.leaveTypeId(), BigDecimal.ZERO)
+                BatchBalanceKey balanceKey = (submit && row.leaveTypeId() != null && row.fromDate() != null)
+                        ? batchBalanceKey(tenantId, employeeId, row.leaveTypeId(), row.fromDate())
+                        : null;
+                BigDecimal extraPending = balanceKey != null
+                        ? batchPendingByTypeAndYear.getOrDefault(balanceKey, BigDecimal.ZERO)
                         : BigDecimal.ZERO;
                 LeaveApplyCheck check = validateApplyRow(tenantId, employeeId, row, submit, extraPending);
 
@@ -157,8 +160,8 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
 
                 checks.add(check);
                 acceptedRanges.add(new AcceptedRange(i, row.fromDate(), row.toDate()));
-                if (submit) {
-                    batchPendingByType.merge(check.leaveTypeId(), check.workingDays(), BigDecimal::add);
+                if (submit && balanceKey != null) {
+                    batchPendingByTypeAndYear.merge(balanceKey, check.workingDays(), BigDecimal::add);
                 }
             } catch (IllegalArgumentException | IllegalStateException | NullPointerException ex) {
                 rowErrors.put("rows[" + i + "]", ex.getMessage() != null ? ex.getMessage() : "Invalid leave row");
@@ -217,6 +220,16 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
 
         return respond(tenantId, entity, docIds);
     }
+
+    private BatchBalanceKey batchBalanceKey(UUID tenantId, UUID employeeId, UUID leaveTypeId, LocalDate fromDate) {
+        String leaveYear = leaveBalanceService
+                .getBalance(tenantId, employeeId, leaveTypeId, fromDate)
+                .map(LeaveBalanceResponse::leaveYear)
+                .orElseGet(() -> String.valueOf(fromDate.getYear()));
+        return new BatchBalanceKey(leaveTypeId, leaveYear);
+    }
+
+    private record BatchBalanceKey(UUID leaveTypeId, String leaveYear) {}
 
     private record AcceptedRange(int rowIndex, LocalDate fromDate, LocalDate toDate) {}
 
