@@ -25,7 +25,7 @@
 | 1 | `absent_today`, drawn red | Nothing in the system knows a weekly off or a working hour, so every report would be "absent" on a Sunday, a holiday or at 8 am. The bucket is **`not_clocked_in_today`**, drawn amber, never called absent (§3) |
 | 2 | `me.leave_balances` added to the dashboard reply | That read costs about three queries per leave type on every dashboard load. The leave bars fetch the existing `GET /v1/me/leave-balances` by themselves instead; the dashboard reply is not touched for leave (§3, §6) |
 | 3 | `@Autowired(required = false)` field injection | Constructor injection, like the rest of the service. Both beans always exist (§5) |
-| 4 | `target_minutes` | `fullDayMinimumHours` is the cut-off for counting a full day, not a target. The field is **`full_day_minutes`** and the ring is labelled "Full day". **Founder to confirm** this is the figure wanted on the ring (§3) |
+| 4 | `target_minutes` | `fullDayMinimumHours` is the cut-off for counting a full day, not a target. The field is **`full_day_minutes`** and the ring is labelled "Full day". **Founder decided 2026-12-01** this is the figure wanted on the ring (§3) |
 | 5 | Leave and WFH read by new queries in `hrms` | Leave goes through the core service that already answers it; WFH has no such service, so one read is added in `hrms` (§3, §5) |
 | 6 | Who may see who is away | The on-leave and WFH counts need the leave team permission; without it they are `null` (§3) |
 | 7 | Terminated and suspended reports counted | Only reports whose status is ACTIVE are put in the buckets (§3) |
@@ -88,7 +88,7 @@
 
 | Point | Choice | Why |
 |---|---|---|
-| What the hours ring measures | `full_day_minutes` = `AttendancePreferenceService.current().fullDayMinimumHours() * 60` (default `9.00` → `540`). The ring is labelled "Full day: 9 h", not "Target". **Founder to confirm** | It is the cut-off above which a day counts as a full day, set at `/hrms/attendance-settings`, next to `halfDayMinimumHours` (`AttendancePreference.java:43-47`, `AttendancePreferenceResponse.java:18-30`). No daily target exists in the system; calling this one a target would be inventing a rule |
+| What the hours ring measures | `full_day_minutes` = `AttendancePreferenceService.current().fullDayMinimumHours() * 60` (default `9.00` → `540`). The ring is labelled "Full day: 9 h", not "Target". **Founder decided 2026-12-01** | It is the cut-off above which a day counts as a full day, set at `/hrms/attendance-settings`, next to `halfDayMinimumHours` (`AttendancePreference.java:43-47`, `AttendancePreferenceResponse.java:18-30`). No daily target exists in the system; calling this one a target would be inventing a rule |
 | Team buckets | Over the caller's direct reports whose status is **ACTIVE** (`active_reports`), each person lands in exactly one bucket, in this order: (1) has a clock session today → `clocked_in_today`; (2) else has an approved WFH request covering today → `wfh_today`; (3) else has an approved leave covering today → `on_leave_today`; (4) else → `not_clocked_in_today`. The four add up to `active_reports` | One person, one bucket. A terminated or suspended employee whose reporting line is still open (`ReportingLineRepository.java:48-58`) is not shown as missing |
 | No "absent" | The fourth bucket is called **Not clocked in** and drawn amber. No red, no "absent" | Core can say whether a date is a holiday (`HolidayQueryService.isHoliday`) but nothing knows a person's weekly off or when their day starts; the only weekend rule is a fixed Saturday/Sunday test inside the leave calculator (`WorkingDayCalculator.java:96`). "Not clocked in" is true at 8 am and on a Sunday; "absent" is not |
 | Half days | Not split. A person on a half-day leave or WFH who has clocked in is "clocked in"; one who has not is "on leave" or "WFH" for the day | Both tables carry `is_half_day` (`LeaveRequest.java:56-60`, `WfhRequest.java:53-57`); a per-half view is more than a count needs |
@@ -214,7 +214,6 @@ npm run build
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
-| The founder wants a different figure on the hours ring | Medium | Only the label and one line in `today()` change |
 | A manager reads "Not clocked in" as "absent" | Medium | The label and the amber colour; a true absent figure is its own ticket (§2) |
 | Three more queries per manager dashboard load (active ids, WFH ids, one leave search) | Low | Fixed in number, each over the manager's own reports only |
 | A tenant has not saved an attendance preference | Low | `AttendancePreferenceService.current()` answers the default `9.00` hours (`AttendancePreferenceServiceImpl.java:29-35`) |

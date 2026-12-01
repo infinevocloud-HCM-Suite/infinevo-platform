@@ -20,7 +20,7 @@
 
 | # | Was | Now |
 |---|---|---|
-| 1 | Home described as where employees land | Most do not land on `/me`: an employee with HRMS lands on `/hrms/dashboard`, a manager on approvals. Home is the landing page only for employees without the HRMS dashboard. Stated in §1. **Founder to confirm Home is still wanted** |
+| 1 | Home described as where employees land | Most do not land on `/me`: an employee with HRMS lands on `/hrms/dashboard`, a manager on approvals. Home is the landing page only for employees without the HRMS dashboard. Stated in §1. **Founder decided 2026-12-01: Home is kept as written** |
 | 2 | Pending regularizations and overtime on Home | Their "mine" endpoints need a date range, have no status filter and no frontend service. Left out (§2) |
 | 3 | "Open tax declaration window" to-do | No cheap read exists; the only source needs the tax year worked out in the browser. Left out (§2) |
 | 4 | `holidaysService.list()`, called for everyone | It does not exist. The real call is `holidayService.between(...)`, it needs `core.holiday.read`, and it needs dates or December shows no January holidays (§3) |
@@ -197,7 +197,7 @@ git -C ../.. diff --stat -- code/backend   # expect no output
 | `PortalLayout.test.jsx` expects My Profile first on `/me` | High | Those assertions are updated; the `/me/profile` test is kept |
 | An employee with many WFH requests | Low | The whole list is fetched to pick the pending ones; a status filter on the endpoint is the fix if lists grow |
 | A future server panel is given the code `home` | Low | The frontend ignores it (§3); note for whoever adds a panel provider |
-| Few users land on `/me` (§1 row 4) | — | Founder's call whether Home is still wanted, or whether the tiles belong on the HRMS dashboard (`W-122`) instead |
+| Few users land on `/me` (§1 row 4) | — | Accepted. Founder decided 2026-12-01: Home is kept; where users land is not changed |
 
 ---
 
