@@ -297,9 +297,9 @@ class ApprovalBulkDecideTest {
         when(instanceRepository.findByTenantIdAndId(tenantId, tsReject.getId())).thenReturn(Optional.of(tsReject));
 
         ApprovalStep r1 = new ApprovalStep(tenantId, tsReject.getId(), 0, "proj-1", ApproverKind.ROLE, approverId);
-        r1.setId(UUID.randomUUID());
+        r1.setId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
         ApprovalStep r2 = new ApprovalStep(tenantId, tsReject.getId(), 0, "proj-2", ApproverKind.ROLE, approverId);
-        r2.setId(UUID.randomUUID());
+        r2.setId(UUID.fromString("00000000-0000-0000-0000-000000000002"));
 
         List<UUID> rejectIds = List.of(r1.getId(), r2.getId());
         when(stepRepository.findAllForUpdate(tenantId, rejectIds)).thenReturn(List.of(r1, r2));
