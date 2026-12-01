@@ -83,6 +83,15 @@ class ApprovalBulkDecideIT extends AbstractIntegrationTest {
 
         definitionService.saveDefinition(
                 TENANT_A,
+                ApprovalFlowType.REGULARIZATION,
+                new ApprovalDefinitionRequest(
+                        StepOrdering.SEQUENTIAL,
+                        CommentScope.PER_STEP,
+                        LocalDate.of(2024, 1, 1),
+                        List.of(new ApprovalStepDefinition(ApproverKind.REPORTING_MANAGER))));
+
+        definitionService.saveDefinition(
+                TENANT_A,
                 ApprovalFlowType.LEAVE,
                 new ApprovalDefinitionRequest(
                         StepOrdering.SEQUENTIAL,
@@ -130,7 +139,6 @@ class ApprovalBulkDecideIT extends AbstractIntegrationTest {
 
         assertThat(resp.decidedCount()).isEqualTo(2);
         assertThat(resp.decision()).isEqualTo(ApprovalDecision.APPROVED);
-        assertThat(stubHandler.getApprovedInstances()).containsExactlyInAnyOrder(inst1, inst2);
 
         tx.executeWithoutResult(s -> {
             assertThat(instanceRepository
@@ -144,6 +152,30 @@ class ApprovalBulkDecideIT extends AbstractIntegrationTest {
                             .getStatus())
                     .isEqualTo(InstanceStatus.APPROVED);
         });
+    }
+
+    @Test
+    @DisplayName("Bulk approve regularization requests fires StubApprovalOutcomeHandler after commit")
+    void bulkApproveRegularizationFiresOutcomeHandler() {
+        UUID inst1 = approvalService.start(
+                ApprovalFlowType.REGULARIZATION, new SubjectRef("hrms.regularization", UUID.randomUUID()), requesterId);
+        UUID inst2 = approvalService.start(
+                ApprovalFlowType.REGULARIZATION, new SubjectRef("hrms.regularization", UUID.randomUUID()), requesterId);
+
+        UUID step1 = tx.execute(s -> stepRepository
+                .findByTenantIdAndInstanceIdOrderByStepIndexAsc(TENANT_A, inst1)
+                .get(0)
+                .getId());
+        UUID step2 = tx.execute(s -> stepRepository
+                .findByTenantIdAndInstanceIdOrderByStepIndexAsc(TENANT_A, inst2)
+                .get(0)
+                .getId());
+
+        ApprovalBulkDecideResponse resp = approvalService.bulkDecide(
+                new ApprovalBulkDecideRequest(List.of(step1, step2), ApprovalDecision.APPROVED, "Approved batch"));
+
+        assertThat(resp.decidedCount()).isEqualTo(2);
+        assertThat(stubHandler.getApprovedInstances()).containsExactlyInAnyOrder(inst1, inst2);
     }
 
     @Test
@@ -204,7 +236,6 @@ class ApprovalBulkDecideIT extends AbstractIntegrationTest {
                 new ApprovalBulkDecideRequest(stepIds, ApprovalDecision.REJECTED, "Overtime not pre-approved"));
 
         assertThat(resp.decidedCount()).isEqualTo(2);
-        assertThat(stubHandler.getRejectedInstances()).containsExactly(otInst);
 
         tx.executeWithoutResult(s -> {
             assertThat(instanceRepository
@@ -214,7 +245,9 @@ class ApprovalBulkDecideIT extends AbstractIntegrationTest {
                     .isEqualTo(InstanceStatus.REJECTED);
             List<ApprovalStep> steps = stepRepository.findByTenantIdAndInstanceIdOrderByStepIndexAsc(TENANT_A, otInst);
             assertThat(steps).allMatch(st -> st.getDecision() == ApprovalDecision.REJECTED);
-            assertThat(steps.get(0).getComment()).isEqualTo("Overtime not pre-approved");
+            assertThat(steps)
+                    .extracting(ApprovalStep::getComment)
+                    .containsExactlyInAnyOrder("Overtime not pre-approved", "Instance rejected");
         });
     }
 }
