@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
@@ -15,7 +16,13 @@ import java.util.UUID;
  * {@link AiMessageFeedbackRepository#upsert}, one statement, so two clicks at once still leave one row.
  */
 @Entity
-@Table(name = "ai_message_feedback", schema = "core")
+@Table(
+        name = "ai_message_feedback",
+        schema = "core",
+        indexes = {
+            @Index(name = "uk_ai_message_feedback_tenant_message", columnList = "tenant_id, message_id", unique = true),
+            @Index(name = "idx_ai_message_feedback_message", columnList = "message_id")
+        })
 public class AiMessageFeedback {
 
     @Id

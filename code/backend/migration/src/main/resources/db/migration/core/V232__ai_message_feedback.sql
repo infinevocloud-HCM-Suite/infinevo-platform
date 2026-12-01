@@ -22,9 +22,10 @@ CREATE TABLE core.ai_message_feedback (
 );
 
 -- 2. One rating per message, and the conflict target of the upsert. Leads with tenant_id (DEBT-018).
-CREATE UNIQUE INDEX uq_ai_message_feedback_tenant_message ON core.ai_message_feedback (tenant_id, message_id);
+CREATE UNIQUE INDEX uk_ai_message_feedback_tenant_message ON core.ai_message_feedback (tenant_id, message_id);
 
--- The cascade from core.ai_message looks ratings up by message_id alone.
+-- The cascade from core.ai_message looks ratings up by message_id alone, so this one index does not lead with
+-- tenant_id: it indexes the foreign key (README rule 5), as V117 and V118 do. Keep it in any DEBT-018 sweep.
 CREATE INDEX idx_ai_message_feedback_message ON core.ai_message_feedback (message_id);
 
 -- 3. Row-level security, the standard policy (V200:65-74).
