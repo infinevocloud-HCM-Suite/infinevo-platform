@@ -9,11 +9,15 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -31,6 +35,15 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class ApprovalService {
+
+    public static final int MAX_BULK_SIZE = 50;
+    public static final int MAX_BULK_COMMENT_LENGTH = 1000;
+    public static final Set<ApprovalFlowType> ALLOWED_BULK_FLOW_TYPES = EnumSet.of(
+            ApprovalFlowType.LEAVE,
+            ApprovalFlowType.WORK_FROM_HOME,
+            ApprovalFlowType.REGULARIZATION,
+            ApprovalFlowType.OVERTIME,
+            ApprovalFlowType.TIMESHEET);
 
     private final ApprovalDefinitionRepository definitionRepository;
     private final ApprovalInstanceRepository instanceRepository;
@@ -190,27 +203,10 @@ public class ApprovalService {
             throw new IllegalStateException("Step " + stepId + " has already been decided");
         }
 
-        // Verify caller is the assigned employee or admin holding core.approval.manage for unassigned step
         Optional<EmployeeResponse> currentEmployee = employeeService.currentEmployee();
         boolean hasManage = permissionService != null && permissionService.holds("core.approval.manage");
+        verifyStepCaller(step, currentEmployee, hasManage);
 
-        if (step.getAssigneeEmployeeId() == null) {
-            if (!hasManage) {
-                throw new AccessDeniedException(
-                        "Step has no assigned approver and caller does not hold core.approval.manage");
-            }
-            if (currentEmployee.isPresent()) {
-                step.setAssigneeEmployeeId(currentEmployee.get().id());
-            }
-        } else {
-            if (currentEmployee.isEmpty()
-                    || !step.getAssigneeEmployeeId()
-                            .equals(currentEmployee.get().id())) {
-                throw new AccessDeniedException("Caller is not the assigned approver for step " + stepId);
-            }
-        }
-
-        // Verify step ordering
         ApprovalInstance instance = instanceRepository
                 .findByTenantIdAndId(tenantId, step.getInstanceId())
                 .orElseThrow(() -> new NoSuchElementException("Approval instance not found: " + step.getInstanceId()));
@@ -220,33 +216,222 @@ public class ApprovalService {
                 .orElseThrow(() ->
                         new IllegalStateException("Approval definition not found: " + instance.getDefinitionId()));
 
-        if (definition.getStepOrdering() == StepOrdering.SEQUENTIAL) {
-            List<ApprovalStep> allSteps =
-                    stepRepository.findByTenantIdAndInstanceIdOrderByStepIndexAsc(tenantId, instance.getId());
-            for (ApprovalStep s : allSteps) {
-                if (s.getStepIndex() < step.getStepIndex()) {
-                    if (s.getDecision() == null || s.getDecision() != ApprovalDecision.APPROVED) {
-                        throw new IllegalStateException(
-                                "Sequential ordering requires step " + s.getStepIndex() + " to be approved first");
-                    }
+        verifySequentialOrdering(tenantId, step, instance, definition, Collections.emptySet());
+
+        if (request.approvedAmount() != null && request.approvedAmount().compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("approvedAmount must not be negative");
+        }
+
+        applyStepDecision(
+                tenantId,
+                step,
+                instance,
+                definition,
+                request.decision(),
+                request.comment(),
+                request.approvedAmount(),
+                currentEmployee);
+    }
+
+    /**
+     * Records one decision across up to {@value #MAX_BULK_SIZE} eligible pending steps atomically (W-120).
+     */
+    @Transactional
+    public ApprovalBulkDecideResponse bulkDecide(ApprovalBulkDecideRequest request) {
+        UUID tenantId = TenantContext.require();
+        if (request == null) {
+            throw new IllegalArgumentException("request must not be null");
+        }
+        List<UUID> stepIds = request.stepIds();
+        if (stepIds == null || stepIds.isEmpty()) {
+            throw new IllegalArgumentException("stepIds must not be empty");
+        }
+        if (stepIds.size() > MAX_BULK_SIZE) {
+            throw new IllegalArgumentException("At most " + MAX_BULK_SIZE + " steps can be decided at once");
+        }
+        Set<UUID> uniqueIds = new HashSet<>();
+        for (UUID id : stepIds) {
+            if (id == null) {
+                throw new IllegalArgumentException("stepIds must not contain null");
+            }
+            if (!uniqueIds.add(id)) {
+                throw new IllegalArgumentException("Duplicate stepId: " + id);
+            }
+        }
+
+        ApprovalDecision decision = request.decision();
+        if (decision == null) {
+            throw new IllegalArgumentException("decision must not be null");
+        }
+        String comment = request.comment();
+        if (comment != null && comment.length() > MAX_BULK_COMMENT_LENGTH) {
+            throw new IllegalArgumentException("comment must not exceed " + MAX_BULK_COMMENT_LENGTH + " characters");
+        }
+        if (decision == ApprovalDecision.REJECTED && (comment == null || comment.isBlank())) {
+            throw new IllegalArgumentException("A comment is required when rejecting");
+        }
+
+        // Lock selected rows in deterministic id order before any state checks
+        List<ApprovalStep> lockedSteps = stepRepository.findAllForUpdate(tenantId, stepIds);
+        Map<UUID, ApprovalStep> stepsById =
+                lockedSteps.stream().collect(Collectors.toMap(ApprovalStep::getId, Function.identity()));
+        for (UUID id : stepIds) {
+            if (!stepsById.containsKey(id)) {
+                throw new NoSuchElementException("No approval step found with id " + id);
+            }
+        }
+
+        Optional<EmployeeResponse> currentEmployee = employeeService.currentEmployee();
+        boolean hasManage = permissionService != null && permissionService.holds("core.approval.manage");
+
+        Map<UUID, ApprovalInstance> instancesById = new LinkedHashMap<>();
+        Map<UUID, ApprovalDefinition> definitionsById = new LinkedHashMap<>();
+        Map<UUID, List<ApprovalStep>> stepsByInstance = new LinkedHashMap<>();
+
+        for (UUID id : stepIds) {
+            ApprovalStep step = stepsById.get(id);
+            if (step.getDecision() != null) {
+                throw new IllegalStateException("Step " + step.getId() + " has already been decided");
+            }
+            verifyStepCaller(step, currentEmployee, hasManage);
+
+            ApprovalInstance instance =
+                    instancesById.computeIfAbsent(step.getInstanceId(), instanceId -> instanceRepository
+                            .findByTenantIdAndId(tenantId, instanceId)
+                            .orElseThrow(
+                                    () -> new NoSuchElementException("Approval instance not found: " + instanceId)));
+
+            if (instance.getFlowType() == null || !ALLOWED_BULK_FLOW_TYPES.contains(instance.getFlowType())) {
+                throw new IllegalArgumentException(
+                        "Bulk decision is not allowed for flow type " + instance.getFlowType());
+            }
+
+            definitionsById.computeIfAbsent(instance.getDefinitionId(), defId -> definitionRepository
+                    .findById(defId)
+                    .orElseThrow(() -> new IllegalStateException("Approval definition not found: " + defId)));
+
+            stepsByInstance
+                    .computeIfAbsent(instance.getId(), ignored -> new java.util.ArrayList<>())
+                    .add(step);
+        }
+
+        Comparator<ApprovalStep> byStepOrder =
+                Comparator.comparingInt(ApprovalStep::getStepIndex).thenComparing(ApprovalStep::getId);
+
+        for (Map.Entry<UUID, List<ApprovalStep>> entry : stepsByInstance.entrySet()) {
+            UUID instanceId = entry.getKey();
+            List<ApprovalStep> selectedForInstance = entry.getValue();
+            selectedForInstance.sort(byStepOrder);
+
+            ApprovalInstance instance = instancesById.get(instanceId);
+            ApprovalDefinition definition = definitionsById.get(instance.getDefinitionId());
+
+            if (decision == ApprovalDecision.APPROVED) {
+                Set<UUID> selectedIds =
+                        selectedForInstance.stream().map(ApprovalStep::getId).collect(Collectors.toSet());
+                for (ApprovalStep step : selectedForInstance) {
+                    verifySequentialOrdering(tenantId, step, instance, definition, selectedIds);
+                }
+            } else {
+                verifySequentialOrdering(
+                        tenantId, selectedForInstance.get(0), instance, definition, Collections.emptySet());
+            }
+        }
+
+        for (Map.Entry<UUID, List<ApprovalStep>> entry : stepsByInstance.entrySet()) {
+            UUID instanceId = entry.getKey();
+            List<ApprovalStep> selectedForInstance = entry.getValue();
+            ApprovalInstance instance = instancesById.get(instanceId);
+            ApprovalDefinition definition = definitionsById.get(instance.getDefinitionId());
+
+            if (decision == ApprovalDecision.REJECTED) {
+                // Reject only the first selected step; it closes the instance and marks other open steps rejected.
+                applyStepDecision(
+                        tenantId,
+                        selectedForInstance.get(0),
+                        instance,
+                        definition,
+                        ApprovalDecision.REJECTED,
+                        comment,
+                        null,
+                        currentEmployee);
+            } else {
+                for (ApprovalStep step : selectedForInstance) {
+                    applyStepDecision(
+                            tenantId,
+                            step,
+                            instance,
+                            definition,
+                            ApprovalDecision.APPROVED,
+                            comment,
+                            null,
+                            currentEmployee);
                 }
             }
         }
 
-        // Validate approved amount
-        if (request.approvedAmount() != null) {
-            if (request.approvedAmount().compareTo(BigDecimal.ZERO) < 0) {
-                throw new IllegalArgumentException("approvedAmount must not be negative");
+        return new ApprovalBulkDecideResponse(lockedSteps.size(), decision);
+    }
+
+    private void verifyStepCaller(ApprovalStep step, Optional<EmployeeResponse> currentEmployee, boolean hasManage) {
+        if (step.getAssigneeEmployeeId() == null) {
+            if (!hasManage) {
+                throw new AccessDeniedException(
+                        "Step has no assigned approver and caller does not hold core.approval.manage");
             }
-            step.setApprovedAmount(request.approvedAmount());
+        } else {
+            if (currentEmployee.isEmpty()
+                    || !step.getAssigneeEmployeeId()
+                            .equals(currentEmployee.get().id())) {
+                throw new AccessDeniedException("Caller is not the assigned approver for step " + step.getId());
+            }
+        }
+    }
+
+    private void verifySequentialOrdering(
+            UUID tenantId,
+            ApprovalStep step,
+            ApprovalInstance instance,
+            ApprovalDefinition definition,
+            Set<UUID> batchApprovedStepIds) {
+        if (definition.getStepOrdering() != StepOrdering.SEQUENTIAL) {
+            return;
+        }
+        List<ApprovalStep> allSteps =
+                stepRepository.findByTenantIdAndInstanceIdOrderByStepIndexAsc(tenantId, instance.getId());
+        for (ApprovalStep s : allSteps) {
+            if (s.getStepIndex() < step.getStepIndex()) {
+                boolean approvedInBatch = batchApprovedStepIds.contains(s.getId());
+                if (!approvedInBatch && (s.getDecision() == null || s.getDecision() != ApprovalDecision.APPROVED)) {
+                    throw new IllegalStateException(
+                            "Sequential ordering requires step " + s.getStepIndex() + " to be approved first");
+                }
+            }
+        }
+    }
+
+    private void applyStepDecision(
+            UUID tenantId,
+            ApprovalStep step,
+            ApprovalInstance instance,
+            ApprovalDefinition definition,
+            ApprovalDecision decision,
+            String comment,
+            BigDecimal approvedAmount,
+            Optional<EmployeeResponse> currentEmployee) {
+        if (step.getAssigneeEmployeeId() == null && currentEmployee.isPresent()) {
+            step.setAssigneeEmployeeId(currentEmployee.get().id());
+        }
+        if (approvedAmount != null) {
+            step.setApprovedAmount(approvedAmount);
         }
 
-        step.setDecision(request.decision());
-        step.setComment(request.comment());
+        step.setDecision(decision);
+        step.setComment(comment);
         step.setDecidedAt(Instant.now());
         stepRepository.save(step);
 
-        if (request.decision() == ApprovalDecision.REJECTED) {
+        if (decision == ApprovalDecision.REJECTED) {
             instance.setStatus(InstanceStatus.REJECTED);
             instance.setCompletedAt(Instant.now());
             instanceRepository.save(instance);

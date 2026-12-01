@@ -23,6 +23,11 @@ export const approvalService = {
     return res?.data !== undefined ? res.data : res;
   },
 
+  async bulkDecide(body) {
+    const res = await apiClient.post('/v1/approvals/steps/bulk-decide', body);
+    return res?.data !== undefined ? res.data : res;
+  },
+
   async reassign(instanceId, body) {
     const res = await apiClient.post(`/v1/approvals/${instanceId}/reassign`, body);
     return res?.data !== undefined ? res.data : res;

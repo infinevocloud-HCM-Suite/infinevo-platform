@@ -18,6 +18,7 @@ import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { approvalService } from './approvalService.js';
 import { setPendingCount, decrementPendingCount } from './approvalSlice.js';
 import { DecideModal } from './DecideModal.jsx';
+import { BulkDecideModal } from './BulkDecideModal.jsx';
 import { getItemRoute } from './itemRoutes.js';
 import { flowTypesFor } from './flowTypes.js';
 import { formatDate, humanize } from '@shared/ui/format.js';
@@ -43,6 +44,15 @@ const formatSummary = (str) => {
 
 /** The server's largest page (ApprovalController caps size at 100). */
 const FILTER_LOAD_SIZE = 100;
+
+const MAX_BULK_SIZE = 50;
+const BULK_FLOW_TYPES = new Set([
+  'LEAVE',
+  'WORK_FROM_HOME',
+  'REGULARIZATION',
+  'OVERTIME',
+  'TIMESHEET',
+]);
 
 export function Inbox() {
   const { token } = theme.useToken();
@@ -75,6 +85,14 @@ export function Inbox() {
     open: false,
     decision: 'APPROVED',
     step: null,
+  });
+
+  // Bulk selection & modal state
+  const [selectedRowKeys, setSelectedRowKeys] = useState([]);
+  const [selectedSteps, setSelectedSteps] = useState([]);
+  const [bulkModal, setBulkModal] = useState({
+    open: false,
+    decision: 'APPROVED',
   });
 
   const loadPending = useCallback(async () => {
@@ -116,6 +134,19 @@ export function Inbox() {
       'Decision Recorded',
       `Request has been ${decision.toLowerCase()} successfully.`
     );
+    loadPending();
+  };
+
+  const clearSelection = () => {
+    setSelectedRowKeys([]);
+    setSelectedSteps([]);
+  };
+
+  const handleBulkDecideSuccess = async (res) => {
+    const count = res?.decidedCount ?? selectedRowKeys.length;
+    setBulkModal({ open: false, decision: 'APPROVED' });
+    clearSelection();
+    await successMsg('Decision Recorded', `${count} approvals recorded`);
     loadPending();
   };
 
@@ -252,7 +283,10 @@ export function Inbox() {
             placeholder="Search employee name"
             style={{ width: 220 }}
             value={nameFilter}
-            onChange={(e) => setNameFilter(e.target.value)}
+            onChange={(e) => {
+              setNameFilter(e.target.value);
+              clearSelection();
+            }}
           />
           <Select
             id="select-flow-type-filter"
@@ -260,21 +294,105 @@ export function Inbox() {
             placeholder="Filter by Flow Type"
             style={{ width: 220 }}
             value={flowTypeFilter}
-            onChange={(val) => setFlowTypeFilter(val)}
+            onChange={(val) => {
+              setFlowTypeFilter(val);
+              clearSelection();
+            }}
             options={filterOptions}
           />
           </Space>
         }
       />
 
+      {canDecide && selectedRowKeys.length > 0 && (
+        <div
+          id="bulk-actions-toolbar"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+            marginBottom: 16,
+            padding: '10px 14px',
+            borderRadius: 8,
+            border: `1px solid ${token.colorBorderSecondary}`,
+            backgroundColor: token.colorFillAlter,
+          }}
+        >
+          <Space>
+            <Text strong>{selectedRowKeys.length} selected</Text>
+            {selectedRowKeys.length > MAX_BULK_SIZE && (
+              <Text type="danger">Select 50 or fewer</Text>
+            )}
+          </Space>
+          <Space>
+            <Button
+              id="btn-bulk-approve"
+              type="primary"
+              size="small"
+              icon={<CheckOutlined />}
+              disabled={selectedRowKeys.length > MAX_BULK_SIZE}
+              onClick={() => setBulkModal({ open: true, decision: 'APPROVED' })}
+            >
+              {`Approve Selected (${selectedRowKeys.length})`}
+            </Button>
+            <Button
+              id="btn-bulk-reject"
+              danger
+              size="small"
+              icon={<CloseOutlined />}
+              disabled={selectedRowKeys.length > MAX_BULK_SIZE}
+              onClick={() => setBulkModal({ open: true, decision: 'REJECTED' })}
+            >
+              {`Reject Selected (${selectedRowKeys.length})`}
+            </Button>
+            <Button
+              id="btn-bulk-clear"
+              size="small"
+              onClick={clearSelection}
+            >
+              Clear
+            </Button>
+          </Space>
+        </div>
+      )}
+
       <Table
         dataSource={filteredData}
         columns={columns}
         rowKey="id"
         loading={loading}
+        rowSelection={
+          canDecide
+            ? {
+                selectedRowKeys,
+                preserveSelectedRowKeys: false,
+                onChange: (keys, rows) => {
+                  setSelectedRowKeys(keys);
+                  setSelectedSteps(rows);
+                },
+                getCheckboxProps: (record) => {
+                  const allowed = BULK_FLOW_TYPES.has(record.flowType);
+                  return {
+                    disabled: !allowed,
+                    title: allowed
+                      ? undefined
+                      : 'Reimbursement, proof of investment, and pay run approvals must be decided individually.',
+                  };
+                },
+              }
+            : undefined
+        }
         pagination={
           filtering
-            ? { pageSize, onChange: (_, s) => setPageSize(s) }
+            ? {
+                pageSize,
+                onChange: (_, s) => {
+                  setPageSize(s);
+                  clearSelection();
+                },
+              }
             : {
                 current: page,
                 pageSize,
@@ -282,6 +400,7 @@ export function Inbox() {
                 onChange: (p, s) => {
                   setPage(p);
                   setPageSize(s);
+                  clearSelection();
                 },
               }
         }
@@ -294,6 +413,17 @@ export function Inbox() {
           step={decideModal.step}
           onCancel={() => setDecideModal({ open: false, decision: 'APPROVED', step: null })}
           onSuccess={handleDecideSuccess}
+        />
+      )}
+
+      {bulkModal.open && (
+        <BulkDecideModal
+          open={bulkModal.open}
+          decision={bulkModal.decision}
+          steps={selectedSteps}
+          onCancel={() => setBulkModal({ open: false, decision: 'APPROVED' })}
+          onSuccess={handleBulkDecideSuccess}
+          onError={loadPending}
         />
       )}
     </Card>
