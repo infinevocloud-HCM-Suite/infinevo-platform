@@ -151,6 +151,7 @@ export function MyLeave({ actions, onNavigate }) {
   const [requestPage, setRequestPage] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [balances, setBalances] = useState([]);
+  const [showExpired, setShowExpired] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const { token } = theme.useToken();
@@ -291,6 +292,12 @@ export function MyLeave({ actions, onNavigate }) {
       return sum + available;
     }, 0);
 
+  // D-158: Hide expired leave balances by default; reveal them only when Expired Leave is toggled on.
+  const expiredCount = (balances || []).filter((b) => Boolean(b.expired)).length;
+  const visibleBalances = [...(balances || [])]
+    .filter((b) => showExpired || !b.expired)
+    .sort((a, b) => Number(Boolean(a.expired)) - Number(Boolean(b.expired)));
+
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }} data-testid="panel-leave" className="fadeSlideUp">
       {balances && balances.length > 0 && (
@@ -299,19 +306,32 @@ export function MyLeave({ actions, onNavigate }) {
           className="saas-card"
           title="Leave Balances"
           extra={
-            <Button
-              id="btn-leave-balance"
-              icon={<CalendarOutlined />}
-              onClick={() => {
-                if (onNavigate) {
-                  onNavigate('/me/leave-balance');
-                } else if (typeof window !== 'undefined') {
-                  window.location.href = '/me/leave-balance';
-                }
-              }}
-            >
-              Leave Balance
-            </Button>
+            <Space size="small" wrap>
+              {expiredCount > 0 && (
+                <Button
+                  id="btn-expired-leave"
+                  type={showExpired ? 'primary' : 'default'}
+                  icon={<ClockCircleOutlined aria-hidden="true" />}
+                  aria-pressed={showExpired}
+                  onClick={() => setShowExpired((prev) => !prev)}
+                >
+                  {showExpired ? 'Hide Expired Leave' : 'Expired Leave'}
+                </Button>
+              )}
+              <Button
+                id="btn-leave-balance"
+                icon={<CalendarOutlined />}
+                onClick={() => {
+                  if (onNavigate) {
+                    onNavigate('/me/leave-balance');
+                  } else if (typeof window !== 'undefined') {
+                    window.location.href = '/me/leave-balance';
+                  }
+                }}
+              >
+                Leave Balance
+              </Button>
+            </Space>
           }
           style={{ borderRadius: token.borderRadiusLG }}
         >
@@ -408,15 +428,19 @@ export function MyLeave({ actions, onNavigate }) {
             </Col>
           </Row>
 
-          <Row gutter={[16, 16]} align="stretch">
-            {[...balances]
-              .sort((a, b) => Number(Boolean(a.expired)) - Number(Boolean(b.expired)))
-              .map((bal, idx) => (
-              <Col xs={24} sm={12} md={8} lg={6} key={bal.leaveTypeId || bal.leaveTypeCode || idx} style={{ display: 'flex' }}>
-                <BalanceCard balance={bal} token={token} />
-              </Col>
-            ))}
-          </Row>
+          {visibleBalances.length > 0 ? (
+            <Row gutter={[16, 16]} align="stretch">
+              {visibleBalances.map((bal, idx) => (
+                <Col xs={24} sm={12} md={8} lg={6} key={bal.leaveTypeId || bal.leaveTypeCode || idx} style={{ display: 'flex' }}>
+                  <BalanceCard balance={bal} token={token} />
+                </Col>
+              ))}
+            </Row>
+          ) : (
+            <Text type="secondary" data-testid="no-active-leave-balances">
+              No active leave balances. Click Expired Leave to view expired leave types.
+            </Text>
+          )}
         </Card>
       )}
 
