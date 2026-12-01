@@ -61,7 +61,7 @@ describe('Portal panels read the fields the server sends (W-25)', () => {
     expect(meter.getAttribute('aria-valuenow')).toBe('17');
   });
 
-  it('MyLeave tags a balance on an ended leave type Expired and lists it last (W-77.2)', async () => {
+  it('D-158 / W-77.2: MyLeave hides expired leave balances until Expired Leave button is clicked and lists them last', async () => {
     vi.spyOn(portalService, 'getLeaveRequests').mockResolvedValue({ content: [], totalElements: 0 });
     vi.spyOn(portalService, 'getLeaveBalances').mockResolvedValue([
       { leaveTypeId: 'type-co', leaveTypeName: 'Comp Off', consumedDays: 0, remainingDays: 13, expired: true },
@@ -69,6 +69,15 @@ describe('Portal panels read the fields the server sends (W-25)', () => {
     ]);
 
     render(<MyLeave />);
+
+    await waitFor(() => expect(screen.getAllByTestId('leave-balance-card')).toHaveLength(1));
+    expect(screen.getByTestId('leave-balance-card').textContent).toContain('Casual Leave');
+    expect(screen.queryByText('Comp Off')).toBeNull();
+    expect(screen.queryByText('Expired')).toBeNull();
+
+    const expiredBtn = screen.getByRole('button', { name: /Expired Leave/i });
+    expect(expiredBtn.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(expiredBtn);
 
     await waitFor(() => expect(screen.getAllByTestId('leave-balance-card')).toHaveLength(2));
     const [first, second] = screen.getAllByTestId('leave-balance-card');
@@ -78,6 +87,37 @@ describe('Portal panels read the fields the server sends (W-25)', () => {
     expect(second.textContent).toContain('Comp Off');
     expect(second.textContent).toContain('Expired');
     expect(second.textContent).toContain('days (expired)');
+
+    const hideBtn = screen.getByRole('button', { name: /Hide Expired Leave/i });
+    expect(hideBtn.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(hideBtn);
+
+    await waitFor(() => expect(screen.getAllByTestId('leave-balance-card')).toHaveLength(1));
+    expect(screen.queryByText('Comp Off')).toBeNull();
+  });
+
+  it('D-158: MyLeave hides Expired Leave button when no balances are expired and handles all-expired balances', async () => {
+    vi.spyOn(portalService, 'getLeaveRequests').mockResolvedValue({ content: [], totalElements: 0 });
+    const balSpy = vi.spyOn(portalService, 'getLeaveBalances').mockResolvedValue([
+      { leaveTypeId: 'type-cl', leaveTypeName: 'Casual Leave', remainingDays: 10, expired: false },
+    ]);
+
+    const { unmount } = render(<MyLeave />);
+    await waitFor(() => expect(screen.getByTestId('leave-balance-card')).toBeDefined());
+    expect(screen.queryByRole('button', { name: /Expired Leave/i })).toBeNull();
+    unmount();
+
+    balSpy.mockResolvedValue([
+      { leaveTypeId: 'type-old', leaveTypeName: 'Old Carryover', remainingDays: 4, expired: true },
+    ]);
+    render(<MyLeave />);
+
+    await waitFor(() => expect(screen.getByTestId('no-active-leave-balances')).toBeDefined());
+    expect(screen.queryAllByTestId('leave-balance-card')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /Expired Leave/i }));
+    await waitFor(() => expect(screen.getAllByTestId('leave-balance-card')).toHaveLength(1));
+    expect(screen.getByTestId('leave-balance-card').textContent).toContain('Old Carryover');
   });
 
   it('D-138: MyLeave displays available days deducting pending requests and displays pending badge', async () => {
