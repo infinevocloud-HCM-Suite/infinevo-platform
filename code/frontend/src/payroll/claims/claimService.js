@@ -34,6 +34,16 @@ export const claimService = {
     return res.data.data;
   },
 
+  async updateOwn(id, body) {
+    const res = await apiClient.put(`${ME}/${encodeURIComponent(id)}`, body);
+    return res.data.data;
+  },
+
+  async deleteOwn(id) {
+    const res = await apiClient.delete(`${ME}/${encodeURIComponent(id)}`);
+    return res.data.data;
+  },
+
   /** Officer list. Empty filters are left off the query. */
   async list(params = {}) {
     const { employeeId, status, from, to, page = 0, size = 25 } = params;

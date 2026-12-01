@@ -17,6 +17,10 @@ public interface ReimbursementClaimService {
 
     ReimbursementClaimResponse getOwn(UUID id);
 
+    ReimbursementClaimResponse updateOwn(UUID id, ReimbursementClaimRequest request);
+
+    void deleteOwn(UUID id);
+
     Page<ReimbursementClaimResponse> list(
             UUID employeeId, ClaimStatus status, LocalDate from, LocalDate to, Pageable pageable);
 

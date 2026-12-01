@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Button, Drawer, Result, Skeleton, Space, Table, Tabs, Tag, Typography } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { Button, Drawer, Popconfirm, Result, Skeleton, Space, Table, Tabs, Tag, Typography, message } from 'antd';
+import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { claimService } from './claimService.js';
 import { deductionService } from './deductionService.js';
 import { ClaimForm } from './ClaimForm.jsx';
@@ -72,6 +72,7 @@ export function MyClaimsPanel() {
   const claims = useList(fetchClaims, 'Could not load your claims');
   const deductions = useList(fetchDeductions, 'Could not load your deductions');
   const [formOpen, setFormOpen] = useState(false);
+  const [editingClaim, setEditingClaim] = useState(null);
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(null);
@@ -95,6 +96,16 @@ export function MyClaimsPanel() {
     setDetailId(null);
     setDetail(null);
     setDetailError(null);
+  };
+
+  const handleDelete = async (id) => {
+    try {
+      await claimService.deleteOwn(id);
+      message.success('Claim deleted successfully');
+      claims.load();
+    } catch (err) {
+      message.error(readError(err, 'Could not delete the claim').message);
+    }
   };
 
   const claimColumns = [
@@ -125,6 +136,53 @@ export function MyClaimsPanel() {
     },
     { title: 'Posted period', dataIndex: 'posted_period', key: 'posted_period', render: (v) => formatMonth(v) },
     { title: 'Remarks', dataIndex: 'remarks', key: 'remarks', render: (v) => v || EMPTY },
+    {
+      title: 'Action',
+      key: 'action',
+      width: 140,
+      render: (_, record) => {
+        if (record.status === 'SUBMITTED') {
+          return (
+            <Space size="small" onClick={(e) => e.stopPropagation()}>
+              <Button
+                size="small"
+                type="link"
+                icon={<EditOutlined />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEditingClaim(record);
+                  setFormOpen(true);
+                }}
+              >
+                Edit
+              </Button>
+              <Popconfirm
+                title="Delete Claim"
+                description="Are you sure you want to delete this submitted claim?"
+                okText="Yes, Delete"
+                cancelText="No"
+                okButtonProps={{ danger: true }}
+                onConfirm={(e) => {
+                  e?.stopPropagation();
+                  handleDelete(record.id);
+                }}
+              >
+                <Button
+                  size="small"
+                  type="link"
+                  danger
+                  icon={<DeleteOutlined />}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  Delete
+                </Button>
+              </Popconfirm>
+            </Space>
+          );
+        }
+        return <Text type="secondary">—</Text>;
+      },
+    },
   ];
 
   // A reversed deduction is struck through and carries its reversal date.
@@ -176,7 +234,14 @@ export function MyClaimsPanel() {
       ) : (
         <>
           <Space style={{ marginBottom: 16 }}>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setFormOpen(true)}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                setEditingClaim(null);
+                setFormOpen(true);
+              }}
+            >
               New claim
             </Button>
           </Space>
@@ -213,7 +278,15 @@ export function MyClaimsPanel() {
   return (
     <div>
       <Tabs items={items} />
-      <ClaimForm open={formOpen} onClose={() => setFormOpen(false)} onSubmitted={() => claims.load()} />
+      <ClaimForm
+        open={formOpen}
+        claim={editingClaim}
+        onClose={() => {
+          setFormOpen(false);
+          setEditingClaim(null);
+        }}
+        onSubmitted={() => claims.load()}
+      />
       <Drawer title="Claim" open={Boolean(detailId)} onClose={closeDetail} width={560}>
         {detailLoading && <Skeleton active paragraph={{ rows: 6 }} />}
         {detailError && (

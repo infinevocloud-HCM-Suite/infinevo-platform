@@ -6,6 +6,8 @@ vi.mock('@shared/api/client', () => ({
   apiClient: {
     get: vi.fn(),
     post: vi.fn(),
+    put: vi.fn(),
+    delete: vi.fn(),
   },
 }));
 
@@ -78,5 +80,16 @@ describe('claimService (W-47.4 §7)', () => {
 
     await expect(claimService.searchEmployees('As')).resolves.toEqual(content);
     expect(apiClient.get).toHaveBeenCalledWith('/v1/employees', { params: { size: 20, q: 'As' } });
+  });
+
+  it('updateOwn and deleteOwn call the employee paths and unwrap data.data', async () => {
+    const body = { reimbursement_id: 'c1', requested_amount: '3000.00', bill_date: '2026-10-01' };
+    apiClient.put.mockResolvedValueOnce(envelope({ id: 'claim-1', requested_amount: '3000.00' }));
+    await expect(claimService.updateOwn('claim-1', body)).resolves.toEqual({ id: 'claim-1', requested_amount: '3000.00' });
+    expect(apiClient.put).toHaveBeenCalledWith('/v1/me/reimbursement-claims/claim-1', body);
+
+    apiClient.delete.mockResolvedValueOnce(envelope(null));
+    await expect(claimService.deleteOwn('claim-1')).resolves.toBeNull();
+    expect(apiClient.delete).toHaveBeenCalledWith('/v1/me/reimbursement-claims/claim-1');
   });
 });

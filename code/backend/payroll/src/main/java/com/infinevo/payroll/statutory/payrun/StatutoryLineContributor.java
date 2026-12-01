@@ -9,6 +9,7 @@ import com.infinevo.payroll.payrun.PayLine;
 import com.infinevo.payroll.payrun.PayLineContributor;
 import com.infinevo.payroll.payrun.PayRunEmployeeContext;
 import com.infinevo.payroll.payrun.PayRunType;
+import com.infinevo.payroll.payrun.StatutoryWages;
 import com.infinevo.payroll.salary.EmployeeStatutoryProfileService;
 import com.infinevo.payroll.salary.SalaryComponentItemResponse;
 import com.infinevo.payroll.salary.StatutoryProfileResponse;
@@ -91,6 +92,7 @@ public class StatutoryLineContributor implements PayLineContributor {
     private final Map<UUID, EsiSettingResponse> esiCache = new ConcurrentHashMap<>();
     private final Map<UUID, String> locationStateCache = new ConcurrentHashMap<>();
     private final Map<PtKey, Money> ptCache = new ConcurrentHashMap<>();
+    private final Map<UUID, StatutoryWages> wagesCache = new ConcurrentHashMap<>();
 
     private record PtKey(UUID payrunId, String stateCode, Money gross, String gender, LocalDate periodEnd) {}
 
@@ -128,6 +130,10 @@ public class StatutoryLineContributor implements PayLineContributor {
     @Override
     public List<PayLine> contribute(PayRunEmployeeContext ctx) {
         Objects.requireNonNull(ctx, "ctx must not be null");
+        // A compute that threw before its wages were read leaves no stale entry for this row's next compute.
+        if (ctx.employeePayrunId() != null) {
+            wagesCache.remove(ctx.employeePayrunId());
+        }
         if (ctx.runType() == PayRunType.OFF_CYCLE || ctx.version() == null) {
             return List.of();
         }
@@ -176,6 +182,7 @@ public class StatutoryLineContributor implements PayLineContributor {
         PayLine eeEsiLine = null;
         PayLine erEsiLine = null;
 
+        StatutoryWages pfWages = null;
         if (pfApplies) {
             Money eeBase = epf.restrictEmployeeToCeiling() ? min(earnedBasic, effectiveCeiling) : earnedBasic;
             Money eeAmount = StatutoryLineRounder.roundPf(calculateRate(eeBase, epf.employeeRate()));
@@ -188,9 +195,10 @@ public class StatutoryLineContributor implements PayLineContributor {
             // Legacy paid one 12% employer PF line with no EPS split
             // (legacy/Payroll-Fend-react/src/pages/mainPages/employee/salaryDetails.js:248-263).
             Money epsUnrounded = Money.ZERO;
+            Money epsBase = Money.ZERO;
             if (epsApplies) {
                 boolean higherWages = profile.contributesEpsOnHigherWages();
-                Money epsBase = higherWages ? earnedBasic : min(earnedBasic, effectiveCeiling);
+                epsBase = higherWages ? earnedBasic : min(earnedBasic, effectiveCeiling);
                 epsUnrounded = calculateRate(epsBase, epf.epsRate());
                 Money epsAmount = StatutoryLineRounder.roundPf(epsUnrounded);
                 if (epsAmount.isPositive()) {
@@ -210,8 +218,9 @@ public class StatutoryLineContributor implements PayLineContributor {
                         LineKind.BENEFIT, LineSource.STATUTORY, null, CODE_EPF_ER, NAME_EPF_ER, erPfAmount, false);
             }
 
+            // EDLI wages are owed for every PF member; the structure switch only decides whether a line shows.
+            Money edliBase = min(earnedBasic, effectiveCeiling);
             if (epf.includeEdliInStructure()) {
-                Money edliBase = min(earnedBasic, effectiveCeiling);
                 Money edliAmount = StatutoryLineRounder.roundPf(calculateRate(edliBase, epf.edliRate()));
                 if (edliAmount.isPositive()) {
                     edliLine = new PayLine(
@@ -233,6 +242,9 @@ public class StatutoryLineContributor implements PayLineContributor {
                             false);
                 }
             }
+
+            pfWages = new StatutoryWages(
+                    eeBase.raw(), epsApplies ? epsBase.raw() : BigDecimal.ZERO.setScale(4), edliBase.raw());
         }
 
         // ESI on the structure's monthly gross, as tested at save (SalarySplitCalculator.grossMonthly); the
@@ -305,6 +317,10 @@ public class StatutoryLineContributor implements PayLineContributor {
         }
         if (erEsiLine != null) {
             lines.add(erEsiLine);
+        }
+        // Put last, once nothing below can throw, so statutoryWages reads exactly this compute's wages.
+        if (pfWages != null && ctx.employeePayrunId() != null) {
+            wagesCache.put(ctx.employeePayrunId(), pfWages);
         }
         return lines;
     }
@@ -421,5 +437,13 @@ public class StatutoryLineContributor implements PayLineContributor {
         return ptCache.computeIfAbsent(
                 new PtKey(payrunId, stateCode, gross, gender, periodEnd),
                 k -> professionalTaxService.resolve(tenantId, k.stateCode(), k.gross(), k.gender(), k.periodEnd()));
+    }
+
+    @Override
+    public StatutoryWages statutoryWages(PayRunEmployeeContext ctx) {
+        if (ctx == null) {
+            return null;
+        }
+        return ctx.employeePayrunId() != null ? wagesCache.remove(ctx.employeePayrunId()) : null;
     }
 }

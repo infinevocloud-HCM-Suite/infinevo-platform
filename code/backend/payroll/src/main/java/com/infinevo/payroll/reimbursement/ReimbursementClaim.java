@@ -34,16 +34,16 @@ public class ReimbursementClaim {
     @Column(name = "employee_id", nullable = false, updatable = false)
     private UUID employeeId;
 
-    @Column(name = "reimbursement_id", nullable = false, updatable = false)
+    @Column(name = "reimbursement_id", nullable = false)
     private UUID reimbursementId;
 
-    @Column(name = "requested_amount", nullable = false, precision = 19, scale = 4, updatable = false)
+    @Column(name = "requested_amount", nullable = false, precision = 19, scale = 4)
     private BigDecimal requestedAmount;
 
     @Column(name = "approved_amount", precision = 19, scale = 4)
     private BigDecimal approvedAmount;
 
-    @Column(name = "bill_date", nullable = false, updatable = false)
+    @Column(name = "bill_date", nullable = false)
     private LocalDate billDate;
 
     @Column(name = "description", length = 500)
@@ -154,8 +154,16 @@ public class ReimbursementClaim {
         return reimbursementId;
     }
 
+    public void setReimbursementId(UUID reimbursementId) {
+        this.reimbursementId = reimbursementId;
+    }
+
     public BigDecimal getRequestedAmount() {
         return requestedAmount;
+    }
+
+    public void setRequestedAmount(BigDecimal requestedAmount) {
+        this.requestedAmount = requestedAmount;
     }
 
     public BigDecimal getApprovedAmount() {
@@ -168,6 +176,10 @@ public class ReimbursementClaim {
 
     public LocalDate getBillDate() {
         return billDate;
+    }
+
+    public void setBillDate(LocalDate billDate) {
+        this.billDate = billDate;
     }
 
     public String getDescription() {

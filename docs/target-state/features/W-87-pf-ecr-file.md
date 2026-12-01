@@ -11,6 +11,27 @@
 
 ---
 
+## 0. As built (2026-11-30, `dev-claude-w87`)
+
+Taken from sayeed's `dev-sayeed` commit `f6f36bdc` onto its own branch from `main`, then fixed. Where the build differs from the text below, this table wins.
+
+| Item | As built | Why |
+|---|---|---|
+| Migrations | `payroll/V240__payrun_statutory_wages.sql`, `core/V241__statutory_ecr_permissions.sql` | sayeed's `V225` and `V231` clash with W-89 and W-114; V240–V259 is sayeed's range |
+| Higher-wage EPS member (`OQ-W87-01`) | Filed as paid: uncapped EPS wages and the EPS the run charged | Founder 2026-11-30 |
+| Col 10 NCP days | LOP days rounded **down** (1.5 → 1), at most the days in the month | Founder 2026-11-30: a half day worked is not a non-contributing day |
+| Member without a valid UAN | `.txt` refused with `409`, naming who needs one; Excel and CSV still download; the drawer disables the `.txt` button | Founder 2026-11-30: the portal rejects the whole file |
+| Col 7, 8, 9 | The `EPF_EMPLOYEE`, `EPS_EMPLOYER`, `EPF_EMPLOYER` lines the run stored, not `Col 7 − Col 8` | An employee on full basic with the employer capped pays 12% of the full basic while the employer pays on ₹15,000 |
+| Who is in the return | Every member the run charged PF | Today's profile is not read for eligibility or age; the run already decided |
+| Col 6 EDLI wages | Stored for every PF member, whether or not EDLI shows as a structure line | EDLI is owed either way |
+| Run computed before V240 | Wages worked back from the PF charged, with one `WAGES_NOT_STORED` warning | Earlier runs kept no wages |
+| A/c 02 and A/c 21 in the preview | 0.50% of total EPF wages (at least ₹500) and the EDLI rate of total EDLI wages; A/c 22 is 0 | EPFO charges them on the establishment's totals, not per salary line |
+| No PF registration number | `MISSING_ESTABLISHMENT_CODE` warning; file named `ECR_{YYYY_MM}.txt` | No made-up code |
+| Recompute | Wages are cleared and written again on every compute | A recompute that no longer charges PF must not keep the old wages |
+| Downloads | Shown with `payroll.statutory_report.export` only; the server's refusal message is shown | |
+
+---
+
 ## 1. What and why
 
 Every Indian employer registered under the *Employees' Provident Funds and Miscellaneous Provisions Act, 1952* is statutorily mandated to file monthly returns and remit provident fund contributions by the 15th of the subsequent month via the **EPFO Unified Employer Portal** (`unifiedportal-emp.epfindia.gov.in`).

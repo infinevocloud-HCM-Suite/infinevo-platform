@@ -409,6 +409,58 @@ public class PayrollTestApp {
     @Bean
     public EmployeeService employeeService(DataSource dataSource) {
         return new EmployeeService() {
+            // As EmployeeServiceImpl: soft-deleted employees too, so a return still names who left (W-87 AC-7).
+            @Override
+            public java.util.Map<UUID, EmployeeResponse> findByIdInIncludingDeleted(java.util.Collection<UUID> ids) {
+                UUID tenantId = TenantContext.require();
+                java.util.Map<UUID, EmployeeResponse> found = new java.util.HashMap<>();
+                try (Connection conn = dataSource.getConnection()) {
+                    conn.setAutoCommit(false);
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "SELECT id, employee_number, first_name, last_name, gender, work_email, date_of_joining,"
+                                    + " termination_date, status, work_location_id FROM core.employee"
+                                    + " WHERE tenant_id = ? AND id = ANY (?)")) {
+                        ps.setObject(1, tenantId);
+                        ps.setArray(2, conn.createArrayOf("uuid", ids.toArray()));
+                        try (ResultSet rs = ps.executeQuery()) {
+                            while (rs.next()) {
+                                UUID id = rs.getObject("id", UUID.class);
+                                String status = rs.getString("status");
+                                java.sql.Date doj = rs.getDate("date_of_joining");
+                                found.put(
+                                        id,
+                                        new EmployeeResponse(
+                                                id,
+                                                tenantId,
+                                                rs.getString("employee_number"),
+                                                rs.getString("first_name"),
+                                                null,
+                                                rs.getString("last_name"),
+                                                rs.getString("gender") != null ? rs.getString("gender") : "MALE",
+                                                doj != null ? doj.toLocalDate() : LocalDate.of(2024, 1, 1),
+                                                rs.getObject("termination_date", LocalDate.class),
+                                                status == null
+                                                        ? null
+                                                        : com.infinevo.core.employee.EmploymentStatus.valueOf(status),
+                                                rs.getString("work_email"),
+                                                null,
+                                                false,
+                                                null,
+                                                null,
+                                                null,
+                                                rs.getObject("work_location_id", UUID.class),
+                                                Instant.now(),
+                                                Instant.now()));
+                            }
+                        }
+                    }
+                    conn.commit();
+                } catch (SQLException e) {
+                    throw new IllegalStateException(e);
+                }
+                return found;
+            }
+
             @Override
             public EmployeeResponse get(UUID id) {
                 UUID tenantId = TenantContext.require();

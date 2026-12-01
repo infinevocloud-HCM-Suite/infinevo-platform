@@ -209,6 +209,80 @@ class ReimbursementClaimServiceImplTest {
         verify(employeeService, times(1)).displayNames(anyCollection());
     }
 
+    @Test
+    @DisplayName("updateOwn updates a SUBMITTED claim successfully")
+    void updateOwnSuccess() {
+        UUID me = employeeService.currentEmployee().orElseThrow().id();
+        Reimbursement travel = component(TENANT_A, "TRAVEL", "Travel", true, false);
+        ReimbursementClaim submitted = claim(me, travel.getId());
+        ReflectionTestUtils.setField(submitted, "id", UUID.randomUUID());
+
+        given(claimRepository.findByTenantIdAndId(TENANT_A, submitted.getId())).willReturn(Optional.of(submitted));
+        given(reimbursementRepository.findByIdAndTenantIdAndDeletedFalse(travel.getId(), TENANT_A))
+                .willReturn(Optional.of(travel));
+        given(claimRepository.save(any(ReimbursementClaim.class))).willAnswer(inv -> inv.getArgument(0));
+
+        ReimbursementClaimRequest updateReq = new ReimbursementClaimRequest(
+                travel.getId(), new BigDecimal("250.00"), LocalDate.now(), "Updated desc", null);
+        ReimbursementClaimResponse updated = service.updateOwn(submitted.getId(), updateReq);
+
+        assertThat(updated.requestedAmount()).isEqualByComparingTo("250.00");
+        assertThat(updated.description()).isEqualTo("Updated desc");
+        verify(claimRepository).save(submitted);
+    }
+
+    @Test
+    @DisplayName("updateOwn throws validation exception when claim is already APPROVED")
+    void updateOwnFailsWhenApproved() {
+        UUID me = employeeService.currentEmployee().orElseThrow().id();
+        Reimbursement travel = component(TENANT_A, "TRAVEL", "Travel", true, false);
+        ReimbursementClaim approved = claim(me, travel.getId());
+        approved.setStatus(ClaimStatus.APPROVED);
+        ReflectionTestUtils.setField(approved, "id", UUID.randomUUID());
+
+        given(claimRepository.findByTenantIdAndId(TENANT_A, approved.getId())).willReturn(Optional.of(approved));
+
+        ReimbursementClaimRequest updateReq = new ReimbursementClaimRequest(
+                travel.getId(), new BigDecimal("250.00"), LocalDate.now(), "Updated", null);
+        assertThatThrownBy(() -> service.updateOwn(approved.getId(), updateReq))
+                .isInstanceOf(ReimbursementClaimValidationException.class)
+                .hasMessageContaining("Only submitted claims can be edited");
+    }
+
+    @Test
+    @DisplayName("deleteOwn deletes a SUBMITTED claim and cancels approval instance")
+    void deleteOwnSuccess() {
+        UUID me = employeeService.currentEmployee().orElseThrow().id();
+        UUID apprId = UUID.randomUUID();
+        Reimbursement travel = component(TENANT_A, "TRAVEL", "Travel", true, false);
+        ReimbursementClaim submitted = claim(me, travel.getId());
+        submitted.setApprovalInstanceId(apprId);
+        ReflectionTestUtils.setField(submitted, "id", UUID.randomUUID());
+
+        given(claimRepository.findByTenantIdAndId(TENANT_A, submitted.getId())).willReturn(Optional.of(submitted));
+
+        service.deleteOwn(submitted.getId());
+
+        verify(claimRepository).delete(submitted);
+    }
+
+    @Test
+    @DisplayName("deleteOwn throws validation exception when claim is already APPROVED")
+    void deleteOwnFailsWhenApproved() {
+        UUID me = employeeService.currentEmployee().orElseThrow().id();
+        Reimbursement travel = component(TENANT_A, "TRAVEL", "Travel", true, false);
+        ReimbursementClaim approved = claim(me, travel.getId());
+        approved.setStatus(ClaimStatus.APPROVED);
+        ReflectionTestUtils.setField(approved, "id", UUID.randomUUID());
+
+        given(claimRepository.findByTenantIdAndId(TENANT_A, approved.getId())).willReturn(Optional.of(approved));
+
+        assertThatThrownBy(() -> service.deleteOwn(approved.getId()))
+                .isInstanceOf(ReimbursementClaimValidationException.class)
+                .hasMessageContaining("Only submitted claims can be deleted");
+        verify(claimRepository, never()).delete(any(ReimbursementClaim.class));
+    }
+
     private static Reimbursement component(UUID tenantId, String code, String name, boolean active, boolean deleted) {
         Reimbursement r = new Reimbursement(tenantId, "test");
         ReflectionTestUtils.setField(r, "id", UUID.randomUUID());

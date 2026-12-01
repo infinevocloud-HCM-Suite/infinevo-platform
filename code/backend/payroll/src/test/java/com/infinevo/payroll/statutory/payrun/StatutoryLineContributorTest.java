@@ -1,6 +1,7 @@
 package com.infinevo.payroll.statutory.payrun;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -21,6 +22,7 @@ import com.infinevo.payroll.payrun.PayLine;
 import com.infinevo.payroll.payrun.PayRunDays;
 import com.infinevo.payroll.payrun.PayRunEmployeeContext;
 import com.infinevo.payroll.payrun.PayRunType;
+import com.infinevo.payroll.payrun.StatutoryWages;
 import com.infinevo.payroll.salary.EmployeeStatutoryProfileService;
 import com.infinevo.payroll.salary.SalaryComponentItemResponse;
 import com.infinevo.payroll.salary.SalaryVersionResponse;
@@ -61,6 +63,8 @@ class StatutoryLineContributorTest {
     private EmployeeStatutoryProfileService employeeStatutoryProfileService;
 
     private StatutoryLineContributor contributor;
+    /** The context of the last {@link #run}, for {@code statutoryWages} (W-87). */
+    private PayRunEmployeeContext lastCtx;
 
     @BeforeEach
     void setUp() {
@@ -915,6 +919,39 @@ class StatutoryLineContributorTest {
     }
 
     @Test
+    @DisplayName("W-87: the run stores EPF, EPS and EDLI wages, EDLI even with its structure line off; read once")
+    void statutoryWages_storedOnceEdliAlways() {
+        run(
+                epf(true, false, false, false, "12.0000", "12.0000"),
+                defaultEsi(),
+                profile(true, true, false),
+                List.of(earning("BASIC", "25000.0000", true)),
+                savedPfRows());
+
+        StatutoryWages wages = contributor.statutoryWages(lastCtx);
+        assertThat(wages.epfWage()).isEqualByComparingTo("15000");
+        assertThat(wages.epsWage()).isEqualByComparingTo("15000");
+        assertThat(wages.edliWage()).isEqualByComparingTo("15000");
+        assertThat(contributor.statutoryWages(lastCtx)).isNull();
+    }
+
+    @Test
+    @DisplayName("W-87: a compute that throws after PF leaves no wages behind for the row's next compute")
+    void statutoryWages_noneLeftWhenComputeThrows() {
+        when(professionalTaxService.resolve(any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("PT down"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> run(
+                        defaultEpf(false),
+                        defaultEsi(),
+                        defaultProfile(true), // PF and PT: PT is resolved after the PF wages are known
+                        List.of(earning("BASIC", "25000.0000", true)),
+                        List.of()))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(contributor.statutoryWages(lastCtx)).isNull();
+    }
+
+    @Test
     @DisplayName("W-76.3: EPS unticked after the salary was saved -> no EPS, whole 12% in EPF_EMPLOYER")
     void epsUntickedSinceSave_wholeEmployerShareToEpf() {
         EmployeePersonalService personal = mock(EmployeePersonalService.class);
@@ -1241,6 +1278,7 @@ class StatutoryLineContributorTest {
                 Set.of(),
                 List.of(),
                 PayRunType.REGULAR);
+        lastCtx = ctx;
         return contributor.contribute(ctx).stream().collect(Collectors.toMap(PayLine::componentCode, l -> l));
     }
 }

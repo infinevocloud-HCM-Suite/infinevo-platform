@@ -190,6 +190,128 @@ public class ReimbursementClaimServiceImpl implements ReimbursementClaimService 
     }
 
     @Override
+    @Transactional
+    public ReimbursementClaimResponse updateOwn(UUID id, ReimbursementClaimRequest request) {
+        UUID tenantId = TenantContext.require();
+        EmployeeResponse employee = employeeService
+                .currentEmployee()
+                .orElseThrow(() -> new AccessDeniedException("No employee profile linked to current user account"));
+
+        if (id == null) {
+            throw new ReimbursementClaimValidationException("Claim ID must not be null");
+        }
+        if (request == null) {
+            throw new ReimbursementClaimValidationException("Request payload must not be null");
+        }
+
+        ReimbursementClaim claim = claimRepository
+                .findByTenantIdAndId(tenantId, id)
+                .orElseThrow(() -> new ReimbursementClaimNotFoundException("Reimbursement claim not found: " + id));
+
+        if (!Objects.equals(claim.getEmployeeId(), employee.id())) {
+            throw new ReimbursementClaimNotFoundException("Reimbursement claim not found: " + id);
+        }
+
+        if (claim.getStatus() != ClaimStatus.SUBMITTED) {
+            throw new ReimbursementClaimValidationException("Only submitted claims can be edited");
+        }
+
+        BigDecimal requestedAmount = request.requestedAmount();
+        if (requestedAmount == null || requestedAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ReimbursementClaimValidationException("requested_amount must be greater than 0");
+        }
+        if (requestedAmount.scale() > 2) {
+            throw new ReimbursementClaimValidationException("requested_amount scale must be at most 2");
+        }
+
+        LocalDate billDate = request.billDate();
+        if (billDate == null) {
+            throw new ReimbursementClaimValidationException("bill_date must not be null");
+        }
+        if (billDate.isAfter(LocalDate.now())) {
+            throw new ReimbursementClaimValidationException("bill_date must not be after today");
+        }
+
+        if (request.description() != null && request.description().length() > 500) {
+            throw new ReimbursementClaimValidationException("description must be at most 500 characters");
+        }
+
+        if (request.reimbursementId() == null) {
+            throw new ReimbursementClaimValidationException("reimbursement_id must not be null");
+        }
+        Reimbursement comp = reimbursementRepository
+                .findByIdAndTenantIdAndDeletedFalse(request.reimbursementId(), tenantId)
+                .orElseThrow(() -> new ReimbursementClaimValidationException(
+                        "Reimbursement component not found: " + request.reimbursementId()));
+        if (!comp.isActive()) {
+            throw new ReimbursementClaimValidationException(
+                    "Reimbursement component is not active: " + request.reimbursementId());
+        }
+
+        if (request.documentId() != null) {
+            try {
+                DocumentResponse doc = documentService.get(request.documentId());
+                if (doc.kind() != DocumentKind.REIMBURSEMENT_RECEIPT) {
+                    throw new ReimbursementClaimValidationException(
+                            "Document must be of kind REIMBURSEMENT_RECEIPT, found: " + doc.kind());
+                }
+                if (!Objects.equals(doc.employeeId(), employee.id())) {
+                    throw new ReimbursementClaimValidationException(
+                            "Document does not belong to caller: " + request.documentId());
+                }
+            } catch (DocumentService.NotFoundException e) {
+                throw new ReimbursementClaimValidationException("Document not found: " + request.documentId());
+            }
+        }
+
+        String actor = employee.workEmail() != null ? employee.workEmail() : "system";
+        claim.setReimbursementId(comp.getId());
+        claim.setRequestedAmount(requestedAmount);
+        claim.setBillDate(billDate);
+        claim.setDescription(request.description());
+        claim.setDocumentId(request.documentId());
+        claim.setUpdatedBy(actor);
+
+        claim = claimRepository.save(claim);
+        return respond(claim, comp);
+    }
+
+    @Override
+    @Transactional
+    public void deleteOwn(UUID id) {
+        UUID tenantId = TenantContext.require();
+        EmployeeResponse employee = employeeService
+                .currentEmployee()
+                .orElseThrow(() -> new AccessDeniedException("No employee profile linked to current user account"));
+
+        if (id == null) {
+            throw new ReimbursementClaimValidationException("Claim ID must not be null");
+        }
+
+        ReimbursementClaim claim = claimRepository
+                .findByTenantIdAndId(tenantId, id)
+                .orElseThrow(() -> new ReimbursementClaimNotFoundException("Reimbursement claim not found: " + id));
+
+        if (!Objects.equals(claim.getEmployeeId(), employee.id())) {
+            throw new ReimbursementClaimNotFoundException("Reimbursement claim not found: " + id);
+        }
+
+        if (claim.getStatus() != ClaimStatus.SUBMITTED) {
+            throw new ReimbursementClaimValidationException("Only submitted claims can be deleted");
+        }
+
+        if (claim.getApprovalInstanceId() != null) {
+            try {
+                approvalService.cancelInstance(tenantId, claim.getApprovalInstanceId(), "Claim deleted by employee");
+            } catch (Exception e) {
+                // Log and continue deletion
+            }
+        }
+
+        claimRepository.delete(claim);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Page<ReimbursementClaimResponse> list(
             UUID employeeId, ClaimStatus status, LocalDate from, LocalDate to, Pageable pageable) {

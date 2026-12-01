@@ -12,6 +12,12 @@
 - V231 adds input, output and cached token columns to `core.ai_usage`; the tenant page shows tokens and an estimated cost from `infinevo.ai.price.*`. Alert `ai_cap_80` in `infra/azure/modules/alerting.bicep`.
 - Built by Claude. Flyway V231.
 
+## 2026-11-30 — W-87 PF ECR file on `main` (`886e47fc`)
+
+- Pay run → Statutory returns → PF ECR File: preview (EPFO accounts, warnings, one row per member), EPFO ECR 2.0 `.txt`, Excel and CSV (`code/backend/payroll/src/main/java/com/infinevo/payroll/statutory/ecr/`, `code/frontend/src/payroll/payrun/PfEcrDrawer.jsx`).
+- The compute now stores EPF, EPS and EDLI wages on `payroll.employee_payrun` (V240); export needs `payroll.statutory_report.export` (V241).
+- From sayeed's branch, fixed by Claude. Code done until a file uploads on the EPFO portal. Lane A next: W-85.1.
+
 ## 2026-11-27 — W-114.29 AI helper HR steps behind Confirm
 
 - Tools `core.propose_leave_allocation`, `core.propose_wfh_allocation`, `core.propose_delegation`, `core.propose_onboarding_assign` (`code/backend/core/src/main/java/com/infinevo/core/ai/action/`). One employee per card; Confirm calls the screen's service.
