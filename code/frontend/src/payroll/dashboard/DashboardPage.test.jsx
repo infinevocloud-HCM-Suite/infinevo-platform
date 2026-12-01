@@ -74,6 +74,7 @@ describe('DashboardPage (W-47.5 §7)', () => {
     );
     renderPage();
     expect(await screen.findByText('No pay run yet')).toBeDefined();
+    expect(screen.getByText('Pay runs')).toBeDefined();
     expect(screen.queryByTestId('kpi-net-pay')).toBeNull();
     expect(screen.queryByTestId('chart-monthly-payroll')).toBeNull();
     expect(screen.queryByText('Paid (0 runs)')).toBeNull();

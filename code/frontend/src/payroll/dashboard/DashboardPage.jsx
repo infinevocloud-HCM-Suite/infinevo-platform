@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Empty, Result, Select, Space, Spin } from 'antd';
+import { Button, Card, Empty, Result, Select, Space, Spin } from 'antd';
 import { dashboardService } from './dashboardService.js';
 import { currentStartYear, options } from './financialYear.js';
 import { CurrentRunCard } from './CurrentRunCard.jsx';
@@ -86,9 +86,11 @@ export function DashboardPage() {
     body = (
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
         {noRuns ? (
-          <Empty description="No pay run yet">
-            <Link to="/payroll/runs">Go to pay runs</Link>
-          </Empty>
+          <Card variant="borderless" title="Pay runs">
+            <Empty description="No pay run yet">
+              <Link to="/payroll/runs">Go to pay runs</Link>
+            </Empty>
+          </Card>
         ) : (
           <>
             <PayrollKpiRow months={data.months} employees={data.employees} />
