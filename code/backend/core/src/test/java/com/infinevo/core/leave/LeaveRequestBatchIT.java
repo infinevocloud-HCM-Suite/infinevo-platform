@@ -33,6 +33,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * W-119 §8 — {@code LeaveRequestBatchIT}: verifies atomic multi-row leave creation, full rollback on
@@ -63,6 +65,11 @@ class LeaveRequestBatchIT extends AbstractIntegrationTest {
     @Autowired
     private ApprovalInstanceRepository approvalInstanceRepository;
 
+    @Autowired
+    private PlatformTransactionManager txManager;
+
+    private TransactionTemplate tx;
+
     @MockitoBean
     private EmployeeService employeeService;
 
@@ -83,6 +90,7 @@ class LeaveRequestBatchIT extends AbstractIntegrationTest {
 
     @BeforeEach
     void seed() throws Exception {
+        tx = new TransactionTemplate(txManager);
         TenantContext.clear();
         LeaveTestSchema.seedTenants();
         LeaveTestSchema.clearAll();
@@ -162,9 +170,11 @@ class LeaveRequestBatchIT extends AbstractIntegrationTest {
 
         assertThat(saved).hasSize(2);
         assertThat(saved).allMatch(r -> r.status() == LeaveRequestStatus.PENDING && r.approvalInstanceId() != null);
-        assertThat(leaveRequestRepository.findByTenantIdAndEmployeeId(TENANT_A, requesterId))
-                .hasSize(2);
-        assertThat(approvalInstanceRepository.findAll()).hasSize(2);
+        tx.executeWithoutResult(s -> {
+            assertThat(leaveRequestRepository.findByTenantIdAndEmployeeId(TENANT_A, requesterId))
+                    .hasSize(2);
+            assertThat(approvalInstanceRepository.findAll()).hasSize(2);
+        });
     }
 
     @Test
@@ -194,9 +204,11 @@ class LeaveRequestBatchIT extends AbstractIntegrationTest {
                 .satisfies(ex -> assertThat(((LeaveBatchValidationException) ex).getFieldErrors())
                         .containsOnlyKeys("rows[1]"));
 
-        assertThat(leaveRequestRepository.findByTenantIdAndEmployeeId(TENANT_A, requesterId))
-                .isEmpty();
-        assertThat(approvalInstanceRepository.findAll()).isEmpty();
+        tx.executeWithoutResult(s -> {
+            assertThat(leaveRequestRepository.findByTenantIdAndEmployeeId(TENANT_A, requesterId))
+                    .isEmpty();
+            assertThat(approvalInstanceRepository.findAll()).isEmpty();
+        });
     }
 
     @Test
@@ -219,8 +231,9 @@ class LeaveRequestBatchIT extends AbstractIntegrationTest {
                         true));
 
         assertThat(saved).hasSize(2);
-        assertThat(leaveRequestRepository.findByTenantIdAndEmployeeId(TENANT_A, requesterId))
-                .hasSize(2);
+        tx.executeWithoutResult(
+                s -> assertThat(leaveRequestRepository.findByTenantIdAndEmployeeId(TENANT_A, requesterId))
+                        .hasSize(2));
     }
 
     private void seedAllocation(int year, BigDecimal days) {
