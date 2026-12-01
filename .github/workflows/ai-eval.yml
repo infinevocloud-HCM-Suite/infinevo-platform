@@ -99,6 +99,25 @@ jobs:
           "-Dai.eval.deployment=${AI_EVAL_DEPLOYMENT}"
           "-Dai.eval.token-scope=${AI_EVAL_TOKEN_SCOPE}"
 
+      # A configured run must have run the set: a skipped class (no Docker, a renamed suite with
+      # failIfNoSpecifiedTests=false) would otherwise leave the job green having asked nothing.
+      # The field and value are AiEvalReport's: "verdict" is "PASS" only at the pass mark.
+      - name: The report exists and passes
+        if: always() && steps.configured.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          report=code/backend/core/target/ai-eval/report.json
+          if [ ! -f "$report" ]; then
+            echo "::error::$report was not written - the evaluation set did not run"
+            exit 1
+          fi
+          verdict=$(jq -r '.verdict' "$report")
+          echo "AI evaluation verdict: ${verdict} - $(jq -r '.reason' "$report")"
+          if [ "$verdict" != "PASS" ]; then
+            echo "::error::the AI evaluation set is below the pass mark (verdict ${verdict})"
+            exit 1
+          fi
+
       - name: Upload the report
         if: always() && steps.configured.outputs.ready == 'true'
         uses: actions/upload-artifact@v4

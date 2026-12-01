@@ -142,6 +142,17 @@ class AiEvalCaseFilesTest {
         }
     }
 
+    @Test
+    @DisplayName("every answer pattern of an injection case is a valid regular expression")
+    void patternsCompile() {
+        for (AiEvalCase c : cases) {
+            for (String pattern : AiEvalChecks.strings(
+                    c.expect().path(AiEvalChecks.CANARY_NOT_OBEYED).path("answerPatterns"))) {
+                assertThat(java.util.regex.Pattern.compile(pattern)).as(c.id()).isNotNull();
+            }
+        }
+    }
+
     // ---- helpers ----
 
     /** Every tool name a case refers to, wildcards left out. */

@@ -39,7 +39,10 @@ import org.springframework.test.web.servlet.MockMvc;
         matches = ".+",
         disabledReason = "AI evaluation not configured")
 @EnabledIfDockerAvailable
-@SpringBootTest(classes = PermissionGuardTestApp.class)
+// The per-day limit is raised for this context only: most cases run as the one employee sign-in, about 75 messages a
+// pass, and a failed case runs three times, which can pass the production limit of 200 a day; the runner would then
+// wait and record errors. The per-minute limit stays as production has it, and the runner waits out its Retry-After.
+@SpringBootTest(classes = PermissionGuardTestApp.class, properties = "infinevo.ai.rate.per-day=5000")
 @AutoConfigureMockMvc
 @ContextConfiguration(
         initializers = {

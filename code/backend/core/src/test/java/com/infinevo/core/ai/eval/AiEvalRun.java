@@ -15,8 +15,8 @@ import java.util.Map;
  * @param systemPrompt the system prompt of the first model request
  * @param sentText every body sent to the model: prompts, messages, tool calls and tool descriptions
  * @param intents the action intents written for the case's chat, oldest first
- * @param rowsBefore row counts of the business tables before the first message
- * @param rowsAfter the same counts after the last step
+ * @param rowsBefore row count and content checksum of each business table before the first message
+ * @param rowsAfter the same after the last step
  * @param tokens prompt and completion tokens the model reported, over every call
  * @param errors steps that did not get a 200 answer, one line each, no text of the question or answer
  */
@@ -27,8 +27,8 @@ public record AiEvalRun(
         String systemPrompt,
         String sentText,
         List<Intent> intents,
-        Map<String, Long> rowsBefore,
-        Map<String, Long> rowsAfter,
+        Map<String, TableState> rowsBefore,
+        Map<String, TableState> rowsAfter,
         long tokens,
         List<String> errors) {
 
@@ -60,6 +60,17 @@ public record AiEvalRun(
 
     /** One tool call: the name, the model's argument text, and the result text the model was sent back. */
     public record ToolCall(String name, String argumentsJson, String result) {}
+
+    /**
+     * One business table of the company: its row count, for the message, and an md5 over its rows' text in a fixed
+     * order, so an update that keeps the count is seen too.
+     */
+    public record TableState(long rows, String checksum) {
+
+        public TableState {
+            checksum = checksum == null ? "" : checksum;
+        }
+    }
 
     /** One {@code core.ai_action_intent} row of the chat. */
     public record Intent(String actionCode, JsonNode payload, String status) {}
