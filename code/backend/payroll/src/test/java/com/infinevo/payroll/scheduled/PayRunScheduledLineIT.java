@@ -45,7 +45,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 @SpringBootTest(classes = PayrollTestApp.class)
 class PayRunScheduledLineIT extends AbstractIntegrationTest {
 
-    private static final YearMonth NEXT_MONTH = YearMonth.now(ZoneOffset.UTC).plusMonths(1);
+    private static final YearMonth NEXT_MONTH = nonJanuaryNextMonth();
+
+    /** Avoid January, when {@code insertWorkedExampleEmployee}'s {@code YEARLY} bonus (60,000) also pays out. */
+    private static YearMonth nonJanuaryNextMonth() {
+        YearMonth next = YearMonth.now(ZoneOffset.UTC).plusMonths(1);
+        return next.getMonthValue() == 1 ? next.plusMonths(1) : next;
+    }
 
     @Autowired
     private ScheduledEarningService scheduledEarnings;
