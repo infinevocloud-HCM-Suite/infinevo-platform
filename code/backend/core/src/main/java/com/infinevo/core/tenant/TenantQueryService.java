@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -108,8 +109,17 @@ public class TenantQueryService {
     private final PlatformTenant platformTenant;
     private final AiPriceProperties aiPrices;
 
+    /**
+     * The price settings are asked for, not required: a context that holds the tenant package without the AI
+     * package (several integration tests) still starts, and reads the default prices.
+     */
     @Autowired
-    public TenantQueryService(JdbcTemplate jdbcTemplate, PlatformTenant platformTenant, AiPriceProperties aiPrices) {
+    public TenantQueryService(
+            JdbcTemplate jdbcTemplate, PlatformTenant platformTenant, ObjectProvider<AiPriceProperties> aiPrices) {
+        this(jdbcTemplate, platformTenant, aiPrices.getIfAvailable(() -> AiPriceProperties.DEFAULTS));
+    }
+
+    TenantQueryService(JdbcTemplate jdbcTemplate, PlatformTenant platformTenant, AiPriceProperties aiPrices) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");
         this.platformTenant = Objects.requireNonNull(platformTenant, "platformTenant must not be null");
         this.aiPrices = Objects.requireNonNull(aiPrices, "aiPrices must not be null");
