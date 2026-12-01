@@ -15,9 +15,16 @@ import static org.mockito.Mockito.when;
 import com.infinevo.core.employee.EmployeeResponse;
 import com.infinevo.core.employee.EmployeeService;
 import com.infinevo.core.employee.EmploymentStatus;
+import com.infinevo.core.leave.HalfDayPeriod;
+import com.infinevo.core.leave.LeaveRequestResponse;
+import com.infinevo.core.leave.LeaveRequestService;
+import com.infinevo.core.leave.LeaveRequestStatus;
 import com.infinevo.core.tenant.TenantClock;
+import com.infinevo.hrms.attendance.AttendancePreferenceResponse;
+import com.infinevo.hrms.attendance.AttendancePreferenceService;
 import com.infinevo.hrms.attendance.ClockService;
 import com.infinevo.hrms.attendance.ClockSessionResponse;
+import com.infinevo.hrms.attendance.HoursCalculation;
 import com.infinevo.hrms.attendance.SessionOrigin;
 import com.infinevo.hrms.attendance.TodayResponse;
 import com.infinevo.hrms.dashboard.DashboardQueryRepository.DueCounts;
@@ -46,6 +53,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.security.access.AccessDeniedException;
 
 /** W-44 §7 unit: which blocks a caller sees, the 403 without an employee, and a cancelled week reading as none. */
@@ -57,6 +66,8 @@ class HrmsDashboardServiceTest {
     private static final String PROJECT_TEAM = "hrms.project.read_team";
     private static final String APPROVE = "hrms.timesheet.approve";
     private static final String TS_TEAM = "hrms.timesheet.read_team";
+    private static final String LEAVE_TEAM = "core.leave.read_team";
+    private static final String LEAVE_READ = "core.leave.read";
     private static final Set<String> ALL = Set.of(MARK, TS_OWN, PROJECT_OWN, PROJECT_TEAM, APPROVE, TS_TEAM);
 
     /** A Wednesday: the week starts 2026-10-05, last week 2026-09-28. */
@@ -76,6 +87,8 @@ class HrmsDashboardServiceTest {
     private ClockService clock;
     private TimesheetAccessResolver access;
     private TimesheetLateQuery lateQuery;
+    private AttendancePreferenceService attendancePreferences;
+    private LeaveRequestService leaveRequests;
     private HrmsDashboardServiceImpl service;
 
     @BeforeEach
@@ -90,8 +103,20 @@ class HrmsDashboardServiceTest {
         clock = mock(ClockService.class);
         access = mock(TimesheetAccessResolver.class);
         lateQuery = mock(TimesheetLateQuery.class);
-        service = new HrmsDashboardServiceImpl(queries, employees, permissions, tenantClock, clock, access, lateQuery);
+        attendancePreferences = mock(AttendancePreferenceService.class);
+        leaveRequests = mock(LeaveRequestService.class);
+        service = new HrmsDashboardServiceImpl(
+                queries,
+                employees,
+                permissions,
+                tenantClock,
+                clock,
+                access,
+                lateQuery,
+                attendancePreferences,
+                leaveRequests);
 
+        when(attendancePreferences.current()).thenReturn(AttendancePreferenceResponse.defaults(tenant));
         when(employees.currentEmployee()).thenReturn(Optional.of(employee(me)));
         Instant in = Instant.parse("2026-10-07T03:30:00Z");
         when(clock.today())
@@ -120,7 +145,11 @@ class HrmsDashboardServiceTest {
         when(queries.countWaiting(tenant, Set.of(managedProject))).thenReturn(1L);
         when(queries.oldestWaiting(tenant, Set.of(managedProject))).thenReturn(List.of());
         when(access.directReportIds(tenant, me)).thenReturn(Set.of(report));
-        when(queries.countClockedIn(tenant, Set.of(report), TODAY)).thenReturn(1L);
+        when(queries.activeEmployeeIds(tenant, Set.of(report))).thenReturn(Set.of(report));
+        when(queries.clockedInEmployeeIds(tenant, Set.of(report), TODAY)).thenReturn(Set.of(report));
+        when(queries.approvedWfhEmployeeIds(any(), any(), any())).thenReturn(Set.of());
+        when(leaveRequests.searchRequestsForEmployees(any(), any(), any(), any(), any(), any()))
+                .thenReturn(Page.empty());
         when(lateQuery.lateEmployees(tenant, LAST_WEEK)).thenReturn(List.of());
     }
 
@@ -140,6 +169,7 @@ class HrmsDashboardServiceTest {
         assertThat(r.me().today().clockedIn()).isTrue();
         assertThat(r.me().today().clockedInAt()).isEqualTo(Instant.parse("2026-10-07T03:30:00Z"));
         assertThat(r.me().today().workedMinutes()).isEqualTo(95);
+        assertThat(r.me().today().fullDayMinutes()).isEqualTo(540);
         assertThat(r.me().timesheets().thisWeek().status()).isEqualTo(TimesheetStatus.DRAFT);
         assertThat(r.me().timesheets().thisWeek().hours()).isEqualTo(new BigDecimal("7.50"));
         assertThat(r.me().timesheets().lastWeek().weekStart()).isEqualTo(LAST_WEEK);
@@ -158,7 +188,11 @@ class HrmsDashboardServiceTest {
         assertThat(r.team().projects().items().get(0).overdueTasks()).isEqualTo(1);
         assertThat(r.team().approvals().waiting()).isEqualTo(1);
         assertThat(r.team().reports().reports()).isEqualTo(1);
+        assertThat(r.team().reports().activeReports()).isEqualTo(1);
         assertThat(r.team().reports().clockedInToday()).isEqualTo(1);
+        assertThat(r.team().reports().wfhToday()).isNull();
+        assertThat(r.team().reports().onLeaveToday()).isNull();
+        assertThat(r.team().reports().notClockedInToday()).isZero();
     }
 
     @Test
@@ -194,7 +228,7 @@ class HrmsDashboardServiceTest {
 
     /** The dashboard for a caller holding every action but {@code action}, with earlier calls forgotten. */
     private HrmsDashboardResponse without(String action) {
-        clearInvocations(queries, clock, access, lateQuery);
+        clearInvocations(queries, clock, access, lateQuery, attendancePreferences, leaveRequests);
         held.clear();
         held.addAll(ALL);
         held.remove(action);
@@ -312,9 +346,138 @@ class HrmsDashboardServiceTest {
         HrmsDashboardResponse r = service.forCaller();
 
         assertThat(r.team().reports().reports()).isZero();
+        assertThat(r.team().reports().activeReports()).isZero();
         assertThat(r.team().reports().late()).isEmpty();
-        verify(queries, never()).countClockedIn(any(), any(), any());
-        verifyNoInteractions(lateQuery);
+        verify(queries, never()).activeEmployeeIds(any(), any());
+        verify(queries, never()).clockedInEmployeeIds(any(), any(), any());
+        verifyNoInteractions(lateQuery, leaveRequests);
+    }
+
+    @Test
+    @DisplayName("W-122: full_day_minutes follows tenant preference and rounds HALF_UP")
+    void fullDayMinutesFollowsPreference() {
+        held.add(MARK);
+        when(attendancePreferences.current())
+                .thenReturn(new AttendancePreferenceResponse(
+                        UUID.randomUUID(),
+                        tenant,
+                        HoursCalculation.EVERY_SESSION,
+                        new BigDecimal("8.50"),
+                        new BigDecimal("4.25"),
+                        null,
+                        null,
+                        true,
+                        false,
+                        Instant.now(),
+                        Instant.now()));
+
+        HrmsDashboardResponse r = service.forCaller();
+
+        assertThat(r.me().today().fullDayMinutes()).isEqualTo(510);
+        assertThat(HrmsDashboardServiceImpl.fullDayMinutes(new BigDecimal("8.333")))
+                .isEqualTo(500);
+    }
+
+    @Test
+    @DisplayName(
+            "W-122: active reports land in mutually exclusive buckets; clocked in beats half-day leave; inactive excluded")
+    void teamBucketsAreMutuallyExclusiveAndExcludeInactive() {
+        held.addAll(Set.of(TS_TEAM, LEAVE_TEAM));
+        UUID clocked = UUID.randomUUID();
+        UUID wfh = UUID.randomUUID();
+        UUID leave = UUID.randomUUID();
+        UUID pending = UUID.randomUUID();
+        UUID terminated = UUID.randomUUID();
+        Set<UUID> allReports = Set.of(clocked, wfh, leave, pending, terminated);
+        Set<UUID> active = Set.of(clocked, wfh, leave, pending);
+
+        when(access.directReportIds(tenant, me)).thenReturn(allReports);
+        when(queries.activeEmployeeIds(tenant, allReports)).thenReturn(active);
+        when(queries.clockedInEmployeeIds(tenant, active, TODAY)).thenReturn(Set.of(clocked));
+        when(queries.approvedWfhEmployeeIds(tenant, active, TODAY)).thenReturn(Set.of(wfh));
+        when(leaveRequests.searchRequestsForEmployees(
+                        eq(tenant), eq(active), eq(LeaveRequestStatus.APPROVED), eq(TODAY), eq(TODAY), any()))
+                .thenReturn(new PageImpl<>(List.of(leaveRow(clocked, true), leaveRow(leave, false))));
+
+        HrmsDashboardResponse r = service.forCaller();
+        HrmsDashboardResponse.Reports reports = r.team().reports();
+
+        assertThat(reports.reports()).isEqualTo(5);
+        assertThat(reports.activeReports()).isEqualTo(4);
+        assertThat(reports.clockedInToday()).isEqualTo(1);
+        assertThat(reports.wfhToday()).isEqualTo(1);
+        assertThat(reports.onLeaveToday()).isEqualTo(1);
+        assertThat(reports.notClockedInToday()).isEqualTo(1);
+        assertThat(reports.clockedInToday() + reports.wfhToday() + reports.onLeaveToday() + reports.notClockedInToday())
+                .isEqualTo(reports.activeReports());
+    }
+
+    @Test
+    @DisplayName(
+            "W-122: without leave permission away counts are null, no away queries run, and away count as not clocked in")
+    void withoutLeavePermissionAwayCountsAreNull() {
+        held.add(TS_TEAM);
+        UUID clocked = UUID.randomUUID();
+        UUID wfh = UUID.randomUUID();
+        UUID leave = UUID.randomUUID();
+        Set<UUID> all = Set.of(clocked, wfh, leave);
+
+        when(access.directReportIds(tenant, me)).thenReturn(all);
+        when(queries.activeEmployeeIds(tenant, all)).thenReturn(all);
+        when(queries.clockedInEmployeeIds(tenant, all, TODAY)).thenReturn(Set.of(clocked));
+
+        HrmsDashboardResponse r = service.forCaller();
+        HrmsDashboardResponse.Reports reports = r.team().reports();
+
+        assertThat(reports.activeReports()).isEqualTo(3);
+        assertThat(reports.clockedInToday()).isEqualTo(1);
+        assertThat(reports.wfhToday()).isNull();
+        assertThat(reports.onLeaveToday()).isNull();
+        assertThat(reports.notClockedInToday()).isEqualTo(2);
+        verify(queries, never()).approvedWfhEmployeeIds(any(), any(), any());
+        verifyNoInteractions(leaveRequests);
+    }
+
+    @Test
+    @DisplayName("W-122: core.leave.read also grants away counts")
+    void globalLeaveReadPermissionGrantsAwayCounts() {
+        held.addAll(Set.of(TS_TEAM, LEAVE_READ));
+        UUID wfh = UUID.randomUUID();
+        when(access.directReportIds(tenant, me)).thenReturn(Set.of(wfh));
+        when(queries.activeEmployeeIds(tenant, Set.of(wfh))).thenReturn(Set.of(wfh));
+        when(queries.clockedInEmployeeIds(tenant, Set.of(wfh), TODAY)).thenReturn(Set.of());
+        when(queries.approvedWfhEmployeeIds(tenant, Set.of(wfh), TODAY)).thenReturn(Set.of(wfh));
+
+        HrmsDashboardResponse.Reports reports = service.forCaller().team().reports();
+
+        assertThat(reports.wfhToday()).isEqualTo(1);
+        assertThat(reports.onLeaveToday()).isZero();
+        assertThat(reports.notClockedInToday()).isZero();
+    }
+
+    private LeaveRequestResponse leaveRow(UUID empId, boolean halfDay) {
+        return new LeaveRequestResponse(
+                UUID.randomUUID(),
+                tenant,
+                empId,
+                null,
+                UUID.randomUUID(),
+                null,
+                TODAY,
+                TODAY,
+                halfDay,
+                halfDay ? HalfDayPeriod.FIRST : null,
+                halfDay ? new BigDecimal("0.50") : BigDecimal.ONE,
+                "Leave",
+                LeaveRequestStatus.APPROVED,
+                null,
+                false,
+                Instant.now(),
+                List.of(),
+                Instant.now(),
+                "test",
+                Instant.now(),
+                "test");
     }
 
     private static EmployeeResponse employee(UUID id) {

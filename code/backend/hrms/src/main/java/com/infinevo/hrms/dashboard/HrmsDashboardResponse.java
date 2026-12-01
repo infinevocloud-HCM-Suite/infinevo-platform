@@ -36,7 +36,8 @@ public record HrmsDashboardResponse(
     public record Today(
             @JsonProperty("clocked_in") boolean clockedIn,
             @JsonProperty("clocked_in_at") Instant clockedInAt,
-            @JsonProperty("worked_minutes") int workedMinutes) {}
+            @JsonProperty("worked_minutes") int workedMinutes,
+            @JsonProperty("full_day_minutes") int fullDayMinutes) {}
 
     public record Timesheets(@JsonProperty("this_week") Week thisWeek, @JsonProperty("last_week") Week lastWeek) {}
 
@@ -115,10 +116,19 @@ public record HrmsDashboardResponse(
             @JsonProperty("week_start") LocalDate weekStart,
             @JsonProperty("submitted_at") Instant submittedAt) {}
 
-    /** The caller's direct reports today; {@code late} holds at most five, in {@code TimesheetLateQuery}'s order. */
+    /**
+     * The caller's direct reports today; {@code late} holds at most five, in {@code TimesheetLateQuery}'s order.
+     * Away counts ({@code wfh_today}, {@code on_leave_today}) are {@code null} unless the caller holds
+     * {@code core.leave.read_team} or {@code core.leave.read}.
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Reports(
             @JsonProperty("reports") long reports,
+            @JsonProperty("active_reports") int activeReports,
             @JsonProperty("clocked_in_today") long clockedInToday,
+            @JsonProperty("wfh_today") Integer wfhToday,
+            @JsonProperty("on_leave_today") Integer onLeaveToday,
+            @JsonProperty("not_clocked_in_today") int notClockedInToday,
             @JsonProperty("late_last_week") long lateLastWeek,
             @JsonProperty("late") List<LateReport> late) {}
 

@@ -6,6 +6,7 @@ export const managerReply = () => ({
       clocked_in: true,
       clocked_in_at: '2026-10-04T03:30:00Z',
       worked_minutes: 125,
+      full_day_minutes: 540,
     },
     timesheets: {
       this_week: {
@@ -101,11 +102,31 @@ export const managerReply = () => ({
     },
     reports: {
       reports: 6,
+      active_reports: 6,
       clocked_in_today: 4,
+      wfh_today: 1,
+      on_leave_today: 0,
+      not_clocked_in_today: 1,
       late_last_week: 1,
       late: [{ employee_id: 'u-3', name: 'Mina Das' }],
     },
   },
 });
+
+export const managerWithoutLeavePermissionReply = () => {
+  const base = managerReply();
+  return {
+    ...base,
+    team: {
+      ...base.team,
+      reports: {
+        ...base.team.reports,
+        wfh_today: null,
+        on_leave_today: null,
+        not_clocked_in_today: 2,
+      },
+    },
+  };
+};
 
 export const employeeReply = () => ({ ...managerReply(), team: null });

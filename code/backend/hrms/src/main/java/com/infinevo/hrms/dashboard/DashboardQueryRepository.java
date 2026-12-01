@@ -1,5 +1,7 @@
 package com.infinevo.hrms.dashboard;
 
+import com.infinevo.core.employee.EmploymentStatus;
+import com.infinevo.core.wfh.WfhRequestStatus;
 import com.infinevo.hrms.project.Priority;
 import com.infinevo.hrms.project.ProjectStatus;
 import com.infinevo.hrms.project.TaskStatus;
@@ -14,6 +16,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -321,20 +324,54 @@ public class DashboardQueryRepository {
                 .toList();
     }
 
-    /** How many of {@code employeeIds} have a non-voided clock session, open or closed, dated {@code date}. */
-    public long countClockedIn(UUID tenantId, Collection<UUID> employeeIds, LocalDate date) {
+    /** Active, non-deleted employee ids among {@code employeeIds}. */
+    public Set<UUID> activeEmployeeIds(UUID tenantId, Collection<UUID> employeeIds) {
         if (employeeIds.isEmpty()) {
-            return 0;
+            return Set.of();
         }
-        return entityManager
+        return Set.copyOf(entityManager
                 .createQuery(
-                        "SELECT COUNT(DISTINCT c.employeeId) FROM ClockSession c WHERE c.tenantId = :tenantId"
+                        "SELECT e.id FROM Employee e WHERE e.tenantId = :tenantId"
+                                + " AND e.id IN (:ids) AND e.deleted = false AND e.status = :active",
+                        UUID.class)
+                .setParameter("tenantId", tenantId)
+                .setParameter("ids", employeeIds)
+                .setParameter("active", EmploymentStatus.ACTIVE)
+                .getResultList());
+    }
+
+    /** Which of {@code employeeIds} have a non-voided clock session, open or closed, dated {@code date}. */
+    public Set<UUID> clockedInEmployeeIds(UUID tenantId, Collection<UUID> employeeIds, LocalDate date) {
+        if (employeeIds.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(entityManager
+                .createQuery(
+                        "SELECT DISTINCT c.employeeId FROM ClockSession c WHERE c.tenantId = :tenantId"
                                 + " AND c.employeeId IN (:ids) AND c.attendanceDate = :date AND c.voidedAt IS NULL",
-                        Long.class)
+                        UUID.class)
                 .setParameter("tenantId", tenantId)
                 .setParameter("ids", employeeIds)
                 .setParameter("date", date)
-                .getSingleResult();
+                .getResultList());
+    }
+
+    /** Which of {@code employeeIds} have an approved WFH request covering {@code date}. */
+    public Set<UUID> approvedWfhEmployeeIds(UUID tenantId, Collection<UUID> employeeIds, LocalDate date) {
+        if (employeeIds.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(entityManager
+                .createQuery(
+                        "SELECT DISTINCT w.employeeId FROM WfhRequest w WHERE w.tenantId = :tenantId"
+                                + " AND w.employeeId IN (:ids) AND w.status = :approved"
+                                + " AND w.fromDate <= :date AND w.toDate >= :date",
+                        UUID.class)
+                .setParameter("tenantId", tenantId)
+                .setParameter("ids", employeeIds)
+                .setParameter("approved", WfhRequestStatus.APPROVED)
+                .setParameter("date", date)
+                .getResultList());
     }
 
     private static ProjectRow toProjectRow(Object[] r) {

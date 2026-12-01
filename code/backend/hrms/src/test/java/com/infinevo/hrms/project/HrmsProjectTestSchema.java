@@ -116,6 +116,14 @@ public final class HrmsProjectTestSchema {
                         executeResource(conn, "db/migration/" + script);
                     }
                 }
+                if (!tableExists(conn, "core", "leave_request")) {
+                    for (String script : new String[] {"core/V126__leave_type.sql", "core/V130__leave_request.sql"}) {
+                        executeResource(conn, "db/migration/" + script);
+                    }
+                }
+                if (!tableExists(conn, "core", "wfh_request")) {
+                    executeResource(conn, "db/migration/core/V181__wfh_request.sql");
+                }
             } catch (Exception e) {
                 throw new IllegalStateException("Could not prepare " + DATABASE, e);
             }
