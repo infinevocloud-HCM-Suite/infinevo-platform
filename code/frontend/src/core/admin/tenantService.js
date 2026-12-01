@@ -52,6 +52,15 @@ export const tenantService = {
     return res?.data !== undefined ? res.data : res;
   },
 
+  /**
+   * `GET /v1/tenants/{id}/ai-feedback` → `{ up, down, downByReason }` (W-114.25): how the customer's
+   * users rated the AI helper's answers. Numbers only; platform staff only.
+   */
+  async aiFeedback(id) {
+    const res = await apiClient.get(`${base.basePath}/${id}/ai-feedback`, PLATFORM_ONLY);
+    return res?.data !== undefined ? res.data : res;
+  },
+
   /** `GET /v1/tenants/summary` - the platform dashboard's figures, platform staff only (W-73.2). */
   async getSummary() {
     const res = await apiClient.get(`${base.basePath}/summary`, PLATFORM_ONLY);

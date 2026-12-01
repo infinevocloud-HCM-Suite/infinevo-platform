@@ -27,16 +27,19 @@ public class AiSessionServiceImpl implements AiSessionService {
     private final AiSessionRepository sessions;
     private final AiMessageRepository messages;
     private final AiActionIntentRepository intents;
+    private final AiMessageFeedbackRepository feedback;
     private final EmployeeService employeeService;
 
     public AiSessionServiceImpl(
             AiSessionRepository sessions,
             AiMessageRepository messages,
             AiActionIntentRepository intents,
+            AiMessageFeedbackRepository feedback,
             EmployeeService employeeService) {
         this.sessions = Objects.requireNonNull(sessions, "sessions must not be null");
         this.messages = Objects.requireNonNull(messages, "messages must not be null");
         this.intents = Objects.requireNonNull(intents, "intents must not be null");
+        this.feedback = Objects.requireNonNull(feedback, "feedback must not be null");
         this.employeeService = Objects.requireNonNull(employeeService, "employeeService must not be null");
     }
 
@@ -72,21 +75,31 @@ public class AiSessionServiceImpl implements AiSessionService {
         if (visible.isEmpty()) {
             return List.of();
         }
-        Map<UUID, UUID> intentByMessage = intents
-                .findByTenantIdAndMessageIdIn(
-                        session.getTenantId(),
-                        visible.stream().map(AiMessage::getId).toList())
-                .stream()
-                .filter(i -> i.getMessageId() != null && session.getId().equals(i.getSessionId()))
-                .collect(Collectors.toMap(
-                        AiActionIntent::getMessageId, AiActionIntent::getId, (first, second) -> first));
+        List<UUID> visibleIds = visible.stream().map(AiMessage::getId).toList();
+        Map<UUID, UUID> intentByMessage =
+                intents.findByTenantIdAndMessageIdIn(session.getTenantId(), visibleIds).stream()
+                        .filter(i -> i.getMessageId() != null && session.getId().equals(i.getSessionId()))
+                        .collect(Collectors.toMap(
+                                AiActionIntent::getMessageId, AiActionIntent::getId, (first, second) -> first));
         Function<AiMessage, AiMessageResponse.ProposedAction> proposed = m -> {
             UUID intentId = m.getRole() == AiMessageRole.ASSISTANT ? intentByMessage.get(m.getId()) : null;
             return intentId == null ? null : new AiMessageResponse.ProposedAction(intentId);
         };
+        // W-114.25: the owner's rating of each answer, read in one call. Only an ASSISTANT message carries one.
+        Map<UUID, AiMessageResponse.Feedback> feedbackByMessage =
+                feedback.findByTenantIdAndMessageIdIn(session.getTenantId(), visibleIds).stream()
+                        .collect(Collectors.toMap(
+                                AiMessageFeedback::getMessageId,
+                                f -> new AiMessageResponse.Feedback(f.getRating(), f.getReasonCode()),
+                                (first, second) -> first));
         return visible.stream()
                 .map(m -> new AiMessageResponse(
-                        m.getId(), m.getRole(), m.getContent(), m.getCreatedAt(), proposed.apply(m)))
+                        m.getId(),
+                        m.getRole(),
+                        m.getContent(),
+                        m.getCreatedAt(),
+                        proposed.apply(m),
+                        m.getRole() == AiMessageRole.ASSISTANT ? feedbackByMessage.get(m.getId()) : null))
                 .toList();
     }
 

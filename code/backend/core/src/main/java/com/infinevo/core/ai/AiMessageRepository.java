@@ -18,6 +18,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface AiMessageRepository extends JpaRepository<AiMessage, UUID> {
 
+    /** One message of the tenant (W-114.25); the caller then proves its session is the user's own. */
+    Optional<AiMessage> findByIdAndTenantId(UUID id, UUID tenantId);
+
     /** Every message of the session, {@code TOOL} rows included, oldest first. */
     List<AiMessage> findByTenantIdAndSessionIdOrderByCreatedAtAsc(UUID tenantId, UUID sessionId);
 

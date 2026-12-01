@@ -116,4 +116,22 @@ describe('assistantService', () => {
     await assistantService.cancelAction('i 1');
     expect(post.mock.calls).toEqual([['/v1/ai/actions/i%201/confirm'], ['/v1/ai/actions/i%201/cancel']]);
   });
+
+  it('W-114.25: setFeedback PUTs the rating, with the reason only when given; removeFeedback DELETEs', async () => {
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValue({ data: { rating: 'DOWN', reasonCode: 'OTHER' } });
+    const del = vi.spyOn(apiClient, 'delete').mockResolvedValue({});
+
+    await assistantService.setFeedback('m 1', 'UP');
+    await expect(assistantService.setFeedback('m 1', 'DOWN', 'OTHER')).resolves.toEqual({
+      rating: 'DOWN',
+      reasonCode: 'OTHER',
+    });
+    expect(put.mock.calls).toEqual([
+      ['/v1/ai/messages/m%201/feedback', { rating: 'UP' }],
+      ['/v1/ai/messages/m%201/feedback', { rating: 'DOWN', reasonCode: 'OTHER' }],
+    ]);
+
+    await assistantService.removeFeedback('m 1');
+    expect(del).toHaveBeenCalledWith('/v1/ai/messages/m%201/feedback');
+  });
 });

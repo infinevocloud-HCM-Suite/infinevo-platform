@@ -6,6 +6,13 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-01 — W-114.25 AI helper answer feedback
+
+- Thumbs up or down under each helper answer; after thumbs down an optional reason (wrong figure, did not answer, other). No typed comment. `code/frontend/src/shell/assistant/FeedbackButtons.jsx`.
+- `PUT` and `DELETE /api/v1/ai/messages/{messageId}/feedback` (`core.ai.use`, the chat's owner only, else 404); the message list returns `feedback`. Works with the helper switched off or at its cap. `code/backend/core/src/main/java/com/infinevo/core/ai/AiFeedbackServiceImpl.java`.
+- V232 adds `core.ai_message_feedback`, deleted with its message, and `core.ai_feedback_counts(uuid)`; the platform admin's tenant page shows counts only (`GET /api/v1/tenants/{id}/ai-feedback`).
+- Built by Claude. Flyway V232.
+
 ## 2026-11-30 — W-114.24 AI helper usage and cost
 
 - `AiUsageRecorder` (`code/backend/core/src/main/java/com/infinevo/core/ai/`) writes one `ai_request` line per message (logger `com.infinevo.core.ai.usage`) and five `infinevo.ai.*` metrics; no question, tool result or answer text.

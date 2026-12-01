@@ -222,4 +222,31 @@ public class TenantQueryService {
         }
         return withCost(results.get(0));
     }
+
+    /**
+     * How the customer's users rated the helper answers (W-114.25): numbers only, from the cross-tenant
+     * {@code SECURITY DEFINER} read {@code core.ai_feedback_counts(uuid)} (V232). Platform tenant only.
+     *
+     * @throws TenantNotFoundException if the tenant does not exist
+     */
+    @Transactional(readOnly = true)
+    public AiFeedbackCounts aiFeedbackCounts(UUID id) {
+        Objects.requireNonNull(id, "tenantId must not be null");
+        platformTenant.requirePlatformTenant();
+        List<AiFeedbackCounts> results = jdbcTemplate.query(
+                "SELECT * FROM core.ai_feedback_counts(?)",
+                (rs, rowNum) -> {
+                    Map<String, Long> downByReason = new LinkedHashMap<>();
+                    downByReason.put("WRONG_FIGURE", rs.getLong("down_wrong_figure"));
+                    downByReason.put("DID_NOT_ANSWER", rs.getLong("down_did_not_answer"));
+                    downByReason.put("OTHER", rs.getLong("down_other"));
+                    downByReason.put(AiFeedbackCounts.NO_REASON, rs.getLong("down_no_reason"));
+                    return new AiFeedbackCounts(rs.getLong("up"), rs.getLong("down"), downByReason);
+                },
+                id);
+        if (results.isEmpty()) {
+            throw new TenantNotFoundException(id);
+        }
+        return results.get(0);
+    }
 }

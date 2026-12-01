@@ -13,7 +13,7 @@ import * as screens from '@shell/screens';
 vi.mock('./tenantService.js', () => ({
   tenantService: {
     get: vi.fn(), setModules: vi.fn(), setStatus: vi.fn(), setPlan: vi.fn(), setAi: vi.fn(),
-    applyTemplate: vi.fn(),
+    applyTemplate: vi.fn(), aiFeedback: vi.fn(),
   },
 }));
 vi.mock('./impersonationService.js', () => ({
@@ -84,6 +84,7 @@ describe('TenantDetail', () => {
     tenantService.setStatus.mockResolvedValue({});
     tenantService.setPlan.mockResolvedValue({});
     tenantService.setAi.mockResolvedValue({});
+    tenantService.aiFeedback.mockRejectedValue({ status: 404 });
     auditService.search.mockResolvedValue({ content: [], totalElements: 0 });
     document.body.querySelectorAll('.ant-modal-root').forEach((n) => n.remove());
   });
@@ -290,6 +291,33 @@ describe('TenantDetail', () => {
     expect(await screen.findByText('Used this month: 12 of 500')).toBeDefined();
     expect(screen.getByRole('switch', { name: 'AI helper' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('spinbutton', { name: 'Monthly request cap' }).value).toBe('500');
+  });
+
+  it('W-114.25: shows how the answers were rated, counts only', async () => {
+    tenantService.aiFeedback.mockResolvedValue({
+      up: 41,
+      down: 6,
+      downByReason: { WRONG_FIGURE: 2, DID_NOT_ANSWER: 3, OTHER: 0, NONE: 1 },
+    });
+    setup();
+    expect(
+      await screen.findByText('Answers rated: 41 up · 6 down (2 wrong figure · 3 did not answer)'),
+    ).toBeDefined();
+    expect(tenantService.aiFeedback).toHaveBeenCalledWith('tenant-globex');
+  });
+
+  it('W-114.25: nothing rated down shows the two counts alone', async () => {
+    tenantService.aiFeedback.mockResolvedValue({ up: 0, down: 0, downByReason: {} });
+    setup();
+    expect(await screen.findByText('Answers rated: 0 up · 0 down')).toBeDefined();
+  });
+
+  it('W-114.25: a 404 from the counts hides the line and the card still shows', async () => {
+    tenantService.aiFeedback.mockRejectedValue({ status: 404 });
+    setup();
+    expect(await screen.findByRole('switch', { name: 'AI helper' })).toBeDefined();
+    await waitFor(() => expect(tenantService.aiFeedback).toHaveBeenCalled());
+    expect(screen.queryByText(/Answers rated/)).toBeNull();
   });
 
   it('W-114.24: shows the tokens of this month in Indian grouping and the estimated cost', async () => {

@@ -244,6 +244,10 @@ public final class AuthzTestSchema {
                     if (!tableExists(conn, "core", "ai_session")) {
                         executeResource(conn, "db/migration/core/V200__ai_chat.sql");
                     }
+                    // W-114.25: the rating of an answer and the platform admin's counts function.
+                    if (!tableExists(conn, "core", "ai_message_feedback")) {
+                        executeResource(conn, "db/migration/core/V232__ai_message_feedback.sql");
+                    }
                     if (!tableExists(conn, "core", "onboarding_task_template")) {
                         executeResource(conn, "db/migration/core/V201__employee_onboarding_tasks.sql");
                         executeResource(conn, "db/migration/core/V206__onboarding_role_check_and_grants.sql");

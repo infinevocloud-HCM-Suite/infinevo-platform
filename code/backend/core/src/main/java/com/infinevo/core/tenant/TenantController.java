@@ -121,6 +121,16 @@ public class TenantController {
         return ResponseEntity.ok(tenantQueryService.getOverview(id));
     }
 
+    /**
+     * How the customer's users rated the AI helper answers (W-114.25): counts only - no message, user or text.
+     * Platform tenant only, checked by the service; {@code 404} for an unknown tenant.
+     */
+    @GetMapping("/{id}/ai-feedback")
+    @RequiresAction("core.tenant.provision")
+    public ResponseEntity<AiFeedbackCounts> aiFeedback(@PathVariable("id") UUID id) {
+        return ResponseEntity.ok(tenantQueryService.aiFeedbackCounts(id));
+    }
+
     /** The Keycloak subject of the caller, as {@code UserInvitationController} resolves it; null if none. */
     private static UUID currentActorUserId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

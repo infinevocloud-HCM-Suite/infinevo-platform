@@ -69,6 +69,9 @@ export function TenantDetail() {
   // The AI helper card's draft (W-114.1). Missing fields read as off and no cap, so the card works
   // against a backend that does not send them yet.
   const [aiDraft, setAiDraft] = useState({ enabled: false, monthlyRequestCap: null });
+  // How this customer's users rated the helper's answers (W-114.25). Null hides the line: the call
+  // failed, or the backend does not have the endpoint yet.
+  const [aiFeedback, setAiFeedback] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -99,6 +102,22 @@ export function TenantDetail() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    let current = true;
+    setAiFeedback(null);
+    (async () => {
+      try {
+        const counts = await tenantService.aiFeedback(id);
+        if (current && Number.isFinite(counts?.up) && Number.isFinite(counts?.down)) setAiFeedback(counts);
+      } catch {
+        // The line is extra; the card works without it.
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [id]);
 
   const retry = () => {
     setLoading(true);
@@ -218,6 +237,13 @@ export function TenantDetail() {
   const aiCapReached = aiSavedCap !== null && aiUsed >= aiSavedCap;
   const aiNearCap = aiSavedCap !== null && !aiCapReached && aiUsed >= Math.ceil((aiSavedCap * 4) / 5);
   const aiCapMissing = aiDraft.enabled && typeof aiDraft.monthlyRequestCap !== 'number';
+  const aiRatedLine = aiFeedback
+    ? `Answers rated: ${countFormat.format(aiFeedback.up)} up · ${countFormat.format(aiFeedback.down)} down` +
+      (aiFeedback.down > 0
+        ? ` (${countFormat.format(Number(aiFeedback.downByReason?.WRONG_FIGURE ?? 0))} wrong figure · ` +
+          `${countFormat.format(Number(aiFeedback.downByReason?.DID_NOT_ANSWER ?? 0))} did not answer)`
+        : '')
+    : null;
 
   const applyAi = async ({ enabled, monthlyRequestCap }) => {
     setBusy(true);
@@ -421,6 +447,7 @@ export function TenantDetail() {
                 {`Tokens this month: ${countFormat.format(aiTokensIn)} in · ${countFormat.format(aiTokensOut)} out`}
               </Typography.Text>
               <Typography.Text>{`Estimated cost this month: ${aiCurrency} ${aiCost}`}</Typography.Text>
+              {aiRatedLine && <Typography.Text>{aiRatedLine}</Typography.Text>}
               <Button
                 type="primary"
                 id="btn-save-ai"
