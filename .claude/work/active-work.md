@@ -6,6 +6,12 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-02 — W-119 to W-122 on `main` (`0d317576`)
+
+- Multi-row leave apply, bulk approvals inbox (five non-money types, cap 50), payroll dashboard charts (recharts), HRMS dashboard charts and team-today buckets. Krushna's build; Claude fixed two inbox selection bugs and a double chart navigation at merge.
+- Outstanding: §9 hand checks in all four specs; test gaps listed in the merge commit.
+- Next: `W-123` portal Home tab (on `dev-claude-w123`, in CI).
+
 ## 2026-12-02 — W-90 Full and final settlement on `main` (`c90e4dd7`)
 
 - Settlement for a leaver: leave encashment, notice pay or recovery, gratuity, recoveries, final TDS; HR switches lines on or off; approval separate; paid through a final-settlement pay run (`code/backend/payroll/src/main/java/com/infinevo/payroll/settlement/`, V281 to V287).
