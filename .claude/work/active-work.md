@@ -6,6 +6,13 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-02 — W-103 Exit process on `main` (`51dc3119`)
+
+- Employee resigns from the portal or HR records any exit; manager agrees, HR confirms; clearance checklist; "Mark as left" sets TERMINATED; experience and relieving letters; final settlement starts from the exit (`code/backend/hrms/src/main/java/com/infinevo/hrms/exit/`, V288 to V291).
+- Exits and Exit settings screens, Resignation portal tab, EXIT in the approvals inbox, AI helper records an exit or a resignation behind Confirm.
+- Flagged to founder: no "every success" line in the experience letter for a death; the 3-day escalation to the manager's manager is kept.
+- Next: `W-106.1` review cycles, then `W-106.2`, then `W-106.3` PIP (new, founder 2026-12-02).
+
 ## 2026-12-02 — W-119 to W-122 on `main` (`0d317576`)
 
 - Multi-row leave apply, bulk approvals inbox (five non-money types, cap 50), payroll dashboard charts (recharts), HRMS dashboard charts and team-today buckets. Krushna's build; Claude fixed two inbox selection bugs and a double chart navigation at merge.
