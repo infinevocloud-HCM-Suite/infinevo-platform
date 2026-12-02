@@ -481,16 +481,26 @@
  * inside their cell instead of widening the box past the page, which squeezed the other columns to
  * one character a line (Approval Instance Details, 2026-12-02). Link buttons wrap too.
  */
-.ant-descriptions .ant-descriptions-item-content {
-  overflow-wrap: anywhere;
-  word-break: normal;
-}
-
 .ant-descriptions .ant-descriptions-item-content .ant-btn-link {
   white-space: normal;
   height: auto;
   text-align: left;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+/*
+ * Tables: Ant Design gives every cell overflow-wrap: break-word, which in Chrome lets an
+ * auto-layout column shrink below its longest word - "Casual Leave" became "Casu / al / Leav / e"
+ * (Leave Types, 2026-12-02). Words now wrap only at spaces, and a table too wide for the page
+ * scrolls inside its own frame. Fixed-layout tables (scroll.x, ellipsis) keep Ant Design's rule.
+ */
+.ant-table:not(.ant-table-layout-fixed) .ant-table-thead > tr > th,
+.ant-table:not(.ant-table-layout-fixed) .ant-table-tbody > tr > td {
+  overflow-wrap: normal;
+}
+
+.ant-table-wrapper .ant-table-content {
+  overflow-x: auto;
 }
 
 /* D-139: the employee row last opened, when the list is returned to from the employee page. */
