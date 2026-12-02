@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import { Card, Table, Row, Col, Skeleton, Result, Button, Typography, Space, Progress, Tag, theme } from 'antd';
 import { CalendarOutlined, PlusOutlined, ClockCircleOutlined } from '@ant-design/icons';
 import { portalService } from '../portalService.js';
+import { leaveTotals } from '../leaveTotals.js';
 import { EMPTY, formatDate } from '../../../shared/ui/format.js';
 import { renderStatus } from '../../../shared/ui/StatusTag.jsx';
 
@@ -276,21 +277,8 @@ export function MyLeave({ actions, onNavigate }) {
     },
   ];
 
-  // Calculate total leave allocation and total remaining active leaves
-  const totalAllocation = (balances || []).reduce((sum, b) => {
-    const used = days(b.consumedDays);
-    const remaining = days(b.remainingDays);
-    return sum + (used + remaining);
-  }, 0);
-
-  const totalRemainingActive = (balances || [])
-    .filter((b) => !b.expired)
-    .reduce((sum, b) => {
-      const remaining = days(b.remainingDays);
-      const pending = days(b.pendingDays);
-      const available = b.availableDays !== undefined ? days(b.availableDays) : Math.max(0, remaining - pending);
-      return sum + available;
-    }, 0);
+  // Total leave allocation and total remaining active leaves: one rule, shared with Home (W-123).
+  const { totalAllocation, totalRemainingActive } = leaveTotals(balances);
 
   // D-158: Hide expired leave balances by default; reveal them only when Expired Leave is toggled on.
   const expiredCount = (balances || []).filter((b) => Boolean(b.expired)).length;

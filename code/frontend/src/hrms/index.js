@@ -95,3 +95,6 @@ export const reducers = {};
 // Components the `/me` portal mounts by panel code (W-48.2 §5). Lazy, so the portal renders them inside its
 // Suspense boundary, as for payroll's.
 export const portalPanels = [{ code: 'timesheet', component: MyTimesheetPanel }];
+
+// W-123 §3: the portal's Home tab mounts the clock card. The portal reaches hrms only through this file.
+export { ClockCard } from './attendance/ClockCard.jsx';
