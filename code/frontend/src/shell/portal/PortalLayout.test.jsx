@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { PortalLayout } from './PortalLayout.jsx';
@@ -237,6 +237,109 @@ describe('PortalLayout component (W-25 §7)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('holidays-page')).toBeDefined();
     });
+  });
+});
+
+describe('PortalLayout Home tab and phone picker (W-123 §8)', () => {
+  const profilePanels = [
+    { code: 'profile', title: 'My Profile', displayOrder: 1, endpoint: '/api/v1/me/employee', requiredAction: 'core.employee.read_own' },
+  ];
+  const desktopWidth = window.innerWidth;
+  const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(portalService, 'getProfile').mockResolvedValue({
+      id: 'emp-1',
+      employeeNumber: 'EMP001',
+      firstName: 'Arun',
+      lastName: 'Acme',
+      status: 'ACTIVE',
+    });
+  });
+
+  afterEach(() => setWidth(desktopWidth));
+
+  function renderAt(path) {
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/me" element={<PortalLayout />} />
+          <Route path="/me/:panelId" element={<PortalLayout />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  it('opens /me on the Home tab, placed first', async () => {
+    vi.spyOn(portalService, 'getPanels').mockResolvedValue(profilePanels);
+    renderAt('/me');
+
+    const tabs = await screen.findAllByRole('tab');
+    expect(tabs[0].textContent).toMatch(/home/i);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByTestId('panel-home')).toBeDefined();
+    expect(await screen.findByText('Hello, Arun Acme')).toBeDefined();
+  });
+
+  it('renders MyHome on /me/home and ignores a server panel coded home', async () => {
+    vi.spyOn(portalService, 'getPanels').mockResolvedValue([
+      ...profilePanels,
+      { code: 'home', title: 'Server Home', displayOrder: 9, endpoint: '/x', requiredAction: null },
+    ]);
+    renderAt('/me/home');
+
+    expect(await screen.findByTestId('panel-home')).toBeDefined();
+    expect(screen.getAllByRole('tab', { name: /home/i })).toHaveLength(1);
+    expect(screen.queryByText('Server Home')).toBeNull();
+  });
+
+  it('still opens /me/profile on My Profile', async () => {
+    vi.spyOn(portalService, 'getPanels').mockResolvedValue(profilePanels);
+    renderAt('/me/profile');
+
+    const tab = await screen.findByRole('tab', { name: /my profile/i });
+    expect(tab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByTestId('panel-home')).toBeNull();
+  });
+
+  it('still refuses /me/unknown', async () => {
+    vi.spyOn(portalService, 'getPanels').mockResolvedValue(profilePanels);
+    renderAt('/me/unknown');
+
+    expect(await screen.findByTestId('portal-panel-forbidden')).toBeDefined();
+    expect(screen.getByText('Panel Not Available')).toBeDefined();
+  });
+
+  it('shows no Home tab when the server returns no panels', async () => {
+    vi.spyOn(portalService, 'getPanels').mockResolvedValue([]);
+    renderAt('/me');
+
+    expect(await screen.findByTestId('portal-empty')).toBeDefined();
+    expect(screen.queryByTestId('panel-home')).toBeNull();
+  });
+
+  it('replaces the tab strip with one section picker below 768 px', async () => {
+    setWidth(375);
+    vi.spyOn(portalService, 'getPanels').mockResolvedValue(profilePanels);
+    const { container } = renderAt('/me');
+
+    expect(await screen.findByTestId('portal-layout')).toBeDefined();
+    await waitFor(() => expect(container.querySelector('#portal-section-picker')).not.toBeNull());
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(container.querySelector('.ant-tabs')).toBeNull();
+    // The picker shows the open section, and Home's content sits beneath it.
+    expect(container.querySelector('.ant-select-selection-item').textContent).toMatch(/home/i);
+    expect(await screen.findByTestId('panel-home')).toBeDefined();
+  });
+
+  it('keeps the tab strip at a desktop width', async () => {
+    setWidth(1440);
+    vi.spyOn(portalService, 'getPanels').mockResolvedValue(profilePanels);
+    const { container } = renderAt('/me');
+
+    expect(await screen.findByRole('tab', { name: /home/i })).toBeDefined();
+    expect(container.querySelector('#portal-section-picker')).toBeNull();
   });
 });
 
