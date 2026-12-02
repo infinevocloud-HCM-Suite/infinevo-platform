@@ -278,6 +278,89 @@ public class LeaveConsumptionServiceImpl implements LeaveConsumptionService {
         }
     }
 
+    static final int MAX_SOURCE_REF = 64;
+    static final String ENCASHMENT_REASON = "Leave encashed";
+
+    @Override
+    @Transactional
+    public LeaveEncashmentResult recordEncashment(
+            UUID tenantId, UUID employeeId, UUID leaveTypeId, BigDecimal days, LocalDate asOf, String sourceRef) {
+        requireEncashmentArgument(tenantId != null, "tenantId must not be null");
+        requireEncashmentArgument(employeeId != null, "employeeId must not be null");
+        requireEncashmentArgument(leaveTypeId != null, "leaveTypeId must not be null");
+        requireEncashmentArgument(days != null && days.signum() >= 0, "days must not be null or below zero");
+        requireEncashmentArgument(asOf != null, "asOf must not be null");
+        requireEncashmentArgument(
+                sourceRef != null && !sourceRef.isBlank() && sourceRef.length() <= MAX_SOURCE_REF,
+                "sourceRef must not be blank or longer than " + MAX_SOURCE_REF + " characters");
+
+        BigDecimal requested = days.setScale(2, RoundingMode.DOWN);
+        BigDecimal none = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+        // The allocation in force on asOf: the one the balance read below works from. Unlike consume() no
+        // allocation is made when there is none - there is nothing to encash from.
+        Optional<LeaveAllocation> found = leaveAllocationRepository
+                .findFirstByTenantIdAndEmployeeIdAndLeaveTypeIdAndYearStartDateLessThanEqualAndYearEndDateGreaterThanEqual(
+                        tenantId, employeeId, leaveTypeId, asOf, asOf);
+        if (found.isEmpty()) {
+            log.info(
+                    "Leave encashment {} took nothing: employee {} has no allocation of leave type {} on {}",
+                    sourceRef,
+                    employeeId,
+                    leaveTypeId,
+                    asOf);
+            return new LeaveEncashmentResult(requested, none, false);
+        }
+        LeaveAllocation allocation = found.get();
+
+        if (leaveConsumptionRepository.existsByTenantIdAndSourceRefAndAllocationIdAndReversesIdIsNull(
+                tenantId, sourceRef, allocation.getId())) {
+            BigDecimal held = leaveConsumptionRepository.sumConsumedDaysBySourceRefAndAllocation(
+                    tenantId, sourceRef, allocation.getId());
+            log.info("Leave encashment {} already recorded for tenant {}, skipping duplicate", sourceRef, tenantId);
+            return new LeaveEncashmentResult(
+                    requested, (held == null ? none : held).setScale(2, RoundingMode.HALF_UP), true);
+        }
+
+        BigDecimal remaining = leaveBalanceService
+                .getBalance(tenantId, employeeId, leaveTypeId, asOf)
+                .map(LeaveBalanceResponse::remainingDays)
+                .orElse(BigDecimal.ZERO);
+        BigDecimal consumed = requested.min(remaining.max(BigDecimal.ZERO)).setScale(2, RoundingMode.DOWN);
+        if (consumed.signum() <= 0) {
+            return new LeaveEncashmentResult(requested, none, false);
+        }
+
+        leaveConsumptionRepository.save(LeaveConsumption.forSource(
+                tenantId,
+                employeeId,
+                allocation.getId(),
+                sourceRef,
+                consumed,
+                asOf,
+                YearMonth.from(asOf).toString(),
+                null,
+                ENCASHMENT_REASON));
+        if (consumed.compareTo(requested) < 0) {
+            log.warn(
+                    "Leave encashment {} took {} of {} days: employee {} held only {} of leave type {} on {}",
+                    sourceRef,
+                    consumed,
+                    requested,
+                    employeeId,
+                    remaining,
+                    leaveTypeId,
+                    asOf);
+        }
+        return new LeaveEncashmentResult(requested, consumed, false);
+    }
+
+    private static void requireEncashmentArgument(boolean ok, String message) {
+        if (!ok) {
+            throw new IllegalArgumentException(message);
+        }
+    }
+
     @Override
     @Transactional(readOnly = true)
     public List<LeaveConsumptionResponse> getConsumption(UUID employeeId, Integer year) {

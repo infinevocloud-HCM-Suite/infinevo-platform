@@ -345,4 +345,45 @@ class LeaveBalanceServiceTest {
                 .getBalance(TENANT_ID, EMPLOYEE_ID, typeId, evalDate)
                 .orElseThrow();
     }
+
+    @Test
+    @DisplayName("W-90.1: the balance carries the encashable flag of its leave type")
+    void balanceCarriesTheEncashableFlag() {
+        LocalDate evalDate = LocalDate.of(2026, 6, 15);
+        LeaveAllocation allocation = new LeaveAllocation(
+                TENANT_ID,
+                EMPLOYEE_ID,
+                LEAVE_TYPE_ID,
+                "2026",
+                LocalDate.of(2026, 1, 1),
+                LocalDate.of(2026, 12, 31),
+                new BigDecimal("12.00"),
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                null,
+                BigDecimal.ONE,
+                UUID.randomUUID());
+        when(allocationRepository
+                        .findFirstByTenantIdAndEmployeeIdAndLeaveTypeIdAndYearStartDateLessThanEqualAndYearEndDateGreaterThanEqual(
+                                TENANT_ID, EMPLOYEE_ID, LEAVE_TYPE_ID, evalDate, evalDate))
+                .thenReturn(Optional.of(allocation));
+
+        // The type from setUp() has the flag off.
+        assertThat(balanceService
+                        .getBalance(TENANT_ID, EMPLOYEE_ID, LEAVE_TYPE_ID, evalDate)
+                        .orElseThrow()
+                        .encashable())
+                .isFalse();
+
+        LeaveType encashable = new LeaveType(
+                TENANT_ID, "EL", "Earned Leave", true, LeaveUnit.DAYS, true, LocalDate.of(2026, 1, 1), null, true);
+        encashable.setEncashable(true);
+        when(leaveTypeRepository.findByTenantIdAndId(TENANT_ID, LEAVE_TYPE_ID)).thenReturn(Optional.of(encashable));
+
+        assertThat(balanceService
+                        .getBalance(TENANT_ID, EMPLOYEE_ID, LEAVE_TYPE_ID, evalDate)
+                        .orElseThrow()
+                        .encashable())
+                .isTrue();
+    }
 }

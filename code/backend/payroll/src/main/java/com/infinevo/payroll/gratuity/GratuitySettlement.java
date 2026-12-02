@@ -85,6 +85,10 @@ public class GratuitySettlement {
     @Column(name = "status", nullable = false, length = 20)
     private GratuitySettlementStatus status = GratuitySettlementStatus.DRAFT;
 
+    /** W-90: what the full and final settlement actually paid; HR may change the calculated amount. Null until paid. */
+    @Column(name = "paid_amount", precision = 14, scale = 2)
+    private BigDecimal paidAmount;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -257,6 +261,14 @@ public class GratuitySettlement {
 
     public void setTaxableAmount(BigDecimal taxableAmount) {
         this.taxableAmount = taxableAmount;
+    }
+
+    public BigDecimal getPaidAmount() {
+        return paidAmount;
+    }
+
+    public void setPaidAmount(BigDecimal paidAmount) {
+        this.paidAmount = paidAmount;
     }
 
     public GratuitySettlementStatus getStatus() {

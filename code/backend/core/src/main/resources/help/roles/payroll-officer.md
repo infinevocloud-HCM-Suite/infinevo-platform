@@ -23,6 +23,9 @@ title: Payroll officer
 - Make the bank file for the approved run and send it to the bank. {screen:payroll.runs} {article:bank-file-download} {action:payroll.bank_file.export}
 - Release the payslips. {screen:payroll.runs} {article:run-payroll} {action:payroll.run.execute}
 
+## When someone leaves
+- Start the leaver's full and final settlement, check its lines, and after approval pay its pay run. {screen:payroll.settlements} {action:payroll.settlement.manage}
+
 ## Every quarter
 - Record the TDS challans and make the quarterly TDS return file. {screen:payroll.tds_return} {article:tds-return} {action:payroll.tax.manage}
 

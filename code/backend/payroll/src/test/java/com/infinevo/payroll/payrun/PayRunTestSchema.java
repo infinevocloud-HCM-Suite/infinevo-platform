@@ -76,6 +76,19 @@ public final class PayRunTestSchema {
             if (!PayrollTestSchema.columnExists(conn, "payroll", "payrun", "notes")) {
                 PayrollTestSchema.executeResource(conn, "db/migration/payroll/V061__payrun_off_cycle.sql");
             }
+            // W-90.3: the FINAL_SETTLEMENT run type and its two columns; needs V061's named CHECK.
+            if (!PayrollTestSchema.columnExists(conn, "payroll", "payrun", "settlement_last_day")) {
+                PayrollTestSchema.executeResource(conn, "db/migration/payroll/V285__payrun_final_settlement.sql");
+            }
+            // W-90.3: the three settlement tables. fnf_settlement references payroll.payrun (above) and
+            // payroll.gratuity_settlement (PayrollTestSchema.apply), so it comes after both.
+            if (!PayrollTestSchema.tableExists(conn, "payroll", "fnf_settlement")) {
+                PayrollTestSchema.executeResource(conn, "db/migration/payroll/V283__fnf_settlement.sql");
+            }
+            // W-90 review fixes: two columns on fnf_settlement, paid_amount on gratuity_settlement.
+            if (!PayrollTestSchema.columnExists(conn, "payroll", "fnf_settlement", "unpaid_salary_month")) {
+                PayrollTestSchema.executeResource(conn, "db/migration/payroll/V287__fnf_review_fixes.sql");
+            }
             // W-18.2: the policy stamp on every computed row.
             if (!PayrollTestSchema.columnExists(conn, "payroll", "employee_payrun", "lop_policy_id")) {
                 PayrollTestSchema.executeResource(conn, "db/migration/payroll/V125__employee_payrun_policy_stamp.sql");

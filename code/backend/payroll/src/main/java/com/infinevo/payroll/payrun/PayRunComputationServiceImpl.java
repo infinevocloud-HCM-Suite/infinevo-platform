@@ -45,7 +45,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <ol>
  *   <li><b>Check</b> — the run is {@code COMPUTING} at this attempt, or the message is superseded.
  *   <li><b>Once per run</b> — the period's pay inputs ({@code PayInputService.forPeriod}, one call;
- *       an off-cycle run's own tagged inputs, {@code forRun}, instead — W-30.2),
+ *       an off-cycle run's own tagged inputs, {@code forRun}, instead — W-30.2; a final settlement
+ *       run's tagged inputs and, when it carries the held last salary, its employee's month-level
+ *       inputs too — W-90.3),
  *       the policy's {@code lop_rounding}, and the ids of the pro-rata earning and benefit components
  *       (one query per catalogue). Nothing on this list is read per employee.
  *   <li><b>Each included employee not yet at this attempt</b>, in a transaction of its own
@@ -93,6 +95,17 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    /**
+     * W-90: the last working day of everyone whose final settlement is approved or paid. Setter-injected
+     * and optional, so the hand-built tests stay as they are; with no bean nobody is settled.
+     */
+    private List<SettledExit> settledExits = List.of();
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSettledExits(List<SettledExit> settledExits) {
+        this.settledExits = settledExits == null ? List.of() : List.copyOf(settledExits);
+    }
 
     public PayRunComputationServiceImpl(
             PayRunRepository payRuns,
@@ -182,7 +195,20 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
                 employeeService.listEmployedBetween(run.getPeriodStart(), run.getPeriodEnd())) {
             employees.put(employee.id(), employee);
         }
-        RunInputs inputs = readRunInputs(run, tenantId);
+        if (run.getRunType() == PayRunType.FINAL_SETTLEMENT) {
+            // W-90.3: the leaver may have been marked TERMINATED before the month began, or with any
+            // date, and is then not in the "employed between" read; the run names them, so read them.
+            for (EmployeePayRun row : pending) {
+                if (!employees.containsKey(row.getEmployeeId())) {
+                    try {
+                        employees.put(row.getEmployeeId(), employeeService.get(row.getEmployeeId()));
+                    } catch (EmployeeService.NotFoundException e) {
+                        // computeOne reports the row as failed.
+                    }
+                }
+            }
+        }
+        RunInputs inputs = readRunInputs(run, tenantId, pending);
 
         for (EmployeePayRun row : pending) {
             try {
@@ -250,14 +276,18 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
     private record RunInputs(
             Map<UUID, List<PayInputResponse>> payInputsByEmployee,
             Optional<LopPolicy> policyInForce,
-            Set<UUID> proRataIds) {}
+            Set<UUID> proRataIds,
+            Map<UUID, LocalDate> settledLastDays) {}
 
-    private RunInputs readRunInputs(PayRun run, UUID tenantId) {
+    private RunInputs readRunInputs(PayRun run, UUID tenantId, List<EmployeePayRun> pending) {
         Map<UUID, List<PayInputResponse>> byEmployee = new HashMap<>();
         // W-30.2: an off-cycle run pays only the inputs tagged with it; a regular run never sees them.
-        List<PayInputResponse> rows = run.getRunType() == PayRunType.OFF_CYCLE
-                ? payInputService.forRun(run.getId()).rows()
-                : payInputService.forPeriod(run.getPeriod()).rows();
+        List<PayInputResponse> rows =
+                switch (run.getRunType()) {
+                    case REGULAR -> payInputService.forPeriod(run.getPeriod()).rows();
+                    case OFF_CYCLE -> payInputService.forRun(run.getId()).rows();
+                    case FINAL_SETTLEMENT -> settlementInputs(run, pending);
+                };
         for (PayInputResponse row : rows) {
             byEmployee
                     .computeIfAbsent(row.employeeId(), id -> new ArrayList<>())
@@ -275,7 +305,37 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
                     .map(SalaryComponent::getId)
                     .forEach(proRata::add);
         });
-        return new RunInputs(byEmployee, policy, proRata);
+        // W-90: a regular run pays a settled leaver to the last working day. One read for the run.
+        Map<UUID, LocalDate> settledLastDays = new HashMap<>();
+        if (run.getRunType() == PayRunType.REGULAR) {
+            for (SettledExit exits : settledExits) {
+                Map<UUID, LocalDate> found = exits.lastWorkingDays(tenantId, run.getPeriodEnd());
+                if (found != null) {
+                    settledLastDays.putAll(found);
+                }
+            }
+        }
+        return new RunInputs(byEmployee, policy, proRata, settledLastDays);
+    }
+
+    /**
+     * W-90.3: the inputs tagged with the settlement run and - only when it carries the held last
+     * salary - the month-level (untagged) inputs of its employee for the period: the loss-of-pay
+     * days, overtime, reimbursements and deductions the regular run would have read had it not
+     * skipped the employee as {@code HELD_FOR_SETTLEMENT}. They are read, never tagged or moved: the
+     * regular run ignores a skipped employee's inputs, so they are paid once, here.
+     */
+    private List<PayInputResponse> settlementInputs(PayRun run, List<EmployeePayRun> pending) {
+        List<PayInputResponse> rows =
+                new ArrayList<>(payInputService.forRun(run.getId()).rows());
+        if (run.isSettlementIncludesSalary()) {
+            for (EmployeePayRun row : pending) {
+                rows.addAll(payInputService
+                        .forEmployee(row.getEmployeeId(), run.getPeriod())
+                        .rows());
+            }
+        }
+        return rows;
     }
 
     private void computeOne(
@@ -287,12 +347,19 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
             throw new IllegalStateException("Employee " + row.getEmployeeId() + " is no longer employed in "
                     + run.getPeriod() + " or has been deleted");
         }
-        boolean offCycle = run.getRunType() == PayRunType.OFF_CYCLE;
+        // W-90.3: a settlement run carrying the held last salary computes it as a regular run does;
+        // one that does not is inputs only, as an off-cycle run. "offCycle" below means "inputs only".
+        boolean settlement = run.getRunType() == PayRunType.FINAL_SETTLEMENT;
+        boolean offCycle = !run.paysSalary();
         // W-30.2: an off-cycle row reads a salary version only when creation recorded one — asking for a
-        // missing one would throw inside this transaction and mark it rollback-only.
+        // missing one would throw inside this transaction and mark it rollback-only. W-90.3: a leaver's
+        // version is the one in force on the last working day, not one that starts after it.
         SalaryVersionResponse version = offCycle && row.getSalaryVersionId() == null
                 ? null
-                : salaryService.versionInForce(run.getTenantId(), row.getEmployeeId(), run.getPeriodEnd());
+                : salaryService.versionInForce(
+                        run.getTenantId(),
+                        row.getEmployeeId(),
+                        settlement ? run.getSettlementLastDay() : run.getPeriodEnd());
         // No policy in force throws NoLopPolicyException: this employee fails, the loop carries on.
         // W-30.2 (founder 2026-10-01): an off-cycle row prices no days, so it asks for neither a basis nor
         // a policy — a missing policy or work location must not hold back a bonus.
@@ -313,8 +380,19 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
                 ? PayRunDays.zero()
                 : PayRunDays.of(
                         basis.payableDays(),
-                        PayInputLineContributor.netLopDays(payInputs),
-                        outsideDays(run, row.getEmployeeId(), employee));
+                        // W-90.3: loss-of-pay days are month-level entries; a row tagged to the
+                        // settlement run is an amount, never days.
+                        PayInputLineContributor.netLopDays(
+                                settlement
+                                        ? payInputs.stream()
+                                                .filter(input -> input.runRef() == null)
+                                                .toList()
+                                        : payInputs),
+                        outsideDays(
+                                run,
+                                row.getEmployeeId(),
+                                employee,
+                                inputs.settledLastDays().get(row.getEmployeeId())));
         PayRunEmployeeContext ctx = new PayRunEmployeeContext(
                 run.getTenantId(),
                 run.getId(),
@@ -323,6 +401,7 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
                 run.getPeriodStart(),
                 run.getPeriodEnd(),
                 employee,
+                // W-90.3: without a basis the context is "inputs only"; the version is not read.
                 version,
                 basis,
                 stamp == null ? null : stamp.lopRounding(),
@@ -378,11 +457,26 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
     /**
      * A joiner's or leaver's days outside the employment window, in the policy's days (W-18.2); the
      * calculator is asked only for someone who joined or left inside the period, so everyone else costs
-     * no extra read.
+     * no extra read. W-90.3: on a settlement run the employment ends on the run's last working day,
+     * whatever the employee record says - the exit process may not have marked them TERMINATED yet.
+     * W-90: for the same reason a regular run takes the last working day of an approved or paid
+     * settlement when the record has no termination date and that day is inside the period, so the
+     * exit month is paid to that day and not in full.
+     *
+     * @param settledLastDay the last working day of the approved or paid settlement of the employee, or null
      */
-    private BigDecimal outsideDays(PayRun run, UUID employeeId, EmployeeResponse employee) {
+    private BigDecimal outsideDays(PayRun run, UUID employeeId, EmployeeResponse employee, LocalDate settledLastDay) {
         LocalDate joined = employee.dateOfJoining();
-        LocalDate terminated = employee.terminationDate();
+        LocalDate terminated = run.getRunType() == PayRunType.FINAL_SETTLEMENT
+                ? run.getSettlementLastDay()
+                : employee.terminationDate();
+        if (terminated == null
+                && run.getRunType() == PayRunType.REGULAR
+                && settledLastDay != null
+                && !settledLastDay.isBefore(run.getPeriodStart())
+                && settledLastDay.isBefore(run.getPeriodEnd())) {
+            terminated = settledLastDay;
+        }
         boolean joinedInside = joined != null && joined.isAfter(run.getPeriodStart());
         boolean leftInside = terminated != null && terminated.isBefore(run.getPeriodEnd());
         if (!joinedInside && !leftInside) {

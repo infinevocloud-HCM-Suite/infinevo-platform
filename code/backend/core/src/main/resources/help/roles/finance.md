@@ -11,5 +11,8 @@ title: Finance
 - Read the reimbursement claims going into the run. {screen:payroll.claims}
 - Read the deductions going into the run. {screen:payroll.deductions}
 
+## When someone leaves
+- Check and approve the leaver's full and final settlement. The helper never approves one. {screen:payroll.settlements} {action:payroll.settlement.approve}
+
 ## When needed
 - Read the payroll dashboard. {screen:payroll.dashboard}

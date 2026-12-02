@@ -31,6 +31,18 @@ public class PayrollNavigation implements NavigationContributor {
             PlatformModule.PAYROLL,
             "payroll.run.read");
 
+    /**
+     * Final settlements (W-90.4) — {@code SettlementController}'s {@code GET /api/v1/payroll/settlements}: the
+     * list of full and final settlements, for whoever may read them.
+     */
+    public static final ItemDefinition SETTLEMENTS = new ItemDefinition(
+            "payroll.settlements",
+            "nav.payroll.settlements",
+            "/payroll/settlements",
+            "/api/v1/payroll/settlements",
+            PlatformModule.PAYROLL,
+            "payroll.settlement.read");
+
     /** Prior payroll import & history — {@code PriorPayrollController}'s {@code GET /api/v1/payroll/prior-payroll-imports} (W-38.1 §4). */
     public static final ItemDefinition PRIOR_PAYROLL = new ItemDefinition(
             "payroll.prior_payroll",
@@ -121,6 +133,7 @@ public class PayrollNavigation implements NavigationContributor {
     public static final List<ItemDefinition> LEAVES = List.of(
             DASHBOARD,
             RUNS,
+            SETTLEMENTS,
             PRIOR_PAYROLL,
             CLAIMS,
             DEDUCTIONS,

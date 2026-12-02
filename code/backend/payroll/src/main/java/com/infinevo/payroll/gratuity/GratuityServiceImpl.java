@@ -10,6 +10,7 @@ import com.infinevo.payroll.salary.SalaryVersionResponse;
 import com.infinevo.payroll.taxcalc.EarningKinds;
 import com.infinevo.shared.tenant.TenantContext;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -186,6 +187,56 @@ public class GratuityServiceImpl implements GratuityService {
     }
 
     @Override
+    public GratuitySettlementResponse markPaid(UUID id) {
+        return markPaid(id, null);
+    }
+
+    @Override
+    public GratuitySettlementResponse markPaid(UUID id, BigDecimal paidAmount) {
+        GratuitySettlement entity = require(id);
+        if (entity.getStatus() == GratuitySettlementStatus.PAID) {
+            return toResponse(entity);
+        }
+        if (entity.getStatus() == GratuitySettlementStatus.CANCELLED) {
+            throw new GratuityConflictException("A cancelled gratuity record cannot be marked paid");
+        }
+        if (paidAmount != null && paidAmount.signum() < 0) {
+            throw new GratuityValidationException("Invalid paid amount", Map.of("paidAmount", "must not be negative"));
+        }
+        entity.setPaidAmount(paidAmount == null ? null : paidAmount.setScale(2, RoundingMode.HALF_UP));
+        return toResponse(moveTo(entity, GratuitySettlementStatus.PAID));
+    }
+
+    @Override
+    public GratuitySettlementResponse cancelForSettlement(UUID id) {
+        GratuitySettlement entity = require(id);
+        if (entity.getStatus() == GratuitySettlementStatus.CANCELLED) {
+            return toResponse(entity);
+        }
+        if (entity.getStatus() == GratuitySettlementStatus.PAID) {
+            throw new GratuityConflictException("A paid gratuity record cannot be cancelled");
+        }
+        return toResponse(moveTo(entity, GratuitySettlementStatus.CANCELLED));
+    }
+
+    private GratuitySettlement moveTo(GratuitySettlement entity, GratuitySettlementStatus status) {
+        String actor = currentActor();
+        GratuitySettlementStatus before = entity.getStatus();
+        entity.setStatus(status);
+        entity.setUpdatedBy(actor);
+        GratuitySettlement saved = settlementRepository.saveAndFlush(entity);
+        log.info(
+                "Gratuity record {} -> {} by its full and final settlement: tenant {}, employee {}, record {}, actor {}",
+                before,
+                status,
+                saved.getTenantId(),
+                saved.getEmployeeId(),
+                saved.getId(),
+                actor);
+        return saved;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public GratuitySettingResponse getSetting() {
         return new GratuitySettingResponse(wageBaseOf(TenantContext.require()));
@@ -328,7 +379,8 @@ public class GratuityServiceImpl implements GratuityService {
                 entity.getCreatedAt(),
                 entity.getCreatedBy(),
                 entity.getUpdatedAt(),
-                entity.getUpdatedBy());
+                entity.getUpdatedBy(),
+                entity.getPaidAmount());
     }
 
     private static String currentActor() {

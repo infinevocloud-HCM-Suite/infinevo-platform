@@ -32,6 +32,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -47,6 +48,7 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -55,6 +57,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -108,6 +111,21 @@ public class PayRunServiceImpl implements PayRunService {
     private final Clock clock;
     private final TransactionTemplate writeTransaction;
     private final TransactionTemplate readTransaction;
+
+    /**
+     * W-90.3: suspends the caller's transaction, if there is one. The inclusion rule signals "no
+     * salary" by throwing through a transactional seam; inside a caller's transaction that throw
+     * would mark it rollback-only even though it is caught here.
+     */
+    private final TransactionTemplate outsideTransaction;
+
+    /** W-90.3: the kinds a settlement line may be recorded as. */
+    private static final Set<PayInputKind> SETTLEMENT_KINDS = EnumSet.of(
+            PayInputKind.ONE_TIME_PAYOUT,
+            PayInputKind.EXEMPT_PAYOUT,
+            PayInputKind.REIMBURSEMENT,
+            PayInputKind.AD_HOC_DEDUCTION,
+            PayInputKind.TAX_DEDUCTION);
 
     /**
      * W-73.6: the scheduled earnings due in the period become pay inputs when the regular run is
@@ -251,6 +269,27 @@ public class PayRunServiceImpl implements PayRunService {
         this.writeTransaction = new TransactionTemplate(transactionManager);
         this.readTransaction = new TransactionTemplate(transactionManager);
         this.readTransaction.setReadOnly(true);
+        this.outsideTransaction = new TransactionTemplate(transactionManager);
+        this.outsideTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+    }
+
+    /**
+     * W-90.3: where {@link PayRunStatusChangedEvent} goes. Setter-injected and optional, as
+     * {@link #setScheduledEarningService}; {@code null} (a hand-built unit test) publishes nothing.
+     */
+    private ApplicationEventPublisher eventPublisher;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEventPublisher(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
+
+    /** Called inside the transaction that changed the status, so a listener's writes commit or roll back with it. */
+    private void publishStatusChange(PayRun run, PayRunStatus from) {
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new PayRunStatusChangedEvent(
+                    run.getTenantId(), run.getId(), run.getRunType(), from, run.getStatus()));
+        }
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -304,7 +343,9 @@ public class PayRunServiceImpl implements PayRunService {
         }
 
         List<EmployeeResponse> employees = employeeService.listEmployedBetween(dates.start(), dates.end());
-        List<InclusionDecision> decisions = inclusionService.decide(tenantId, employees, dates.start(), dates.end());
+        // W-90.3: an employee whose salary is held for a final settlement is skipped, with the reason.
+        List<InclusionDecision> decisions =
+                inclusionService.decide(tenantId, period, employees, dates.start(), dates.end());
         int included = (int) decisions.stream()
                 .filter(d -> d.inclusionStatus() == InclusionStatus.INCLUDED)
                 .count();
@@ -417,6 +458,319 @@ public class PayRunServiceImpl implements PayRunService {
                 included,
                 skipped);
         return PayRunResponse.from(saved);
+    }
+
+    /**
+     * W-90.3. Not {@code @Transactional}, as {@link #createOffCycle}; the inclusion rule runs outside
+     * any caller's transaction for the same reason, and the run and its row are then written in one
+     * transaction - the caller's, when there is one.
+     */
+    @Override
+    public PayRunResponse createFinalSettlement(
+            UUID employeeId, LocalDate lastWorkingDay, boolean includesSalary, LocalDate payDate, String notes) {
+        if (employeeId == null) {
+            throw new IllegalArgumentException("employee_id is required");
+        }
+        if (lastWorkingDay == null) {
+            throw new IllegalArgumentException("last_working_day is required, as YYYY-MM-DD");
+        }
+        if (notes != null && notes.strip().length() > 500) {
+            throw new IllegalArgumentException("notes must be at most 500 characters");
+        }
+        UUID tenantId = TenantContext.require();
+        YearMonth period = YearMonth.from(lastWorkingDay);
+        PayPeriodResponse dates = payPeriodService.periodFor(period);
+
+        EmployeeResponse employee;
+        try {
+            employee = employeeService.get(employeeId);
+        } catch (EmployeeService.NotFoundException e) {
+            throw new EmployeeNotInRunException("No such employee in this tenant", List.of(employeeId));
+        }
+        if (includesSalary) {
+            // The exit month must not be paid twice: not by a regular run and here, nor by two settlement runs.
+            if (regularRunCovers(tenantId, employeeId, period)) {
+                throw new IllegalStateException("The regular pay run for " + period + " already includes employee "
+                        + employeeId + "; the salary cannot be paid again in a settlement run");
+            }
+            if (Boolean.TRUE.equals(readTransaction.execute(
+                    status -> payRuns.existsSalarySettlementRun(tenantId, period.toString(), employeeId)))) {
+                throw new IllegalStateException("A final settlement run for " + period
+                        + " already carries the salary of employee " + employeeId);
+            }
+        }
+        OffCycleInclusion inclusion = Objects.requireNonNull(outsideTransaction.execute(
+                status -> inclusionService.forSettlement(tenantId, employee, lastWorkingDay, includesSalary)));
+        boolean included = inclusion.inclusionStatus() == InclusionStatus.INCLUDED;
+        // No pay date given: today in the tenant's timezone, or the last working day when that is later.
+        LocalDate plannedPayDate = payDate;
+        if (plannedPayDate == null) {
+            // Read in a transaction: the tenant binding is transaction-local.
+            LocalDate today = Objects.requireNonNull(readTransaction.execute(status -> tenantToday(tenantId)));
+            plannedPayDate = today.isBefore(lastWorkingDay) ? lastWorkingDay : today;
+        }
+        LocalDate runPayDate = plannedPayDate;
+        String actor = currentActor();
+
+        PayRun saved = Objects.requireNonNull(writeTransaction.execute(status -> {
+            PayRun run = payRuns.saveAndFlush(PayRun.ofFinalSettlement(
+                    tenantId,
+                    period,
+                    dates.start(),
+                    dates.end(),
+                    dates.cutoffDate(),
+                    runPayDate,
+                    lastWorkingDay,
+                    includesSalary,
+                    notes,
+                    included ? 1 : 0,
+                    included ? 0 : 1,
+                    actor));
+            employeePayRuns.saveAndFlush(new EmployeePayRun(tenantId, run.getId(), inclusion, actor));
+            return run;
+        }));
+        log.info(
+                "Created final settlement pay run {} for employee {} in tenant {}: period {}, last day {}, salary"
+                        + " {}, {}",
+                saved.getId(),
+                employeeId,
+                tenantId,
+                period,
+                lastWorkingDay,
+                includesSalary ? "included" : "not included",
+                included ? "included" : "skipped " + inclusion.skipReason());
+        return PayRunResponse.from(saved);
+    }
+
+    /**
+     * W-90.3. Every item is checked first, and so is every reference the run already holds, so a retry
+     * writes nothing and never reaches the ledger's unique index - a violation there would abort a
+     * caller's transaction. A reference that still collides is one used elsewhere in the tenant: that
+     * is refused loudly, never reported as a duplicate, or the line would silently go unpaid.
+     */
+    @Override
+    public List<PayRunInputResponse> addSettlementInputs(UUID runId, List<PayRunSettlementInput> inputs) {
+        Objects.requireNonNull(runId, "runId must not be null");
+        UUID tenantId = TenantContext.require();
+        PayRun run = Objects.requireNonNull(readTransaction.execute(status -> require(runId)));
+        if (run.getRunType() != PayRunType.FINAL_SETTLEMENT || run.getStatus() != PayRunStatus.DRAFT) {
+            throw new IllegalStateException("Pay run " + runId + " is a " + run.getRunType() + " run in "
+                    + run.getStatus() + "; settlement inputs go on a FINAL_SETTLEMENT run in DRAFT");
+        }
+        if (inputs == null || inputs.isEmpty()) {
+            throw new IllegalArgumentException("At least one input is required");
+        }
+        Map<String, Integer> firstUse = new HashMap<>();
+        for (int i = 0; i < inputs.size(); i++) {
+            validateSettlementInput(i, inputs.get(i));
+            Integer first = firstUse.putIfAbsent(inputs.get(i).sourceRef().strip(), i);
+            if (first != null) {
+                throw new IllegalArgumentException("inputs[" + i + "].source_ref repeats inputs[" + first
+                        + "]: every settlement line needs its own reference");
+            }
+        }
+        List<EmployeePayRun> includedRows = Objects.requireNonNull(
+                readTransaction.execute(status -> employeePayRuns.findAllByTenantIdAndPayrunIdAndInclusionStatus(
+                        tenantId, runId, InclusionStatus.INCLUDED)));
+        if (includedRows.size() != 1) {
+            throw new IllegalStateException(
+                    "Final settlement pay run " + runId + " has no included employee; nothing can be paid on it");
+        }
+        UUID employeeId = includedRows.get(0).getEmployeeId();
+
+        Map<String, PayInputResponse> held = new HashMap<>();
+        for (PayInputResponse row : payInputService.forRun(runId).rows()) {
+            // A reversal carries its original's reference; the original is the payment.
+            if (row.reversesId() == null && row.sourceRef() != null) {
+                held.put(row.sourceRef(), row);
+            }
+        }
+        for (int i = 0; i < inputs.size(); i++) {
+            PayRunSettlementInput input = inputs.get(i);
+            PayInputResponse prior = held.get(input.sourceRef().strip());
+            if (prior != null && !sameSettlementInput(prior, input)) {
+                throw new IllegalStateException("inputs[" + i + "].source_ref is already used on this run for a"
+                        + " different line: every settlement line needs its own reference");
+            }
+        }
+
+        List<PayRunInputResponse> results = new ArrayList<>(inputs.size());
+        for (PayRunSettlementInput input : inputs) {
+            String sourceRef = input.sourceRef().strip();
+            if (held.containsKey(sourceRef)) {
+                results.add(PayRunInputResponse.duplicate(employeeId, sourceRef));
+                continue;
+            }
+            PayInputCommand command = new PayInputCommand(
+                    employeeId,
+                    run.getPeriod(),
+                    input.kind(),
+                    null,
+                    Money.of(input.amount()),
+                    SOURCE_MODULE,
+                    sourceRef,
+                    runId,
+                    input.label());
+            try {
+                PayInputResponse recorded = payInputService.record(command);
+                results.add(PayRunInputResponse.recorded(employeeId, sourceRef, recorded.id()));
+            } catch (PayInputService.DuplicatePayInputException e) {
+                throw new IllegalStateException(
+                        "Settlement input reference " + sourceRef + " is already used by another pay input in this"
+                                + " tenant (a cancelled run's lines keep their references); nothing more was"
+                                + " recorded on pay run " + runId,
+                        e);
+            }
+        }
+        long recorded = results.stream()
+                .filter(r -> r.result() == PayRunInputResponse.Result.RECORDED)
+                .count();
+        log.info(
+                "Final settlement pay run {} in tenant {}: {} inputs recorded, {} already there",
+                runId,
+                tenantId,
+                recorded,
+                results.size() - recorded);
+        return results;
+    }
+
+    private static boolean sameSettlementInput(PayInputResponse prior, PayRunSettlementInput input) {
+        return prior.kind() == input.kind()
+                && prior.amount() != null
+                && prior.amount().compareTo(Money.of(input.amount()).raw()) == 0;
+    }
+
+    private static void validateSettlementInput(int index, PayRunSettlementInput input) {
+        String at = "inputs[" + index + "]";
+        if (input == null) {
+            throw new IllegalArgumentException(at + " is null");
+        }
+        if (input.kind() == null) {
+            throw new IllegalArgumentException(at + ".kind is required");
+        }
+        if (!SETTLEMENT_KINDS.contains(input.kind())) {
+            throw new IllegalArgumentException(
+                    at + ".kind " + input.kind() + " is not allowed on a final settlement run");
+        }
+        if (input.amount() == null || input.amount().signum() <= 0) {
+            throw new IllegalArgumentException(at + ".amount must be above zero");
+        }
+        if (input.sourceRef() == null || input.sourceRef().isBlank()) {
+            throw new IllegalArgumentException(at + ".source_ref is required");
+        }
+        if (input.sourceRef().strip().length() > MAX_SETTLEMENT_SOURCE_REF_LENGTH) {
+            throw new IllegalArgumentException(
+                    at + ".source_ref must be at most " + MAX_SETTLEMENT_SOURCE_REF_LENGTH + " characters");
+        }
+        if (input.label() != null && input.label().strip().length() > MAX_SETTLEMENT_LABEL_LENGTH) {
+            throw new IllegalArgumentException(
+                    at + ".label must be at most " + MAX_SETTLEMENT_LABEL_LENGTH + " characters");
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean regularRunCoversEmployee(UUID employeeId, YearMonth period) {
+        Objects.requireNonNull(employeeId, "employeeId must not be null");
+        Objects.requireNonNull(period, "period must not be null");
+        return regularRunCovers(TenantContext.require(), employeeId, period);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<EmployeeRegularRunPay> regularRunPay(UUID employeeId, YearMonth period) {
+        Objects.requireNonNull(employeeId, "employeeId must not be null");
+        Objects.requireNonNull(period, "period must not be null");
+        UUID tenantId = TenantContext.require();
+        Set<PayRunStatus> live = EnumSet.complementOf(EnumSet.of(PayRunStatus.CANCELLED));
+        for (PayRun run : payRuns.findByTenantIdAndPeriodInAndStatusIn(tenantId, List.of(period.toString()), live)) {
+            if (run.getRunType() != PayRunType.REGULAR) {
+                continue;
+            }
+            Optional<EmployeePayRun> row = employeePayRuns
+                    .findByTenantIdAndPayrunIdAndEmployeeId(tenantId, run.getId(), employeeId)
+                    .filter(found -> found.getInclusionStatus() == InclusionStatus.INCLUDED);
+            if (row.isPresent()) {
+                return Optional.of(new EmployeeRegularRunPay(
+                        run.getPeriod().toString(),
+                        run.getId(),
+                        run.getStatus(),
+                        row.get().getNetPay()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    @Transactional
+    public SalaryHoldRelease releaseSalaryHold(UUID employeeId, YearMonth period) {
+        Objects.requireNonNull(employeeId, "employeeId must not be null");
+        Objects.requireNonNull(period, "period must not be null");
+        UUID tenantId = TenantContext.require();
+        Set<PayRunStatus> live = EnumSet.complementOf(EnumSet.of(PayRunStatus.CANCELLED));
+        for (PayRun found : payRuns.findByTenantIdAndPeriodInAndStatusIn(tenantId, List.of(period.toString()), live)) {
+            if (found.getRunType() != PayRunType.REGULAR) {
+                continue;
+            }
+            boolean leftOut = employeePayRuns
+                    .findByTenantIdAndPayrunIdAndEmployeeId(tenantId, found.getId(), employeeId)
+                    .filter(row -> row.getInclusionStatus() == InclusionStatus.SKIPPED
+                            && row.getSkipReason() == SkipReason.HELD_FOR_SETTLEMENT)
+                    .isPresent();
+            if (!leftOut) {
+                continue;
+            }
+            // Locked for the rest of the transaction, as lock() takes it: the run cannot be locked in between.
+            PayRun run = requireForUpdate(found.getId());
+            if (run.getStatus() != PayRunStatus.DRAFT) {
+                // LOCKED and further: inclusion is fixed (PayRun.moveIncludedToSkipped), and nothing
+                // marks a computed run as short of one employee, so the row stays as it is.
+                log.info(
+                        "Pay run {} for {} is {}: employee {} stays left out although the salary hold was released",
+                        run.getId(),
+                        period,
+                        run.getStatus(),
+                        employeeId);
+                return SalaryHoldRelease.LEFT_OUT;
+            }
+            // Outside the transaction, as createFinalSettlement: "no salary" is a throw through a seam.
+            LocalDate periodEnd = run.getPeriodEnd();
+            InclusionDecision decision = Objects.requireNonNull(outsideTransaction.execute(
+                    status -> inclusionService.decideReleased(tenantId, employeeId, periodEnd)));
+            String actor = currentActor();
+            if (decision.inclusionStatus() == InclusionStatus.INCLUDED) {
+                int moved = employeePayRuns.includeHeld(
+                        tenantId, run.getId(), employeeId, decision.salaryVersionId(), actor);
+                run.moveSkippedToIncluded(moved, actor);
+                payRuns.saveAndFlush(run);
+            } else {
+                employeePayRuns.changeHeldReason(tenantId, run.getId(), employeeId, decision.skipReason(), actor);
+            }
+            log.info(
+                    "Pay run {} for {} in tenant {}: salary hold of employee {} released, row now {}",
+                    run.getId(),
+                    period,
+                    tenantId,
+                    employeeId,
+                    decision.inclusionStatus() == InclusionStatus.INCLUDED ? "included" : decision.skipReason());
+            return SalaryHoldRelease.RESTORED;
+        }
+        return SalaryHoldRelease.NOT_LEFT_OUT;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.math.BigDecimal regularRunTds(UUID employeeId, YearMonth period) {
+        Objects.requireNonNull(employeeId, "employeeId must not be null");
+        Objects.requireNonNull(period, "period must not be null");
+        java.math.BigDecimal sum = lines.sumRegularRunTaxLines(TenantContext.require(), employeeId, period.toString());
+        return sum == null ? java.math.BigDecimal.ZERO : sum;
+    }
+
+    /** In a transaction of its own when the caller has none: {@link #createFinalSettlement} calls this directly. */
+    private boolean regularRunCovers(UUID tenantId, UUID employeeId, YearMonth period) {
+        return Boolean.TRUE.equals(readTransaction.execute(
+                status -> payRuns.existsRegularRunIncluding(tenantId, period.toString(), employeeId)));
     }
 
     /**
@@ -543,6 +897,11 @@ public class PayRunServiceImpl implements PayRunService {
             throw new IllegalArgumentException(
                     at + ".kind LOP_DAYS is not allowed: an off-cycle run has no loss of pay");
         }
+        // W-90.3: EXEMPT_PAYOUT and TAX_DEDUCTION belong to a final settlement run only.
+        if (input.kind().settlementOnly()) {
+            throw new IllegalArgumentException(
+                    at + ".kind " + input.kind() + " is not allowed: only a final settlement run carries it");
+        }
         if (input.amount() == null || input.amount().signum() <= 0) {
             throw new IllegalArgumentException(at + ".amount must be above zero");
         }
@@ -573,14 +932,28 @@ public class PayRunServiceImpl implements PayRunService {
      * say, and the reply stays as it was before D-144.
      */
     private Long inputsSinceCompute(PayRun run) {
-        if (run.getRunType() != PayRunType.REGULAR) {
+        if (!run.paysSalary()) {
             return null;
         }
         Instant since = run.getComputeStartedAt() != null ? run.getComputeStartedAt() : run.getComputedAt();
         if (since == null) {
             return null;
         }
-        return payInputService.countChangesSince(run.getPeriod(), since);
+        if (run.getRunType() == PayRunType.REGULAR) {
+            return payInputService.countChangesSince(run.getPeriod(), since);
+        }
+        // W-90.3: a settlement run carrying the held salary read its employee's month-level entries.
+        // It does not lock the month - that is the regular run's - so the same question is asked of
+        // that one employee's entries: any written since the compute started asks for a recompute.
+        long changed = 0;
+        for (EmployeePayRun row : employeePayRuns.findAllByTenantIdAndPayrunIdAndInclusionStatus(
+                run.getTenantId(), run.getId(), InclusionStatus.INCLUDED)) {
+            changed += payInputService.forEmployee(row.getEmployeeId(), run.getPeriod()).rows().stream()
+                    .filter(input ->
+                            input.createdAt() != null && input.createdAt().isAfter(since))
+                    .count();
+        }
+        return changed;
     }
 
     /** Overrides the interface default so a call through the proxy is transactional too. */
@@ -622,6 +995,21 @@ public class PayRunServiceImpl implements PayRunService {
                 employeeService.listEmployedBetween(run.getPeriodStart(), run.getPeriodEnd())) {
             numbers.put(employee.id(), employee.employeeNumber());
         }
+        // W-90.3: a settlement run's leaver may be outside the "employed between" read (terminated with
+        // an earlier date); the run names them, so their number is read directly.
+        if (run.getRunType() == PayRunType.FINAL_SETTLEMENT) {
+            for (EmployeePayRun row : rows) {
+                if (!numbers.containsKey(row.getEmployeeId())) {
+                    try {
+                        numbers.put(
+                                row.getEmployeeId(),
+                                employeeService.get(row.getEmployeeId()).employeeNumber());
+                    } catch (EmployeeService.NotFoundException e) {
+                        // The row stays without a number, as any row whose employee is gone.
+                    }
+                }
+            }
+        }
         // Names ride in the reply (D-82): the screen must not need core.employee.read to say who a
         // row is. displayNames reads only the ids this page already carries.
         Set<UUID> ids = rows.stream().map(EmployeePayRun::getEmployeeId).collect(Collectors.toSet());
@@ -637,16 +1025,66 @@ public class PayRunServiceImpl implements PayRunService {
         PayRun run = requireForUpdate(id);
         // Refuse before touching the input lock, so a 409 leaves nothing behind.
         run.getStatus().requireTransitionTo(PayRunStatus.LOCKED);
-        if (run.getRunType() == PayRunType.OFF_CYCLE) {
-            // W-30.2: the run's own inputs, never the month — the regular run still locks its period.
-            payInputService.lockRun(run.getId(), run.getPeriod());
-        } else {
+        if (run.getRunType() == PayRunType.REGULAR) {
+            // W-90.3: a salary put on hold after this run was created is the settlement's to pay.
+            skipHeldEmployees(run);
             payInputService.lock(run.getPeriod());
+        } else {
+            // W-30.2: the run's own inputs, never the month — the regular run still locks its period.
+            // W-90.3: the same for a final settlement run, even one carrying the last salary: the
+            // month-level entries it reads stay under the regular run's lock, and approve() refuses
+            // while its employee has entries newer than the compute.
+            payInputService.lockRun(run.getId(), run.getPeriod());
         }
         run.lock(currentActor(), Instant.now().truncatedTo(ChronoUnit.MICROS));
         PayRun saved = payRuns.saveAndFlush(run);
         log.info("Locked pay run {} for {} in tenant {}", saved.getId(), saved.getPeriod(), saved.getTenantId());
         return respond(saved, null);
+    }
+
+    /**
+     * W-90.3: the regular run decided who is included when it was created. Anyone included then whose
+     * salary a {@link SalaryHold} holds now is moved to {@code SKIPPED} / {@code HELD_FOR_SETTLEMENT}
+     * before the run can compute, so the exit month is not paid here and again by the settlement. A
+     * {@code DRAFT} row has no figures, so nothing else changes. With no {@code SalaryHold} bean this
+     * asks nothing of anyone.
+     */
+    private void skipHeldEmployees(PayRun run) {
+        List<UUID> included = employeePayRuns
+                .findAllByTenantIdAndPayrunIdAndInclusionStatus(
+                        run.getTenantId(), run.getId(), InclusionStatus.INCLUDED)
+                .stream()
+                .map(EmployeePayRun::getEmployeeId)
+                .toList();
+        // W-90: a settlement approved since the run was created, with its last working day before the period.
+        Map<UUID, LocalDate> settledBefore = inclusionService.settledBefore(run.getTenantId(), run.getPeriodStart());
+        List<UUID> settled = settledBefore == null
+                ? List.of()
+                : included.stream().filter(settledBefore::containsKey).toList();
+        List<UUID> held = included.stream()
+                .filter(employeeId -> !settled.contains(employeeId))
+                .filter(employeeId -> inclusionService.isHeld(run.getTenantId(), employeeId, run.getPeriod()))
+                .toList();
+        if (held.isEmpty() && settled.isEmpty()) {
+            return;
+        }
+        String actor = currentActor();
+        int moved = 0;
+        if (!held.isEmpty()) {
+            moved += employeePayRuns.skipIncluded(
+                    run.getTenantId(), run.getId(), held, SkipReason.HELD_FOR_SETTLEMENT, actor);
+        }
+        if (!settled.isEmpty()) {
+            moved += employeePayRuns.skipIncluded(run.getTenantId(), run.getId(), settled, SkipReason.SETTLED, actor);
+        }
+        run.moveIncludedToSkipped(moved, actor);
+        log.info(
+                "Pay run {} for {} in tenant {}: {} held for final settlement and {} already settled moved to skipped",
+                run.getId(),
+                run.getPeriod(),
+                run.getTenantId(),
+                held.size(),
+                settled.size());
     }
 
     @Override
@@ -655,6 +1093,8 @@ public class PayRunServiceImpl implements PayRunService {
         PayRun run = requireForUpdate(id);
         PayRunStatus before = run.getStatus();
         // A PAID run has no transition to CANCELLED (W-36.2 decision 9): this throws 409 before any lock moves.
+        // W-90.3: a final settlement run is also cancelled from COMPUTED and FAILED (PayRun.cancel); it
+        // holds no month, so there is no lock to move for it below.
         run.cancel(currentActor(), Instant.now().truncatedTo(ChronoUnit.MICROS));
         if (run.getRunType() == PayRunType.REGULAR) {
             // D-144, D-138: a cancelled run no longer holds its month, so entries for it post there
@@ -675,6 +1115,7 @@ public class PayRunServiceImpl implements PayRunService {
             }
         }
         PayRun saved = payRuns.saveAndFlush(run);
+        publishStatusChange(saved, before);
         log.info("Cancelled pay run {} for {} in tenant {}", saved.getId(), saved.getPeriod(), saved.getTenantId());
         return respond(saved, null);
     }
@@ -853,6 +1294,7 @@ public class PayRunServiceImpl implements PayRunService {
         // D-144: refuse before approving when the month took entries after the compute read them.
         // Checked only once the status allows approval, so a wrong-status call keeps its own 409.
         run.getStatus().requireTransitionTo(PayRunStatus.APPROVED);
+        PayRunStatus before = run.getStatus();
         Long changed = inputsSinceCompute(run);
         if (changed != null && changed > 0) {
             throw new PayRunInputsChangedException(changed);
@@ -864,6 +1306,7 @@ public class PayRunServiceImpl implements PayRunService {
             payInputService.lock(run.getPeriod(), PayInputLockStage.CLOSED);
         }
         PayRun saved = payRuns.saveAndFlush(run);
+        publishStatusChange(saved, before);
         log.info("Approved pay run {} for {} in tenant {}", saved.getId(), saved.getPeriod(), saved.getTenantId());
         return respond(saved, null);
     }
@@ -882,8 +1325,10 @@ public class PayRunServiceImpl implements PayRunService {
 
         PayCommitResult result = Objects.requireNonNull(writeTransaction.execute(status -> {
             PayRun run = requireForUpdate(id);
+            PayRunStatus before = run.getStatus();
             run.pay(paidOn, tenantToday(tenantId), actor, now);
             PayRun savedRun = payRuns.saveAndFlush(run);
+            publishStatusChange(savedRun, before);
             List<EmployeePayRun> includedRows = employeePayRuns.findAllByTenantIdAndPayrunIdAndInclusionStatus(
                     tenantId, id, InclusionStatus.INCLUDED);
             return new PayCommitResult(savedRun, includedRows);

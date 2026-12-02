@@ -26,6 +26,8 @@ describe('SettingsLayout component (W-47.1b §5, §5a, §7)', () => {
     expect(screen.getByRole('menuitem', { name: /tax declaration/i })).toBeDefined();
     expect(screen.getByRole('menuitem', { name: /form 16/i })).toBeDefined();
     expect(screen.getByRole('menuitem', { name: /tds deductor/i })).toBeDefined();
+    // W-90.4: leave and notice day rates and the gratuity wage.
+    expect(screen.getByRole('menuitem', { name: /final settlement/i })).toBeDefined();
   });
 
   it('D-141: TDS sits right after Professional Tax and before the Flexible Benefit Plan', () => {

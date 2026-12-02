@@ -79,6 +79,7 @@ public class LeaveTypeServiceImpl implements LeaveTypeService {
                 request.validFrom(),
                 request.validTo(),
                 active);
+        type.setEncashable(Boolean.TRUE.equals(request.encashable()));
 
         LeaveType savedType = leaveTypeRepository.save(type);
 
@@ -116,6 +117,9 @@ public class LeaveTypeServiceImpl implements LeaveTypeService {
         type.setValidTo(request.validTo());
         if (request.isActive() != null) {
             type.setActive(request.isActive());
+        }
+        if (request.encashable() != null) {
+            type.setEncashable(request.encashable());
         }
 
         LeaveType updated = leaveTypeRepository.save(type);

@@ -173,4 +173,31 @@ describe('RunList component (W-47.2 §7)', () => {
     expect(table).toBeDefined();
     expect(alert.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  // W-90.4: the run that pays a final settlement is its own type, not an off-cycle run.
+  it('shows a final settlement run with its own tag, and can filter by it', async () => {
+    payrunService.list.mockResolvedValue({
+      content: [
+        { id: 'run-fnf', period: '2026-11', pay_date: '2026-11-30', run_type: 'FINAL_SETTLEMENT', status: 'DRAFT' },
+        { id: 'run-oc', period: '2026-10', pay_date: '2026-10-20', run_type: 'OFF_CYCLE', status: 'DRAFT' },
+      ],
+      totalElements: 2,
+    });
+    const { container } = render(
+      <MemoryRouter>
+        <RunList />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(screen.getByText('Nov 2026')).toBeDefined());
+    const tags = [...container.querySelectorAll('.ant-table-tbody .ant-tag')].map((t) => t.textContent);
+    expect(tags).toContain('Final settlement');
+    expect(tags).toContain('Off cycle');
+    expect(container.querySelector('.ant-table-tbody').textContent).not.toMatch(/FINAL_SETTLEMENT|OFF_CYCLE/);
+
+    fireEvent.click(screen.getByText('Final settlement', { selector: '.ant-segmented-item-label' }));
+    await waitFor(() =>
+      expect(payrunService.list).toHaveBeenLastCalledWith(expect.objectContaining({ runType: 'FINAL_SETTLEMENT' }))
+    );
+  });
 });

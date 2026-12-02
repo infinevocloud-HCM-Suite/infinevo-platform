@@ -47,6 +47,7 @@ import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { payrunService } from './payrunService.js';
 import { startPolling, stopPolling, setRun } from './payrunSlice.js';
 import { RunEmployees } from './RunEmployees.jsx';
+import { runTypeTag } from './RunList.jsx';
 
 const { Text } = Typography;
 
@@ -418,11 +419,22 @@ export function RunPage() {
       (isComputing && staleComputing));
 
   const canLock = canExecute && status === 'DRAFT';
-  const isRegular = (run.run_type || run.runType || 'REGULAR') === 'REGULAR';
+  const runType = run.run_type || run.runType || 'REGULAR';
+  const isRegular = runType === 'REGULAR';
+  // W-90.4: the run that pays a final settlement; its lines come from the settlement.
+  const isFinalSettlement = runType === 'FINAL_SETTLEMENT';
+  const typeTag = runTypeTag(runType);
   // DRAFT only: Lock closes the month's inputs, so a later refresh could not land in this run.
   const canRefreshScheduled = canExecute && isRegular && status === 'DRAFT';
   // APPROVED can still be cancelled; PAID never can (W-36.2 §13 decision 9).
-  const canCancel = canExecute && (status === 'DRAFT' || status === 'LOCKED' || status === 'APPROVED');
+  // W-90: a final settlement run can also be cancelled once computed, or after a failed compute; that is
+  // how an approved settlement is taken back. Other run types are unchanged.
+  const canCancel =
+    canExecute &&
+    (status === 'DRAFT' ||
+      status === 'LOCKED' ||
+      status === 'APPROVED' ||
+      (isFinalSettlement && (status === 'COMPUTED' || status === 'FAILED')));
   const canApprove = canApproveAction && status === 'COMPUTED';
   const canPay = canPayAction && status === 'APPROVED';
   const canDownloadBankFile = canExportBankFile && (status === 'APPROVED' || status === 'PAID');
@@ -446,7 +458,7 @@ export function RunPage() {
         style={{ marginBottom: 16 }}
         items={[
           { title: <a onClick={() => navigate('/payroll/runs')}>Pay Runs</a> },
-          { title: `${run.period} (${run.run_type || run.runType || 'REGULAR'})` },
+          { title: `${formatMonth(run.period)} (${typeTag.label})` },
         ]}
       />
 
@@ -459,8 +471,8 @@ export function RunPage() {
             <Tag color={STATUS_COLOR_MAP[status] || 'default'} style={{ fontSize: 14, padding: '4px 10px' }}>
               {status}
             </Tag>
-            <Tag color={run.run_type === 'OFF_CYCLE' || run.runType === 'OFF_CYCLE' ? 'purple' : 'blue'}>
-              {run.run_type || run.runType || 'REGULAR'}
+            <Tag color={typeTag.color} data-testid="run-type-tag">
+              {typeTag.label}
             </Tag>
             <Button icon={<ReloadOutlined />} onClick={fetchRun} loading={actionLoading}>
               Refresh
@@ -612,6 +624,16 @@ export function RunPage() {
           description={failureReason || 'The server did not record a reason.'}
           type="error"
           showIcon
+          style={{ marginBottom: 16 }}
+        />
+      )}
+
+      {isFinalSettlement && (
+        <Alert
+          message="This run pays a final settlement. Its lines come from the settlement; change them there."
+          type="info"
+          showIcon
+          data-testid="final-settlement-run-note"
           style={{ marginBottom: 16 }}
         />
       )}

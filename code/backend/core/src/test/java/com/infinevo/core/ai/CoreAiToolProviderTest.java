@@ -490,7 +490,8 @@ class CoreAiToolProviderTest {
                 null,
                 false,
                 BigDecimal.ONE,
-                new BigDecimal("7.5"));
+                new BigDecimal("7.5"),
+                false);
     }
 
     private LeaveRequestResponse leaveRequest() {
@@ -560,6 +561,7 @@ class CoreAiToolProviderTest {
                 LocalDate.of(2026, 1, 1),
                 null,
                 true,
+                false,
                 policy,
                 at,
                 at);

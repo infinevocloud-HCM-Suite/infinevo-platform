@@ -38,6 +38,17 @@ const STATUS_OPTIONS = [
   { label: 'CANCELLED', value: 'CANCELLED' },
 ];
 
+// W-90.4: a final settlement run is its own type, not an off-cycle run.
+export const RUN_TYPE_TAGS = {
+  REGULAR: { label: 'Regular', color: 'blue' },
+  OFF_CYCLE: { label: 'Off cycle', color: 'purple' },
+  FINAL_SETTLEMENT: { label: 'Final settlement', color: 'gold' },
+};
+
+export function runTypeTag(type) {
+  return RUN_TYPE_TAGS[type] || { label: humanize(type), color: 'blue' };
+}
+
 const STATUS_COLOR_MAP = {
   DRAFT: 'default',
   LOCKED: 'processing',
@@ -144,11 +155,8 @@ export function RunList() {
       key: 'run_type',
       render: (type, record) => {
         const val = type || record.runType || 'REGULAR';
-        return (
-          <Tag color={val === 'OFF_CYCLE' ? 'purple' : 'blue'}>
-            {humanize(val)}
-          </Tag>
-        );
+        const tag = runTypeTag(val);
+        return <Tag color={tag.color}>{tag.label}</Tag>;
       },
     },
     {
@@ -251,6 +259,7 @@ export function RunList() {
                   { label: 'All', value: 'ALL' },
                   { label: 'Regular', value: 'REGULAR' },
                   { label: 'Off-Cycle', value: 'OFF_CYCLE' },
+                  { label: 'Final settlement', value: 'FINAL_SETTLEMENT' },
                 ]}
                 value={typeFilter}
                 onChange={(val) => {

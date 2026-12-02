@@ -16,6 +16,10 @@ export function formatSkipReason(code) {
       return 'no salary structure in force';
     case 'NO_BANK_DETAILS':
       return 'no bank details';
+    case 'HELD_FOR_SETTLEMENT':
+      return 'held for final settlement';
+    case 'SETTLED':
+      return 'final settlement done';
     default:
       return code;
   }

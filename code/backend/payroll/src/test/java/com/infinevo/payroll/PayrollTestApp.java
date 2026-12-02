@@ -79,6 +79,79 @@ public class PayrollTestApp {
     public static final java.util.Map<UUID, byte[]> TEST_DOCUMENT_CONTENTS =
             new java.util.concurrent.ConcurrentHashMap<>();
 
+    /**
+     * W-90.3: leave balances and notice periods the settlement reads from core, keyed by employee. The
+     * leave tables and the employment section are not in this narrower context, so the two core services
+     * are stood in below and answer from these maps: no entry means no leave and no notice period.
+     */
+    public static final java.util.Map<UUID, java.util.List<com.infinevo.core.leave.LeaveBalanceResponse>>
+            TEST_LEAVE_BALANCES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static final java.util.Map<UUID, Integer> TEST_NOTICE_DAYS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Bean
+    public com.infinevo.core.leave.LeaveBalanceService leaveBalanceService() {
+        com.infinevo.core.leave.LeaveBalanceService service =
+                org.mockito.Mockito.mock(com.infinevo.core.leave.LeaveBalanceService.class);
+        org.mockito.Mockito.when(service.getBalancesForEmployee(
+                        org.mockito.ArgumentMatchers.any(UUID.class),
+                        org.mockito.ArgumentMatchers.any(UUID.class),
+                        org.mockito.ArgumentMatchers.any(LocalDate.class)))
+                .thenAnswer(
+                        invocation -> TEST_LEAVE_BALANCES.getOrDefault(invocation.getArgument(1), java.util.List.of()));
+        return service;
+    }
+
+    /**
+     * W-90: the leave ledger is not in this narrower context either. The stand-in answers that every day
+     * asked for was taken; a test reads what it was called with.
+     */
+    @Bean
+    public com.infinevo.core.leave.LeaveConsumptionService leaveConsumptionService() {
+        com.infinevo.core.leave.LeaveConsumptionService service =
+                org.mockito.Mockito.mock(com.infinevo.core.leave.LeaveConsumptionService.class);
+        org.mockito.Mockito.when(service.recordEncashment(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> new com.infinevo.core.leave.LeaveEncashmentResult(
+                        invocation.getArgument(3), invocation.getArgument(3), false));
+        return service;
+    }
+
+    @Bean
+    public com.infinevo.core.employee.detail.EmployeeEmploymentService employeeEmploymentService() {
+        com.infinevo.core.employee.detail.EmployeeEmploymentService service =
+                org.mockito.Mockito.mock(com.infinevo.core.employee.detail.EmployeeEmploymentService.class);
+        org.mockito.Mockito.when(service.find(org.mockito.ArgumentMatchers.any(UUID.class)))
+                .thenAnswer(invocation -> {
+                    UUID employeeId = invocation.getArgument(0);
+                    Integer days = TEST_NOTICE_DAYS.get(employeeId);
+                    if (days == null) {
+                        return Optional.empty();
+                    }
+                    return Optional.of(new com.infinevo.core.employee.detail.EmployeeEmploymentResponse(
+                            UUID.randomUUID(),
+                            TenantContext.require(),
+                            employeeId,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            days,
+                            Instant.now(),
+                            Instant.now()));
+                });
+        return service;
+    }
+
     @Bean("taxRecalc")
     @org.springframework.context.annotation.Primary
     public java.util.concurrent.Executor taxRecalcExecutor() {

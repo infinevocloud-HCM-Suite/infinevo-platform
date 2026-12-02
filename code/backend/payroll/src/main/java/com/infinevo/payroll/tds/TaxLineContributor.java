@@ -1,8 +1,10 @@
 package com.infinevo.payroll.tds;
 
 import com.infinevo.payroll.payrun.EmployeePayRunLineRepository;
+import com.infinevo.payroll.payrun.FinalTaxSettled;
 import com.infinevo.payroll.payrun.LineKind;
 import com.infinevo.payroll.payrun.LineSource;
+import com.infinevo.payroll.payrun.PayInputLineContributor;
 import com.infinevo.payroll.payrun.PayLine;
 import com.infinevo.payroll.payrun.PayLineContributor;
 import com.infinevo.payroll.payrun.PayRunEmployeeContext;
@@ -17,6 +19,7 @@ import java.time.YearMonth;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -32,13 +35,18 @@ import org.springframework.stereotype.Component;
  * or the employee is not TDS applicable. The tax record is untouched; switched back on, the next run
  * spreads what remains of the annual tax over the months left, because year-to-date counts only the
  * TDS lines actually written.
+ *
+ * <p>W-90: once a full and final settlement is approved or paid it has worked out the tax of the whole
+ * year and deducts the balance itself ({@link FinalTaxSettled}). A regular run for the exit month or
+ * later then spreads nothing: it keeps only the TDS it had already deducted when the settlement was
+ * approved, which the final tax was worked out net of, and the row says why.
  */
 @Component
 @Order(500)
 public class TaxLineContributor implements PayLineContributor {
 
-    static final String COMPONENT_CODE = "TDS";
-    static final String COMPONENT_NAME = "Tax deducted at source";
+    static final String COMPONENT_CODE = PayInputLineContributor.TDS_CODE;
+    static final String COMPONENT_NAME = PayInputLineContributor.TDS_NAME;
 
     private final EmployeeTdsService tdsService;
     private final EmployeePayRunLineRepository lineRepository;
@@ -61,12 +69,36 @@ public class TaxLineContributor implements PayLineContributor {
                 employeeStatutoryProfileService, "employeeStatutoryProfileService must not be null");
     }
 
+    static final String NOTE_FINAL_TAX_SETTLED = "Final tax was settled in the full and final settlement";
+
+    /** W-90: zero beans in a unit test; the settlement module provides one. */
+    private List<FinalTaxSettled> finalTaxSettled = List.of();
+
+    @Autowired(required = false)
+    void setFinalTaxSettled(List<FinalTaxSettled> finalTaxSettled) {
+        this.finalTaxSettled = finalTaxSettled == null ? List.of() : List.copyOf(finalTaxSettled);
+    }
+
+    /** The TDS this regular run carries when a settlement settled the tax of the year; empty when none did. */
+    private Optional<BigDecimal> settledTds(PayRunEmployeeContext ctx) {
+        for (FinalTaxSettled settled : finalTaxSettled) {
+            Optional<BigDecimal> carried =
+                    settled.regularRunTds(ctx.tenantId(), ctx.employee().id(), ctx.period());
+            if (carried != null && carried.isPresent()) {
+                return carried;
+            }
+        }
+        return Optional.empty();
+    }
+
     @Override
     public List<PayLine> contribute(PayRunEmployeeContext ctx) {
         Objects.requireNonNull(ctx, "ctx must not be null");
         // W-30.2 leaves tax on an off-cycle payment to W-36; W-36.1 does not decide it, so an
         // off-cycle run carries no monthly TDS — as structure and loss-of-pay lines.
-        if (ctx.runType() == PayRunType.OFF_CYCLE) {
+        // W-90.3: nor does a final settlement - its tax is worked out for the whole year by the
+        // settlement and arrives as a TAX_DEDUCTION pay input, written as this same TDS line.
+        if (ctx.runType() != PayRunType.REGULAR) {
             return List.of();
         }
 
@@ -84,6 +116,22 @@ public class TaxLineContributor implements PayLineContributor {
         // D-141: read after the record so an employee with nothing to deduct costs no extra query (W-55).
         if (!deductsTds(ctx)) {
             return List.of();
+        }
+
+        // W-90: the settlement deducts the balance of the year; this run keeps what it had deducted before.
+        Optional<BigDecimal> settled = settledTds(ctx);
+        if (settled.isPresent()) {
+            if (settled.get().signum() <= 0) {
+                return List.of();
+            }
+            return List.of(new PayLine(
+                    LineKind.DEDUCTION,
+                    LineSource.TAX,
+                    null,
+                    COMPONENT_CODE,
+                    COMPONENT_NAME,
+                    Money.of(settled.get()),
+                    false));
         }
 
         String periodFrom = String.format("%04d-04", fy.startYear());
@@ -112,11 +160,19 @@ public class TaxLineContributor implements PayLineContributor {
      */
     @Override
     public String note(PayRunEmployeeContext ctx) {
-        if (ctx.runType() == PayRunType.OFF_CYCLE) {
+        if (ctx.runType() != PayRunType.REGULAR) {
             return null;
         }
         String fy = FinancialYear.of(ctx.period().atDay(1)).label();
-        if (tdsService.active(ctx.employee().id(), fy).isPresent() || !deductsTds(ctx)) {
+        if (tdsService.active(ctx.employee().id(), fy).isPresent()) {
+            // W-90: the row says why this month has no tax, or less than the monthly share.
+            return !finalTaxSettled.isEmpty()
+                            && deductsTds(ctx)
+                            && settledTds(ctx).isPresent()
+                    ? NOTE_FINAL_TAX_SETTLED
+                    : null;
+        }
+        if (!deductsTds(ctx)) {
             return null;
         }
         return "No TDS record for " + fy;

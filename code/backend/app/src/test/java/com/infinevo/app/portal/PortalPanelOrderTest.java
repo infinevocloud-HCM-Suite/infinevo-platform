@@ -16,7 +16,9 @@ import com.infinevo.hrms.portal.TimesheetPanelProvider;
 import com.infinevo.payroll.portal.ClaimsPanelProvider;
 import com.infinevo.payroll.portal.FbpPanelProvider;
 import com.infinevo.payroll.portal.PayslipPanelProvider;
+import com.infinevo.payroll.portal.SettlementPanelProvider;
 import com.infinevo.payroll.portal.TaxDeclarationPanelProvider;
+import com.infinevo.payroll.settlement.FnfSettlementRepository;
 import com.infinevo.shared.tenant.TenantContext;
 import java.util.Comparator;
 import java.util.List;
@@ -39,12 +41,20 @@ class PortalPanelOrderTest {
             new TaxDeclarationPanelProvider(),
             new ClaimsPanelProvider(),
             new FbpPanelProvider(),
-            new OnboardingPanelProvider(withTasks()));
+            new OnboardingPanelProvider(withTasks()),
+            new SettlementPanelProvider(withSettlement()));
 
     /** W-102: the onboarding panel shows only for an employee with tasks, so this one has some. */
     private static EmployeeOnboardingTaskRepository withTasks() {
         EmployeeOnboardingTaskRepository repo = mock(EmployeeOnboardingTaskRepository.class);
         when(repo.countByTenantIdAndEmployeeId(any(), any())).thenReturn(1L);
+        return repo;
+    }
+
+    /** W-90.4: the settlement panel shows only for a leaver with an approved or paid settlement, so this one has one. */
+    private static FnfSettlementRepository withSettlement() {
+        FnfSettlementRepository repo = mock(FnfSettlementRepository.class);
+        when(repo.existsByTenantIdAndEmployeeIdAndStatusIn(any(), any(), any())).thenReturn(true);
         return repo;
     }
 
@@ -67,7 +77,8 @@ class PortalPanelOrderTest {
     }
 
     @Test
-    @DisplayName("tabs run profile, leave, documents, payslips, timesheet, tax declaration, claims, fbp, onboarding")
+    @DisplayName(
+            "tabs run profile, leave, documents, payslips, timesheet, tax declaration, claims, fbp, onboarding, settlement")
     void tabOrderIsTheAgreedOne() {
         List<String> codes = descriptors().stream()
                 .sorted(Comparator.comparingInt(PanelDescriptor::displayOrder))
@@ -83,6 +94,7 @@ class PortalPanelOrderTest {
                         "taxDeclaration",
                         "claims",
                         "fbp",
-                        "onboarding");
+                        "onboarding",
+                        "settlement");
     }
 }

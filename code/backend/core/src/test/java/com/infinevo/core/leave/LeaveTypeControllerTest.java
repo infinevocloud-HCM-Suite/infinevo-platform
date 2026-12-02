@@ -1,8 +1,11 @@
 package com.infinevo.core.leave;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -13,12 +16,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.infinevo.shared.tenant.TenantContext;
+import java.time.LocalDate;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
@@ -168,5 +173,60 @@ class LeaveTypeControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.message").value("Request body is unreadable or malformed"));
+    }
+
+    @Test
+    @DisplayName("POST passes encashable to the service and returns it; left out, it arrives as null (W-90.1)")
+    void encashableIsReadFromTheBodyAndReturned() throws Exception {
+        UUID typeId = UUID.randomUUID();
+        when(leaveTypeService.createLeaveType(eq(tenantId), any()))
+                .thenReturn(new LeaveTypeResponse(
+                        typeId,
+                        tenantId,
+                        "EL",
+                        "Earned Leave",
+                        true,
+                        LeaveUnit.DAYS,
+                        true,
+                        LocalDate.of(2026, 1, 1),
+                        null,
+                        true,
+                        true,
+                        null,
+                        null,
+                        null));
+
+        String withFlag =
+                """
+                {
+                    "code": "EL",
+                    "name": "Earned Leave",
+                    "unit": "DAYS",
+                    "validFrom": "2026-01-01",
+                    "encashable": true
+                }
+                """;
+        mvc.perform(post("/api/v1/leave-types")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(withFlag))
+                .andExpect(jsonPath("$.encashable").value(true));
+
+        String withoutFlag =
+                """
+                {
+                    "code": "CL",
+                    "name": "Casual Leave",
+                    "unit": "DAYS",
+                    "validFrom": "2026-01-01"
+                }
+                """;
+        mvc.perform(post("/api/v1/leave-types")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(withoutFlag));
+
+        ArgumentCaptor<LeaveTypeRequest> sent = ArgumentCaptor.forClass(LeaveTypeRequest.class);
+        verify(leaveTypeService, times(2)).createLeaveType(eq(tenantId), sent.capture());
+        assertThat(sent.getAllValues().get(0).encashable()).isTrue();
+        assertThat(sent.getAllValues().get(1).encashable()).isNull();
     }
 }

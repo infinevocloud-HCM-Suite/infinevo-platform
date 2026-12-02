@@ -55,6 +55,10 @@ public class LeaveType {
     @Column(name = "is_active", nullable = false)
     private boolean isActive = true;
 
+    /** Can be encashed on exit: full and final settlement drafts encashment only for these (W-90.1). */
+    @Column(name = "is_encashable", nullable = false)
+    private boolean encashable;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -190,6 +194,14 @@ public class LeaveType {
 
     public void setActive(boolean active) {
         isActive = active;
+    }
+
+    public boolean isEncashable() {
+        return encashable;
+    }
+
+    public void setEncashable(boolean encashable) {
+        this.encashable = encashable;
     }
 
     public Instant getCreatedAt() {

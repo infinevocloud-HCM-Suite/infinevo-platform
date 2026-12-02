@@ -272,4 +272,77 @@ class LeaveTypeRlsIT extends AbstractIntegrationTest {
             }
         }
     }
+
+    @Test
+    @DisplayName("W-90.1: encashable is off by default, saved when sent, and left alone when an update omits it")
+    void encashableFlagIsStoredAndToggled() {
+        TenantContext.set(TENANT_A);
+
+        // Default: the seed type was created without the flag.
+        assertThat(leaveTypeService.getLeaveType(typeAId, null).orElseThrow().encashable())
+                .isFalse();
+
+        // Create with the flag on, and read it back.
+        LeaveTypeResponse earned = leaveTypeService.createLeaveType(new LeaveTypeRequest(
+                "Earned Leave", "EL", true, LeaveUnit.DAYS, true, LocalDate.of(YEAR, 1, 1), null, true, null, true));
+        assertThat(earned.encashable()).isTrue();
+        assertThat(leaveTypeService
+                        .getLeaveType(earned.id(), null)
+                        .orElseThrow()
+                        .encashable())
+                .isTrue();
+
+        // An update that does not send the flag leaves it as it was.
+        leaveTypeService.updateLeaveType(
+                earned.id(),
+                new LeaveTypeRequest(
+                        "Earned Leave", "EL", true, LeaveUnit.DAYS, true, LocalDate.of(YEAR, 1, 1), null, true, null));
+        assertThat(leaveTypeService
+                        .getLeaveType(earned.id(), null)
+                        .orElseThrow()
+                        .encashable())
+                .isTrue();
+
+        // An update toggles it off.
+        LeaveTypeResponse off = leaveTypeService.updateLeaveType(
+                earned.id(),
+                new LeaveTypeRequest(
+                        "Earned Leave",
+                        "EL",
+                        true,
+                        LeaveUnit.DAYS,
+                        true,
+                        LocalDate.of(YEAR, 1, 1),
+                        null,
+                        true,
+                        null,
+                        false));
+        assertThat(off.encashable()).isFalse();
+        assertThat(leaveTypeService
+                        .getLeaveType(earned.id(), null)
+                        .orElseThrow()
+                        .encashable())
+                .isFalse();
+
+        // And an update toggles it on for a type created without it; the list shows it.
+        leaveTypeService.updateLeaveType(
+                typeAId,
+                new LeaveTypeRequest(
+                        "Annual Leave",
+                        "AL",
+                        true,
+                        LeaveUnit.DAYS,
+                        true,
+                        LocalDate.of(YEAR, 1, 1),
+                        null,
+                        true,
+                        null,
+                        true));
+        assertThat(leaveTypeService.getLeaveTypes(null).stream()
+                        .filter(t -> t.id().equals(typeAId))
+                        .findFirst()
+                        .orElseThrow()
+                        .encashable())
+                .isTrue();
+    }
 }

@@ -13,12 +13,16 @@ describe('payroll module entry (W-45 §5, W-47.1a §5, W-47.1b §5, §5a, W-47.2
       '/payroll/runs',
       '/payroll/runs/new-off-cycle',
       '/payroll/runs/:id',
+      '/payroll/settlements',
+      '/payroll/settlements/new',
+      '/payroll/settlements/:id',
       '/payroll/settings',
       '/payroll/settings/pay-schedule',
       '/payroll/settings/epf',
       '/payroll/settings/esi',
       '/payroll/settings/professional-tax',
       '/payroll/settings/tds',
+      '/payroll/settings/final-settlement',
       '/payroll/settings/bank-files',
       '/payroll/settings/guided-setup',
       '/payroll/settings/fbp',
@@ -78,8 +82,8 @@ describe('payroll module entry (W-45 §5, W-47.1a §5, W-47.1b §5, §5a, W-47.2
     });
   });
 
-  it('offers the taxDeclaration, claims, and fbp portal panels as components', () => {
-    expect(portalPanels.map((p) => p.code)).toEqual(['taxDeclaration', 'claims', 'fbp']);
+  it('offers the taxDeclaration, claims, fbp and settlement portal panels as components', () => {
+    expect(portalPanels.map((p) => p.code)).toEqual(['taxDeclaration', 'claims', 'fbp', 'settlement']);
     portalPanels.forEach((p) => {
       expect(p.component).toBeTruthy();
       expect(p).not.toHaveProperty('element');

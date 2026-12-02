@@ -39,6 +39,47 @@ public interface PayRunRepository extends JpaRepository<PayRun, UUID> {
     Page<PayRun> findByTenantIdAndStatusAndRunType(
             UUID tenantId, PayRunStatus status, PayRunType runType, Pageable pageable);
 
+    /**
+     * W-90.3: a regular run for the period, past {@code DRAFT} and not cancelled, that carries the
+     * employee as {@code INCLUDED} - the month's salary is taken.
+     */
+    @Query(
+            """
+            SELECT COUNT(r) > 0
+            FROM PayRun r, EmployeePayRun e
+            WHERE e.payrunId = r.id
+              AND r.tenantId = :tenantId
+              AND e.tenantId = :tenantId
+              AND r.period = :period
+              AND r.runType = com.infinevo.payroll.payrun.PayRunType.REGULAR
+              AND r.status NOT IN (
+                  com.infinevo.payroll.payrun.PayRunStatus.DRAFT,
+                  com.infinevo.payroll.payrun.PayRunStatus.CANCELLED
+              )
+              AND e.employeeId = :employeeId
+              AND e.inclusionStatus = com.infinevo.payroll.payrun.InclusionStatus.INCLUDED
+            """)
+    boolean existsRegularRunIncluding(
+            @Param("tenantId") UUID tenantId, @Param("period") String period, @Param("employeeId") UUID employeeId);
+
+    /** W-90.3: a final settlement run, not cancelled, that already carries this employee's salary for the period. */
+    @Query(
+            """
+            SELECT COUNT(r) > 0
+            FROM PayRun r, EmployeePayRun e
+            WHERE e.payrunId = r.id
+              AND r.tenantId = :tenantId
+              AND e.tenantId = :tenantId
+              AND r.period = :period
+              AND r.runType = com.infinevo.payroll.payrun.PayRunType.FINAL_SETTLEMENT
+              AND r.settlementIncludesSalary = true
+              AND r.status <> com.infinevo.payroll.payrun.PayRunStatus.CANCELLED
+              AND e.employeeId = :employeeId
+              AND e.inclusionStatus = com.infinevo.payroll.payrun.InclusionStatus.INCLUDED
+            """)
+    boolean existsSalarySettlementRun(
+            @Param("tenantId") UUID tenantId, @Param("period") String period, @Param("employeeId") UUID employeeId);
+
     /** {@code SELECT … FOR UPDATE}: two computes of one run serialise, and the second sees {@code COMPUTING}. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM PayRun r WHERE r.id = :id AND r.tenantId = :tenantId")

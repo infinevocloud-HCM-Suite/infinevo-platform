@@ -52,6 +52,8 @@ class HelpLibraryTest {
                         "/payroll/settings/form-16",
                         "/payroll/settings/tds",
                         "/payroll/runs/new-off-cycle",
+                        "/payroll/settlements/new",
+                        "/me/settlement",
                         "/payroll/settings/pay-schedule",
                         "/payroll/settings/epf",
                         "/payroll/settings/esi",

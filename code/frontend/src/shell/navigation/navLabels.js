@@ -47,6 +47,7 @@ export const NAV_LABELS = {
   'nav.payroll.proofs': 'Proof of investment',
   'nav.payroll.runs': 'Payroll runs',
   'nav.payroll.settings': 'Payroll settings',
+  'nav.payroll.settlements': 'Final settlements',
   'nav.payroll.tax_recalc_failures': 'Tax recalculation failures',
   'nav.payroll.tds_return': 'Quarterly TDS return',
   'nav.people': 'People',

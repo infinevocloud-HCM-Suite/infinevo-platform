@@ -12,6 +12,7 @@ import {
   GiftOutlined,
   HomeOutlined,
   CheckSquareOutlined,
+  SolutionOutlined,
 } from '@ant-design/icons';
 import { portalService } from './portalService.js';
 import { MyProfile } from './panels/MyProfile.jsx';
@@ -36,6 +37,7 @@ const PANEL_ICONS = {
   claims: <WalletOutlined />,
   fbp: <GiftOutlined />,
   onboarding: <CheckSquareOutlined />,
+  settlement: <SolutionOutlined />,
 };
 
 const PANEL_COMPONENTS = {

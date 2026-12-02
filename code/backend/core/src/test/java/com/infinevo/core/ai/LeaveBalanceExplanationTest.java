@@ -50,7 +50,8 @@ class LeaveBalanceExplanationTest {
                 null,
                 false,
                 new BigDecimal("1.00"),
-                new BigDecimal("9.50"));
+                new BigDecimal("9.50"),
+                false);
     }
 
     @Test
@@ -122,7 +123,8 @@ class LeaveBalanceExplanationTest {
                 LocalDate.of(2026, 2, 28),
                 true,
                 b.pendingDays(),
-                b.availableDays());
+                b.availableDays(),
+                b.encashable());
         assertThat(one(ended, THREE, LocalDate.of(2026, 3, 1))
                         .path("leaveTypeEnded")
                         .asBoolean())

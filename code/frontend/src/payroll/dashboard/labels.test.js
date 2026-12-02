@@ -10,6 +10,8 @@ describe('dashboard labels (W-47.5 §5)', () => {
 
   it('reads the skip reasons and passes an unknown one through', () => {
     expect(skipReasonLabel('NO_BANK_DETAILS')).toBe('No bank details');
+    expect(skipReasonLabel('HELD_FOR_SETTLEMENT')).toBe('Held for final settlement');
+    expect(skipReasonLabel('SETTLED')).toBe('Final settlement done');
     expect(skipReasonLabel('NO_STATUTORY_PROFILE')).toBe('NO_STATUTORY_PROFILE');
   });
 });

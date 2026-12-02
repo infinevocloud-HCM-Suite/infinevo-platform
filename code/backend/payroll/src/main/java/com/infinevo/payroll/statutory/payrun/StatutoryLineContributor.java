@@ -8,7 +8,6 @@ import com.infinevo.payroll.payrun.LineSource;
 import com.infinevo.payroll.payrun.PayLine;
 import com.infinevo.payroll.payrun.PayLineContributor;
 import com.infinevo.payroll.payrun.PayRunEmployeeContext;
-import com.infinevo.payroll.payrun.PayRunType;
 import com.infinevo.payroll.payrun.StatutoryWages;
 import com.infinevo.payroll.salary.EmployeeStatutoryProfileService;
 import com.infinevo.payroll.salary.SalaryComponentItemResponse;
@@ -134,7 +133,8 @@ public class StatutoryLineContributor implements PayLineContributor {
         if (ctx.employeePayrunId() != null) {
             wagesCache.remove(ctx.employeePayrunId());
         }
-        if (ctx.runType() == PayRunType.OFF_CYCLE || ctx.version() == null) {
+        // W-90.3: a settlement run has statutory lines only when it carries the held last salary.
+        if (!ctx.paysSalary() || ctx.version() == null) {
             return List.of();
         }
 

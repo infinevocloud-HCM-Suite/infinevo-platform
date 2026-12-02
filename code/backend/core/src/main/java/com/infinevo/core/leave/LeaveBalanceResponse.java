@@ -10,6 +10,7 @@ import java.util.UUID;
  * Shows the working: remaining = entitlement + accrued + carried_forward - consumed.
  * Available days = remaining - pending (clamped >= 0).
  * {@code expired} is true when the leave type is switched off or its Valid To has passed (W-77.1).
+ * {@code encashable} is the leave type's "can be encashed on exit" flag (W-90.1).
  */
 public record LeaveBalanceResponse(
         UUID employeeId,
@@ -26,7 +27,8 @@ public record LeaveBalanceResponse(
         LocalDate leaveTypeValidTo,
         boolean expired,
         BigDecimal pendingDays,
-        BigDecimal availableDays) {
+        BigDecimal availableDays,
+        boolean encashable) {
 
     public LeaveBalanceResponse(
             UUID employeeId,
@@ -57,6 +59,7 @@ public record LeaveBalanceResponse(
                 leaveTypeValidTo,
                 expired,
                 BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
-                remainingDays);
+                remainingDays,
+                false);
     }
 }

@@ -30,11 +30,17 @@ class NoPayRunActionTest {
      * The only payroll actions allowed: settings steps that touch no pay run and no money (W-114.28, founder
      * 2026-11-27). Anything else, a pay run step above all, fails here.
      */
-    private static final Set<String> SETTINGS_ACTIONS = Set.of("payroll.bank_file_template.create");
+    private static final Set<String> SETTINGS_ACTIONS =
+            Set.of("payroll.bank_file_template.create", "payroll.settlement.start");
 
     /** The executor classes of those steps: a payroll executor not named here fails, whatever its action code. */
-    private static final Set<String> SETTINGS_EXECUTORS =
-            Set.of("com.infinevo.payroll.ai.BankFileTemplateCreateExecutor");
+    private static final Set<String> SETTINGS_EXECUTORS = Set.of(
+            "com.infinevo.payroll.ai.BankFileTemplateCreateExecutor",
+            // W-90 section 11 (founder decisions 2026-12-01): "Start a settlement" behind Confirm. It makes a DRAFT
+            // settlement only: no pay run exists until finance approves on the screen, and nothing is paid. It takes
+            // no pay run service and not the settlement service either, only its preview-and-start part (both
+            // checked below). Approve, pay, cancel and line changes have no executor.
+            "com.infinevo.payroll.ai.SettlementStartExecutor");
 
     private static List<Class<?>> concrete(Class<?> type) throws ClassNotFoundException {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
@@ -81,7 +87,8 @@ class NoPayRunActionTest {
 
     @Test
     @DisplayName(
-            "whatever its code, no executor lives in payroll but the settings steps, and none takes a pay run service")
+            "whatever its code, no executor lives in payroll but the settings steps, and none takes a pay run service"
+                    + " or the whole settlement service")
     void noPayRunExecutorByClass() throws Exception {
         for (Class<?> c : concrete(AiActionExecutor.class)) {
             if (c.getName().startsWith("com.infinevo.payroll.")) {
@@ -92,7 +99,11 @@ class NoPayRunActionTest {
                     assertThat(param.getName())
                             .as(c.getName() + " takes " + param.getName())
                             .doesNotStartWith("com.infinevo.payroll.payrun.PayRun")
-                            .doesNotStartWith("com.infinevo.payroll.payrun.payment");
+                            .doesNotStartWith("com.infinevo.payroll.payrun.payment")
+                            // W-90: the whole settlement service can approve - which makes a pay run - and
+                            // cancel. An executor takes SettlementStarter (preview and start) and nothing wider.
+                            .isNotEqualTo("com.infinevo.payroll.settlement.SettlementService")
+                            .isNotEqualTo("com.infinevo.payroll.settlement.SettlementServiceImpl");
                 }
             }
         }

@@ -126,6 +126,74 @@ class PayRunTest {
                 mock(PlatformTransactionManager.class));
     }
 
+    @Test
+    @DisplayName("W-90.3: a final settlement run is cancelled from COMPUTED and from FAILED; never while COMPUTING;"
+            + " a regular and an off-cycle run still are not")
+    void finalSettlementRunIsCancelledOnceComputedOrFailed() {
+        PayRun computed = computedRun(PayRunType.FINAL_SETTLEMENT);
+        computed.cancel("officer", Instant.now());
+        assertThat(computed.getStatus()).isEqualTo(PayRunStatus.CANCELLED);
+        assertThat(computed.getCancelledBy()).isEqualTo("officer");
+
+        PayRun failed = lockedRun(PayRunType.FINAL_SETTLEMENT);
+        failed.startComputing("officer");
+        failed.failComputation(
+                "1 employee could not be computed",
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                0,
+                "officer",
+                Instant.now());
+        failed.cancel("officer", Instant.now());
+        assertThat(failed.getStatus()).isEqualTo(PayRunStatus.CANCELLED);
+
+        PayRun computing = lockedRun(PayRunType.FINAL_SETTLEMENT);
+        computing.startComputing("officer");
+        assertThatThrownBy(() -> computing.cancel("officer", Instant.now()))
+                .isInstanceOf(IllegalPayRunTransitionException.class);
+        assertThat(computing.getStatus()).isEqualTo(PayRunStatus.COMPUTING);
+
+        for (PayRunType other : List.of(PayRunType.REGULAR, PayRunType.OFF_CYCLE)) {
+            PayRun run = computedRun(other);
+            assertThatThrownBy(() -> run.cancel("officer", Instant.now()))
+                    .as("a computed %s run", other)
+                    .isInstanceOf(IllegalPayRunTransitionException.class);
+            assertThat(run.getStatus()).isEqualTo(PayRunStatus.COMPUTED);
+        }
+    }
+
+    private static PayRun lockedRun(PayRunType type) {
+        LocalDate start = LocalDate.of(2026, 10, 1);
+        LocalDate end = LocalDate.of(2026, 10, 31);
+        YearMonth october = YearMonth.of(2026, 10);
+        PayRun run = type == PayRunType.FINAL_SETTLEMENT
+                ? PayRun.ofFinalSettlement(
+                        TENANT,
+                        october,
+                        start,
+                        end,
+                        start.plusDays(24),
+                        end,
+                        start.plusDays(19),
+                        false,
+                        null,
+                        1,
+                        0,
+                        "officer")
+                : PayRun.ofType(type, TENANT, october, start, end, start.plusDays(24), end, null, 1, 0, "officer");
+        run.lock("officer", Instant.now());
+        return run;
+    }
+
+    private static PayRun computedRun(PayRunType type) {
+        PayRun run = lockedRun(type);
+        run.startComputing("officer");
+        run.completeComputation(
+                new BigDecimal("50000.00"), BigDecimal.ZERO, new BigDecimal("50000.00"), 0, "officer", Instant.now());
+        return run;
+    }
+
     private static PayRun approvedOctoberRun() {
         LocalDate start = LocalDate.of(2026, 10, 1);
         LocalDate end = LocalDate.of(2026, 10, 31);

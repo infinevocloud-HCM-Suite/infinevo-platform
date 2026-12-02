@@ -29,6 +29,9 @@ const LINKS = {
     result.calendarId ? '/holidays/' + encodeURIComponent(result.calendarId) : null,
   'core.user.invite': listOnce('email', '/users'),
   'payroll.bank_file_template.create': listOnce('templateId', '/payroll/settings/bank-files'),
+  // W-90: the draft the helper started, to check its lines.
+  'payroll.settlement.start': (result) =>
+    result.settlementId ? '/payroll/settlements/' + encodeURIComponent(result.settlementId) : null,
   // HR steps (W-114.29): the screen the step mirrors.
   'core.leave.allocate': listOnce('allocationId', '/leave/allocations'),
   'core.wfh.allocate': listOnce('allocationId', '/wfh/allocations'),
@@ -54,6 +57,7 @@ const LABELS = {
   'core.holiday.add': 'Open the holiday calendar',
   'core.user.invite': 'Open users and invitations',
   'payroll.bank_file_template.create': 'Open bank file templates',
+  'payroll.settlement.start': 'Open the settlement to check its lines',
   'core.leave.allocate': 'Open leave allocations',
   'core.wfh.allocate': 'Open work from home allocations',
   'core.approval.delegate_create': 'Open delegations',

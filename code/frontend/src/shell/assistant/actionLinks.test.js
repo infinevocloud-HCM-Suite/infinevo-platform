@@ -59,6 +59,12 @@ describe('actionLinks', () => {
     }
   });
 
+  it('W-90: a started final settlement opens its own page', () => {
+    expect(linkFor('payroll.settlement.start', { settlementId: 's 1' })).toBe('/payroll/settlements/s%201');
+    expect(linkFor('payroll.settlement.start', {})).toBeNull();
+    expect(linkLabelFor('payroll.settlement.start')).toBe('Open the settlement to check its lines');
+  });
+
   it('W-114.29: each HR step opens the screen it mirrors', () => {
     const cases = [
       ['core.leave.allocate', { allocationId: 'a-1' }, '/leave/allocations', 'Open leave allocations'],

@@ -24,6 +24,11 @@ import java.util.UUID;
  * inputs tagged with the run, the day figures are zero, and {@code version} and {@code basis} may be
  * null — the structure and loss-of-pay contributors produce nothing there.
  *
+ * <p>W-90.3: on a {@code FINAL_SETTLEMENT} run the pay inputs are those tagged with the run and,
+ * when it carries the held last salary, the employee's month-level inputs too; {@link #paysSalary}
+ * says which. The employee's {@code terminationDate} may not be set yet - the day figures were
+ * already worked out to the run's last working day.
+ *
  * <p>W-31.4: the statutory eligibility profile.
  */
 public record PayRunEmployeeContext(
@@ -129,9 +134,22 @@ public record PayRunEmployeeContext(
             Objects.requireNonNull(version, "version must not be null");
             Objects.requireNonNull(basis, "basis must not be null");
         }
+        if (runType == PayRunType.FINAL_SETTLEMENT && basis != null) {
+            Objects.requireNonNull(version, "version must not be null on a settlement run that pays the last salary");
+        }
         payInputs = payInputs == null ? List.of() : List.copyOf(payInputs);
         proRataComponentIds = proRataComponentIds == null ? Set.of() : Set.copyOf(proRataComponentIds);
         priorLines = priorLines == null ? List.of() : List.copyOf(priorLines);
+    }
+
+    /**
+     * Whether structure, loss-of-pay and statutory lines are computed: always on a regular run, never
+     * on an off-cycle one, and on a {@code FINAL_SETTLEMENT} run (W-90.3) only when it carries the held
+     * last salary - the computation then gives it a salary version and a working-day basis, and
+     * otherwise leaves the basis null.
+     */
+    public boolean paysSalary() {
+        return runType == PayRunType.REGULAR || (runType == PayRunType.FINAL_SETTLEMENT && basis != null);
     }
 
     /** The same context, carrying the lines the contributors before this one produced. */

@@ -431,6 +431,74 @@ describe('RunPage component (W-47.2 §7)', () => {
 
     expect(screen.queryByTestId('download-bank-file-btn')).toBeNull();
   });
+  // W-90.4: a final settlement run keeps the pay run steps and takes no inputs of its own.
+  it('labels a final settlement run, says where its lines come from, and offers no inputs action', async () => {
+    payrunService.get.mockResolvedValue({
+      id: 'run-fnf',
+      period: '2026-11',
+      status: 'DRAFT',
+      run_type: 'FINAL_SETTLEMENT',
+    });
+    renderRunPage('run-fnf');
+
+    await waitFor(() => expect(screen.getByText('Pay Run — Nov 2026')).toBeDefined());
+    expect(screen.getByTestId('run-type-tag').textContent).toBe('Final settlement');
+    expect(screen.getByTestId('final-settlement-run-note').textContent).toContain(
+      'This run pays a final settlement. Its lines come from the settlement; change them there.'
+    );
+    expect(document.body.textContent).not.toContain('FINAL_SETTLEMENT');
+    // Not a regular run and not an off-cycle one: no scheduled-earnings refresh, no add-inputs action.
+    expect(screen.queryByRole('button', { name: /refresh scheduled earnings/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /add input/i })).toBeNull();
+    // The pay run steps stay.
+    expect(screen.getByRole('button', { name: /lock/i }).disabled).toBe(false);
+    expect(screen.getByRole('button', { name: /compute/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /cancel/i })).toBeDefined();
+  });
+
+  it('offers Cancel on a computed or failed final settlement run, and cancels it', async () => {
+    for (const status of ['COMPUTED', 'FAILED']) {
+      payrunService.get.mockResolvedValue({ id: 'run-fnf', period: '2026-11', status, run_type: 'FINAL_SETTLEMENT' });
+      const { unmount } = renderRunPage('run-fnf');
+      await waitFor(() => expect(screen.getByText('Pay Run — Nov 2026')).toBeDefined());
+      expect(screen.getByRole('button', { name: /cancel/i }).disabled).toBe(false);
+      unmount();
+    }
+
+    payrunService.get.mockResolvedValue({
+      id: 'run-fnf',
+      period: '2026-11',
+      status: 'COMPUTED',
+      run_type: 'FINAL_SETTLEMENT',
+    });
+    payrunService.cancel.mockResolvedValue({ id: 'run-fnf', status: 'CANCELLED' });
+    renderRunPage('run-fnf');
+    await waitFor(() => expect(screen.getByText('Pay Run — Nov 2026')).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, Cancel' }));
+    await waitFor(() => expect(payrunService.cancel).toHaveBeenCalledWith('run-fnf'));
+  });
+
+  it('keeps Cancel off on a computed or failed run of any other type', async () => {
+    for (const run_type of ['REGULAR', 'OFF_CYCLE']) {
+      for (const status of ['COMPUTED', 'FAILED']) {
+        payrunService.get.mockResolvedValue({ id: 'run-x', period: '2026-11', status, run_type });
+        const { unmount } = renderRunPage('run-x');
+        await waitFor(() => expect(screen.getByText('Pay Run — Nov 2026')).toBeDefined());
+        expect(screen.getByRole('button', { name: /cancel/i }).disabled).toBe(true);
+        unmount();
+      }
+    }
+  });
+
+  it('shows no settlement note on a regular or an off-cycle run', async () => {
+    payrunService.get.mockResolvedValue({ id: 'run-oc', period: '2026-09', status: 'DRAFT', run_type: 'OFF_CYCLE' });
+    renderRunPage('run-oc');
+
+    await waitFor(() => expect(screen.getByText('Pay Run — Sep 2026')).toBeDefined());
+    expect(screen.getByTestId('run-type-tag').textContent).toBe('Off cycle');
+    expect(screen.queryByTestId('final-settlement-run-note')).toBeNull();
+  });
 });
 
 describe('RunPage load errors and failure reason (D-83)', () => {
