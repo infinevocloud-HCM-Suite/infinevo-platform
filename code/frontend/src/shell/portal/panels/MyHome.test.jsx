@@ -209,14 +209,14 @@ describe('MyHome (W-123 §8)', () => {
   });
 
   it.each([
-    ['Apply leave', '/me/leave/apply'],
-    ['Apply WFH', '/me/wfh/apply'],
-    ['View payslip', '/me/payslips/pr-9'],
-  ])('quick action %s goes to %s', async (label, path) => {
+    ['Apply leave', /apply leave/i, '/me/leave/apply'],
+    ['Apply WFH', /apply wfh/i, '/me/wfh/apply'],
+    ['View payslip', /view payslip/i, '/me/payslips/pr-9'],
+  ])('quick action %s opens its screen', async (_label, name, path) => {
     mockAll();
     renderHome();
 
-    fireEvent.click(await screen.findByRole('button', { name: new RegExp(label, 'i') }));
+    fireEvent.click(await screen.findByRole('button', { name }));
     expect(screen.getByTestId('where').textContent).toBe(path);
   });
 });
