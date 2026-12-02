@@ -60,8 +60,11 @@ public class HelpLibrary {
     /** A guide fits one tool result of W-114.4 (8,000 characters) with room for its JSON. */
     static final int MAX_GUIDE = 4_000;
 
-    /** At most this many lines go in the system prompt (spec step 6). */
-    public static final int CATALOGUE_CAP = 60;
+    /**
+     * At most this many lines go in the system prompt (spec step 6). Raised from 60 to 100 on 2026-12-02
+     * (founder) when the shipped library reached 60; about 140 characters a line, so 100 lines stay near 14,000.
+     */
+    public static final int CATALOGUE_CAP = 100;
 
     /** The seven system role codes, {@code migration/.../core/V022__role_action.sql:74-80}. */
     static final Set<String> ROLE_CODES =

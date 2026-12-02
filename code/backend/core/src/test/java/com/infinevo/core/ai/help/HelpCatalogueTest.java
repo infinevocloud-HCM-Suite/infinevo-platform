@@ -71,7 +71,7 @@ class HelpCatalogueTest {
     }
 
     @Test
-    @DisplayName("lines are sorted by id and hold only id, title and summary; all 60 are under 8,500 characters")
+    @DisplayName("lines are sorted by id and hold only id, title and summary; all 60 fit the catalogue budget")
     void shapeAndSize() {
         HelpCatalogue all = shipped.catalogueFor(everything());
 
@@ -86,29 +86,31 @@ class HelpCatalogueTest {
                 .orElseThrow();
         assertThat(line.text()).isEqualTo(source.id() + " | " + source.title() + " | " + source.summary());
         int size = all.lines().stream().mapToInt(l -> l.text().length() + 1).sum();
-        // W-123: the 60th article took the full catalogue past 8,000. The catalogue goes into the system prompt
-        // (AiSystemPrompt.java:114), not a tool result, so the 8,000-character tool cut does not apply to it.
-        assertThat(size).isLessThan(8_500);
+        // The catalogue goes into the system prompt (AiSystemPrompt.java:114), not a tool result, so the
+        // 8,000-character tool cut does not apply. Budget: CATALOGUE_CAP lines at about 140 characters each.
+        assertThat(size).isLessThan(HelpLibrary.CATALOGUE_CAP * 140);
     }
 
     @Test
-    @DisplayName("61 visible articles give 60 lines, those written for the caller's role first, and the more flag")
-    void capAtSixty() {
+    @DisplayName(
+            "one article over the cap gives cap lines, those written for the caller's role first, and the more flag")
+    void capAtCatalogueCap() {
+        int cap = HelpLibrary.CATALOGUE_CAP;
         List<HelpArticle> many = new ArrayList<>();
-        for (int i = 0; i < 60; i++) {
-            many.add(article(String.format("a-%02d", i), "/x", null, null, List.of("employee"), List.of(), "T", "B"));
+        for (int i = 0; i < cap; i++) {
+            many.add(article(String.format("a-%03d", i), "/x", null, null, List.of("employee"), List.of(), "T", "B"));
         }
         many.add(article("z-hr", "/x", null, null, List.of("hr"), List.of(), "T", "B"));
         HelpLibrary library = HelpLibrary.of(many);
 
         HelpCatalogue hr = library.catalogueFor(new HelpViewer(Set.of("/x"), Set.of(), Set.of("hr")));
 
-        assertThat(hr.lines()).hasSize(60);
+        assertThat(hr.lines()).hasSize(cap);
         assertThat(hr.more()).isTrue();
         assertThat(hr.lines())
                 .extracting(HelpCatalogue.Line::id)
                 .contains("z-hr")
-                .doesNotContain("a-59");
+                .doesNotContain(String.format("a-%03d", cap - 1));
         assertThat(hr.lines()).extracting(HelpCatalogue.Line::id).isSorted();
     }
 }
