@@ -82,6 +82,14 @@ describe('claimService (W-47.4 §7)', () => {
     expect(apiClient.get).toHaveBeenCalledWith('/v1/employees', { params: { size: 20, q: 'As' } });
   });
 
+  it('getEmployee reads one core employee by id (no envelope)', async () => {
+    const emp = { id: 'e1', firstName: 'Asha', lastName: 'Rao', employeeNumber: 'E01' };
+    apiClient.get.mockResolvedValueOnce({ data: emp });
+
+    await expect(claimService.getEmployee('e1')).resolves.toEqual(emp);
+    expect(apiClient.get).toHaveBeenCalledWith('/v1/employees/e1');
+  });
+
   it('updateOwn and deleteOwn call the employee paths and unwrap data.data', async () => {
     const body = { reimbursement_id: 'c1', requested_amount: '3000.00', bill_date: '2026-10-01' };
     apiClient.put.mockResolvedValueOnce(envelope({ id: 'claim-1', requested_amount: '3000.00' }));

@@ -16,9 +16,19 @@ describe('hrms routes (D-72)', () => {
     expect(paths).toContain('/hrms/overtime-requests/:id');
   });
 
-  it('it mounts nothing else of HRMS: the lists stay behind their own menu items', () => {
+  it('it mounts nothing else of HRMS but the exit page: the lists stay behind their own menu items', () => {
     const paths = mounted([{ key: 'core.approvals', path: '/approvals' }]);
-    expect(paths).toEqual(['/hrms/regularizations/:id', '/hrms/overtime-requests/:id']);
+    expect(paths).toEqual(['/hrms/regularizations/:id', '/hrms/overtime-requests/:id', '/hrms/exits/:id']);
+  });
+
+  it('W-103.6: the exits menu item mounts the list, the record form, the exit page and its letters', () => {
+    expect(mounted([{ key: 'hrms.exits', path: '/hrms/exits' }])).toEqual([
+      '/hrms/exits',
+      '/hrms/exits/new',
+      '/hrms/exits/:id',
+      '/hrms/exits/:id/letters/:kind',
+    ]);
+    expect(mounted([{ key: 'hrms.exit_settings', path: '/hrms/exit-settings' }])).toEqual(['/hrms/exit-settings']);
   });
 
   it('HR menu items for everyone\'s requests mount the two log screens', () => {

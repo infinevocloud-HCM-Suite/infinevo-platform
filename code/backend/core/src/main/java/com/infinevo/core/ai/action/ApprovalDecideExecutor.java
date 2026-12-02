@@ -223,6 +223,7 @@ public class ApprovalDecideExecutor implements AiActionExecutor {
             case REIMBURSEMENT -> "Reimbursement";
             case PROOF_OF_INVESTMENT -> "Proof of investment";
             case PAY_RUN -> "Pay run";
+            case EXIT -> "Resignation";
         };
     }
 

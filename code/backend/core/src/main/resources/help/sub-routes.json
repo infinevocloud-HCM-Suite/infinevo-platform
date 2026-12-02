@@ -70,5 +70,13 @@
   {
     "path": "/payroll/settings/fbp",
     "parent": "/payroll/settings"
+  },
+  {
+    "path": "/hrms/exits/new",
+    "parent": "/hrms/exits"
+  },
+  {
+    "path": "/me/exit",
+    "parent": "/me"
   }
 ]

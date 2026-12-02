@@ -31,6 +31,11 @@ describe('itemRoutes', () => {
     expect(getItemRoute('PROOF_OF_INVESTMENT', null)).toBeNull();
   });
 
+  it('opens a resignation at its exit page (W-103.6)', () => {
+    expect(getItemRoute('EXIT', 'exit-8')).toBe('/hrms/exits/exit-8');
+    expect(getItemRoute('EXIT', null)).toBeNull();
+  });
+
   it('returns null when flowType is unknown or missing or itemId is empty', () => {
     expect(getItemRoute('UNKNOWN_FLOW', 'id-1')).toBeNull();
     expect(getItemRoute(null, 'id-1')).toBeNull();

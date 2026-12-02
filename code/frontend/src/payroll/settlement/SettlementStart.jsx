@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import dayjs from 'dayjs';
 import { Alert, Button, Card, Form, Space, Typography, message, theme } from 'antd';
 import { useCan } from '@shell/screens';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
@@ -11,9 +12,24 @@ import { SettlementStatement } from './SettlementStatement.jsx';
 
 const { Title, Text } = Typography;
 
+/** The start form's fields the confirmed exit can fill, with how each is read from the exit (W-103.4). */
+const EXIT_FIELDS = [
+  ['lastWorkingDay', (exit) => (exit.lastWorkingDay ? dayjs(exit.lastWorkingDay) : null)],
+  ['noticeGivenOn', (exit) => (exit.noticeDate ? dayjs(exit.noticeDate) : null)],
+  ['reason', (exit) => exit.reason || null],
+  ['requiredNoticeDays', (exit) => (exit.requiredNoticeDays ?? null)],
+];
+
+const isEmpty = (value) => value === undefined || value === null || value === '';
+
+/** Whether a field still holds the value the exit put there (dates compared by day). */
+const sameValue = (a, b) => (dayjs.isDayjs(a) && dayjs.isDayjs(b) ? a.isSame(b, 'day') : a === b);
+
 /**
  * Start a settlement (W-90 §3). "Preview" shows what the server would draft without saving
- * anything; "Start settlement" saves the draft and opens it.
+ * anything; "Start settlement" saves the draft and opens it. W-103.4: when the employee is picked,
+ * or arrives with `?employeeId=`, the empty fields are filled from the exit HR confirmed; choosing
+ * another employee clears what the first exit filled and fills from the new one.
  */
 export function SettlementStart() {
   const navigate = useNavigate();
@@ -24,6 +40,50 @@ export function SettlementStart() {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [preview, setPreview] = useState(null);
+  const [exitNote, setExitNote] = useState(null);
+  const [searchParams] = useSearchParams();
+  const initialEmployee = searchParams.get('employeeId') || undefined;
+  const asked = useRef(null);
+  // The fields the last exit filled, with the value it put in each. A field the user changed since
+  // no longer matches and is left alone.
+  const fromExit = useRef({});
+
+  const fillFromExit = useCallback(
+    async (employeeId) => {
+      asked.current = employeeId;
+      setExitNote(null);
+      // A different employee: take back what the previous employee's exit filled, never what the
+      // user typed, so the new employee's exit (or the user) fills those fields afresh.
+      const cleared = {};
+      Object.entries(fromExit.current).forEach(([name, value]) => {
+        if (sameValue(form.getFieldValue(name), value)) cleared[name] = undefined;
+      });
+      fromExit.current = {};
+      if (Object.keys(cleared).length > 0) form.setFieldsValue(cleared);
+      if (!employeeId) return;
+      let exit = null;
+      try {
+        exit = await settlementService.exitFacts(employeeId);
+      } catch {
+        // No exit facts is not an error: the form is filled by hand as before.
+        return;
+      }
+      if (!exit || asked.current !== employeeId) return;
+      const filled = {};
+      EXIT_FIELDS.forEach(([name, read]) => {
+        const value = read(exit);
+        if (!isEmpty(value) && isEmpty(form.getFieldValue(name))) filled[name] = value;
+      });
+      if (Object.keys(filled).length > 0) form.setFieldsValue(filled);
+      fromExit.current = filled;
+      setExitNote({ filled: Object.keys(filled).length > 0, clearancePending: exit.clearancePending || 0 });
+    },
+    [form]
+  );
+
+  useEffect(() => {
+    if (canManage && initialEmployee) fillFromExit(initialEmployee);
+  }, [canManage, initialEmployee, fillFromExit]);
 
   if (!canManage) {
     return (
@@ -88,9 +148,31 @@ export function SettlementStart() {
         <Form
           form={form}
           layout="vertical"
-          initialValues={{ salaryHeld: false }}
-          onValuesChange={() => setPreview(null)}
+          initialValues={{ salaryHeld: false, employeeId: initialEmployee }}
+          onValuesChange={(changed) => {
+            setPreview(null);
+            if ('employeeId' in changed) fillFromExit(changed.employeeId);
+          }}
         >
+          {exitNote?.filled && (
+            <Alert
+              type="info"
+              showIcon
+              message="Filled from the exit"
+              description="The empty fields were filled from the exit HR confirmed. Change any of them if needed."
+              style={{ marginBottom: token.margin }}
+              data-testid="settlement-exit-filled"
+            />
+          )}
+          {exitNote?.clearancePending > 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              message={`Clearance pending: ${exitNote.clearancePending} ${exitNote.clearancePending === 1 ? 'item' : 'items'}`}
+              style={{ marginBottom: token.margin }}
+              data-testid="settlement-clearance-pending"
+            />
+          )}
           <SettlementFields />
           <Space wrap>
             <Button onClick={() => submit('preview')} loading={busy === 'preview'} disabled={busy !== null}>

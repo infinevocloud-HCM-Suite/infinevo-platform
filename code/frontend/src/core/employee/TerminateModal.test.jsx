@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { TerminateModal, TERMINATION_REASONS } from './TerminateModal.jsx';
+import { TerminateModal, TERMINATION_REASONS, TERMINATION_REASON_LABELS } from './TerminateModal.jsx';
 import { employeeService } from './employeeService.js';
 
 vi.mock('./employeeService.js', () => ({
@@ -90,5 +90,8 @@ describe('TerminateModal component', () => {
 
     // Simulate clicking submit directly if enabled or testing validation
     expect(TERMINATION_REASONS.length).toBeGreaterThan(0);
+    // W-103: the reasons Mark as left writes read as words on the employee page.
+    expect(TERMINATION_REASON_LABELS.find((o) => o.value === 'DEATH')?.label).toBe('Death');
+    expect(TERMINATION_REASON_LABELS.find((o) => o.value === 'DISABLEMENT')?.label).toBe('Disablement');
   });
 });

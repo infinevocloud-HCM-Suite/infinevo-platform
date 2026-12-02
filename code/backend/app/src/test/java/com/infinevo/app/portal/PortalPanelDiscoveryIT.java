@@ -101,9 +101,9 @@ class PortalPanelDiscoveryIT {
     private TimesheetService timesheetService;
 
     @Test
-    @DisplayName("PortalPanelService discovers all 11 providers including module providers from payroll and hrms")
+    @DisplayName("PortalPanelService discovers all 12 providers including module providers from payroll and hrms")
     void discoversAllEightProviders() {
-        assertThat(providers).hasSize(11);
+        assertThat(providers).hasSize(12);
 
         List<String> codes = providers.stream().map(PortalPanelProvider::code).toList();
         assertThat(codes)
@@ -118,7 +118,9 @@ class PortalPanelDiscoveryIT {
                         "claims",
                         "fbp",
                         "onboarding",
-                        "settlement");
+                        "settlement",
+                        // W-103.6: the Resignation tab.
+                        "exit");
 
         assertThat(providers.stream().anyMatch(p -> p instanceof OnboardingPanelProvider))
                 .isTrue();

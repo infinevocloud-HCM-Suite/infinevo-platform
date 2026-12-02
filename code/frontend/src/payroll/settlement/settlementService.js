@@ -23,6 +23,15 @@ export const settlementService = {
     return res.data;
   },
 
+  /**
+   * W-103.4: the leaver's confirmed exit (`ExitSummary`) the start form fills its empty fields from, or `null` when
+   * there is none (the server's 204).
+   */
+  async exitFacts(employeeId) {
+    const res = await apiClient.get(`${BASE}/exit-facts`, { params: { employeeId } });
+    return res.status === 204 || !res.data ? null : res.data;
+  },
+
   async start(body) {
     const res = await apiClient.post(BASE, body);
     return res.data;

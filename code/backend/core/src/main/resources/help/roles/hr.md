@@ -23,6 +23,10 @@ title: HR
 - Add many employees at once from a file. {screen:core.employee} {article:import-employees} {action:core.employee.create}
 - Keep the onboarding checklist for new joiners right. {screen:core.settings.onboarding} {article:onboarding-settings}
 
+## When someone leaves
+- When someone leaves: record or confirm the exit, tick the clearance, open the letters. {screen:hrms.exits} {action:hrms.exit.manage}
+- Keep the exit checklist and the letters' signatory right. {screen:hrms.exit_settings} {action:hrms.exit.manage}
+
 ## Once a year
 - Review the leave types and their rules. {screen:core.leave.types} {article:leave-types}
 - Give everyone the new year's leave. {screen:core.leave.allocations} {article:leave-allocations}

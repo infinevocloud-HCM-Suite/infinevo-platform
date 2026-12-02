@@ -68,6 +68,21 @@ public interface EmployeeService {
         return java.util.Map.of();
     }
 
+    /**
+     * Marks an employee {@code TERMINATED} on {@code terminationDate} (W-103.3): the exit process's "Mark as left".
+     * Sets the status, the termination date, reason and remarks in one write and publishes
+     * {@link EmployeeTerminatedEvent} in the caller's transaction, as {@link #update} does on the same transition.
+     * An employee already {@code TERMINATED} is returned untouched and nothing is published.
+     *
+     * @param actor who to stamp on the row; {@code null} or blank uses the signed-in user
+     * @throws NotFoundException no live employee with this id in the bound tenant
+     * @throws ValidationException no date, a date before joining, or a reason or remarks too long
+     */
+    default EmployeeResponse terminate(
+            UUID id, java.time.LocalDate terminationDate, String reason, String remarks, String actor) {
+        throw new UnsupportedOperationException("terminate");
+    }
+
     /** Sets or clears the user account link for an employee in the bound tenant (W-13.4). */
     EmployeeResponse linkLogin(UUID id, UUID userAccountId);
 

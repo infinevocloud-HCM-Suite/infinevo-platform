@@ -72,9 +72,11 @@ public record ApprovalStepResponse(
         UUID itemId = instance != null ? instance.getSubjectId() : null;
         String fallbackSummary = null;
         if (instance != null && instance.getFlowType() != null) {
-            fallbackSummary = instance.getFlowType() == ApprovalFlowType.WORK_FROM_HOME
-                    ? "Work From Home Request"
-                    : (instance.getFlowType() + " Request");
+            fallbackSummary = switch (instance.getFlowType()) {
+                case WORK_FROM_HOME -> "Work From Home Request";
+                case EXIT -> "Resignation";
+                default -> instance.getFlowType() + " Request";
+            };
         }
         String summary =
                 (step.getItemRef() != null && !step.getItemRef().isBlank()) ? step.getItemRef() : fallbackSummary;

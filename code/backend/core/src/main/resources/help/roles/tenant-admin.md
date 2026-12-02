@@ -14,5 +14,8 @@ title: Tenant administrator
 - Keep the bank file template matching your bank's upload. {screen:payroll.settings} {article:bank-file-templates}
 - Keep the TDS switch and the company's deductor details right. {screen:payroll.settings} {article:tds-settings}
 
+## When someone leaves
+- When someone leaves: record or confirm the exit, tick the clearance, open the letters. {screen:hrms.exits} {action:hrms.exit.manage}
+
 ## Every month
 - Read the audit log. {screen:core.audit} {article:audit-log}

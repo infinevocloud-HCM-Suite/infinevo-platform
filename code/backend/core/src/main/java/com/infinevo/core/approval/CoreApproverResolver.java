@@ -103,6 +103,36 @@ public class CoreApproverResolver {
         return Optional.empty();
     }
 
+    /**
+     * Every live employee linked to a user holding one of these roles in the tenant (W-103 §10): the role, user,
+     * employee lookup of {@link #resolveRole}, taking every member instead of the first. A user with no employee
+     * record, a soft-deleted employee and a {@code TERMINATED} one are left out. Each employee once, in role order.
+     */
+    public List<UUID> employeesInRoles(UUID tenantId, java.util.Collection<String> roleCodes) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        if (roleCodes == null || roleCodes.isEmpty()) {
+            return List.of();
+        }
+        java.util.LinkedHashSet<UUID> found = new java.util.LinkedHashSet<>();
+        for (String roleCode : roleCodes) {
+            if (roleCode == null || roleCode.isBlank()) {
+                continue;
+            }
+            Optional<Role> role = roleRepository.findByTenantIdAndCode(tenantId, roleCode.trim());
+            if (role.isEmpty()) {
+                continue;
+            }
+            for (UserRole userRole : userRoleRepository.findByTenantIdAndRoleId(
+                    tenantId, role.get().getId())) {
+                employeeRepository
+                        .findByTenantIdAndUserAccountIdAndDeletedFalse(tenantId, userRole.getUserAccountId())
+                        .filter(e -> e.getStatus() != com.infinevo.core.employee.EmploymentStatus.TERMINATED)
+                        .ifPresent(e -> found.add(e.getId()));
+            }
+        }
+        return List.copyOf(found);
+    }
+
     private Optional<UUID> resolveProjectManager(UUID tenantId, UUID employeeId, String contextRef) {
         for (ApproverResolver resolver : customResolvers) {
             if (resolver.kind() == ApproverKind.PROJECT_MANAGER) {

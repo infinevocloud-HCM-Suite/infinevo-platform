@@ -24,6 +24,7 @@ import com.infinevo.core.ai.action.AiActionProposals;
 import com.infinevo.core.employee.EmployeeQueryService;
 import com.infinevo.core.employee.EmployeeService;
 import com.infinevo.core.employee.EmployeeSummaryResponse;
+import com.infinevo.core.exit.ExitSummary;
 import com.infinevo.payroll.payrun.PayRunService;
 import com.infinevo.payroll.payrun.PayRunStatus;
 import com.infinevo.payroll.settlement.SettlementConflictException;
@@ -112,7 +113,8 @@ public class SettlementAiToolProvider implements AiToolProvider {
             + " switch the Leave encashment line off; to stop a leave type being encashed at all, switch off 'Can Be"
             + " Encashed on Exit' on the leave type). Finance approves; that creates a pay run for this employee,"
             + " which is locked, computed, approved and paid like any pay run. To take an approved settlement back,"
-            + " cancel that pay run.";
+            + " cancel that pay run. When HR has confirmed an exit for the employee (HRMS, Exits), the start form"
+            + " fills the last working day, notice date, reason and notice days from it.";
 
     static final int MAX_MATCHES = 10;
     static final int SEARCH_PAGE = 100;
@@ -342,7 +344,7 @@ public class SettlementAiToolProvider implements AiToolProvider {
                                     "description",
                                     "True to hold the last month's salary and pay it inside the settlement. Leave out"
                                             + " for the monthly pay run to pay it."));
-            this.inputSchema = schema(props, "employee", "lastWorkingDay", "reason");
+            this.inputSchema = schema(props, "employee");
         }
 
         @Override
@@ -354,9 +356,10 @@ public class SettlementAiToolProvider implements AiToolProvider {
         public String description() {
             return "Proposes starting a full and final settlement (exit settlement) for a leaving employee. Nothing"
                     + " is started: the user sees a card with the preview - the drafted lines and the net - and must"
-                    + " press Confirm, which makes a draft only. Ask for the last working day and the reason if not"
-                    + " given; ask whether to hold the last salary only if the user raised it. It never approves,"
-                    + " pays, cancels or changes a line: those are done on the screen.";
+                    + " press Confirm, which makes a draft only. When HR has confirmed the employee's exit, the last"
+                    + " working day, reason and notice date are taken from it if the user names none; otherwise ask"
+                    + " for the last working day and the reason; ask whether to hold the last salary only if the user"
+                    + " raised it. It never approves, pays, cancels or changes a line: those are done on the screen.";
         }
 
         @Override
@@ -378,19 +381,36 @@ public class SettlementAiToolProvider implements AiToolProvider {
                     throw new BadInput("employee is required. Ask the user who is leaving.");
                 }
                 LocalDate lastDay = date(args, "lastWorkingDay");
-                if (lastDay == null) {
-                    throw new BadInput("lastWorkingDay is required. Ask the user for the last working day.");
-                }
                 SettlementReason reason = enumValue(args, "reason", SettlementReason.class);
-                if (reason == null) {
-                    throw new BadInput("reason is required. Ask the user why the employee is leaving.");
-                }
                 LocalDate noticeGiven = date(args, "noticeGivenOn");
                 JsonNode hold = args.get("holdSalary");
                 if (hold != null && !hold.isNull() && !hold.isBoolean()) {
                     throw new BadInput("holdSalary must be true or false");
                 }
                 EmployeeSummaryResponse employee = one(who);
+                // W-103.4: what the user did not name comes from the exit HR confirmed, when there is one.
+                Optional<ExitSummary> exit = settlements.exitOf(employee.id());
+                if (exit.isPresent()) {
+                    ExitSummary e = exit.get();
+                    boolean fillNotice = lastDay == null && reason == null;
+                    lastDay = lastDay != null ? lastDay : e.lastWorkingDay();
+                    reason = reason != null
+                            ? reason
+                            : e.reason() == null
+                                    ? null
+                                    : SettlementReason.valueOf(e.reason().name());
+                    if (noticeGiven == null && fillNotice) {
+                        noticeGiven = e.noticeDate();
+                    }
+                }
+                if (lastDay == null) {
+                    throw new BadInput("lastWorkingDay is required: no confirmed exit gives it. Ask the user for the"
+                            + " last working day.");
+                }
+                if (reason == null) {
+                    throw new BadInput("reason is required: no confirmed exit gives it. Ask the user why the employee"
+                            + " is leaving.");
+                }
                 Optional<SettlementListItem> existing = settlements.latestForEmployee(employee.id());
                 if (existing.isPresent() && existing.get().status() != SettlementStatus.CANCELLED) {
                     throw new BadInput(ALREADY);

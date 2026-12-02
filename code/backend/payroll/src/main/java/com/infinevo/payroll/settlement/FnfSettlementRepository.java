@@ -22,6 +22,10 @@ public interface FnfSettlementRepository extends JpaRepository<FnfSettlement, UU
     Optional<FnfSettlement> findFirstByTenantIdAndEmployeeIdAndStatusNot(
             UUID tenantId, UUID employeeId, SettlementStatus status);
 
+    /** The settlements of these employees not in {@code status}: one query for a list of leavers (W-103). */
+    List<FnfSettlement> findByTenantIdAndEmployeeIdInAndStatusNot(
+            UUID tenantId, Collection<UUID> employeeIds, SettlementStatus status);
+
     /** Whether the employee has a settlement in one of these statuses: decides the portal tab of the leaver. */
     boolean existsByTenantIdAndEmployeeIdAndStatusIn(
             UUID tenantId, UUID employeeId, Collection<SettlementStatus> statuses);

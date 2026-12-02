@@ -40,6 +40,7 @@ class SettlementControllerGuardTest {
         assertThat(actions)
                 .containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
                         Map.entry("preview", "payroll.settlement.manage"),
+                        Map.entry("exitFacts", "payroll.settlement.manage"),
                         Map.entry("start", "payroll.settlement.manage"),
                         Map.entry("list", "payroll.settlement.read"),
                         Map.entry("get", "payroll.settlement.read"),

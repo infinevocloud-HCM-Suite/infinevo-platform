@@ -388,6 +388,100 @@ public class ApprovalService {
         }
     }
 
+    /**
+     * The rule {@link #verifyStepCaller} applies, as a yes or no: the step's assignee (after delegation, escalation or
+     * reassignment the engine has already written the new assignee on the step), or anyone holding
+     * {@code core.approval.manage} for a step with no assignee.
+     */
+    private static boolean mayAct(ApprovalStep step, Optional<EmployeeResponse> currentEmployee, boolean hasManage) {
+        if (step.getAssigneeEmployeeId() == null) {
+            return hasManage;
+        }
+        return currentEmployee.isPresent()
+                && step.getAssigneeEmployeeId().equals(currentEmployee.get().id());
+    }
+
+    /**
+     * Whether the signed-in caller may decide the open step of this instance now (W-103): the instance is pending and
+     * a step not yet decided passes the caller rule {@link #decide} applies. Under sequential ordering only the
+     * lowest undecided step is open. Lets a module that shows the subject (an exit) admit the escalated approver or a
+     * delegate as well as the person it routed to. False for an unknown instance; no exception.
+     */
+    @Transactional(readOnly = true)
+    public boolean callerMayDecide(UUID instanceId) {
+        UUID tenantId = TenantContext.require();
+        if (instanceId == null) {
+            return false;
+        }
+        Optional<ApprovalInstance> instance = instanceRepository.findByTenantIdAndId(tenantId, instanceId);
+        if (instance.isEmpty() || instance.get().getStatus() != InstanceStatus.PENDING) {
+            return false;
+        }
+        List<ApprovalStep> open =
+                stepRepository.findByTenantIdAndInstanceIdOrderByStepIndexAsc(tenantId, instanceId).stream()
+                        .filter(s -> s.getDecision() == null)
+                        .toList();
+        if (open.isEmpty()) {
+            return false;
+        }
+        boolean sequential = instance.get().getDefinitionId() != null
+                && definitionRepository
+                        .findById(instance.get().getDefinitionId())
+                        .map(d -> d.getStepOrdering() == StepOrdering.SEQUENTIAL)
+                        .orElse(false);
+        int first = open.get(0).getStepIndex();
+        Optional<EmployeeResponse> currentEmployee = employeeService.currentEmployee();
+        boolean hasManage = permissionService != null && permissionService.holds("core.approval.manage");
+        return open.stream()
+                .filter(s -> !sequential || s.getStepIndex() == first)
+                .anyMatch(s -> mayAct(s, currentEmployee, hasManage));
+    }
+
+    /**
+     * The subjects of one flow whose pending step the signed-in caller may decide, in one read of the caller's
+     * pending steps and one of their instances (W-103: the exits list of an escalated approver or a delegate). The
+     * same caller rule as {@link #getPendingSteps}; only pending instances of {@code flowType} on
+     * {@code subjectTable} count.
+     */
+    @Transactional(readOnly = true)
+    public Set<UUID> subjectsCallerMayDecide(ApprovalFlowType flowType, String subjectTable) {
+        UUID tenantId = TenantContext.require();
+        Page<ApprovalStep> steps = pendingForCaller(tenantId, Pageable.unpaged());
+        List<UUID> instanceIds = steps.getContent().stream()
+                .map(ApprovalStep::getInstanceId)
+                .distinct()
+                .toList();
+        if (instanceIds.isEmpty()) {
+            return Set.of();
+        }
+        return instanceRepository.findAllById(instanceIds).stream()
+                .filter(inst -> tenantId.equals(inst.getTenantId()))
+                .filter(inst -> inst.getStatus() == InstanceStatus.PENDING)
+                .filter(inst -> inst.getFlowType() == flowType)
+                .filter(inst -> subjectTable == null || subjectTable.equals(inst.getSubjectTable()))
+                .map(ApprovalInstance::getSubjectId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+    }
+
+    /** The pending steps the caller may decide: their own, plus unassigned ones with {@code core.approval.manage}. */
+    private Page<ApprovalStep> pendingForCaller(UUID tenantId, Pageable pageable) {
+        Optional<EmployeeResponse> currentEmployee = employeeService.currentEmployee();
+        boolean hasManage = permissionService != null && permissionService.holds("core.approval.manage");
+        if (currentEmployee.isPresent()) {
+            UUID empId = currentEmployee.get().id();
+            if (hasManage) {
+                return stepRepository.findPendingForAssigneeOrUnassigned(tenantId, empId, pageable);
+            }
+            return stepRepository.findByTenantIdAndAssigneeEmployeeIdAndDecisionIsNullOrderByCreatedAtAsc(
+                    tenantId, empId, pageable);
+        }
+        if (hasManage) {
+            return stepRepository.findUnassignedPendingSteps(tenantId, pageable);
+        }
+        return Page.empty(pageable);
+    }
+
     private void verifySequentialOrdering(
             UUID tenantId,
             ApprovalStep step,
@@ -525,23 +619,7 @@ public class ApprovalService {
     @Transactional(readOnly = true)
     public Page<ApprovalStepResponse> getPendingSteps(Pageable pageable) {
         UUID tenantId = TenantContext.require();
-        Optional<EmployeeResponse> currentEmployee = employeeService.currentEmployee();
-        boolean hasManage = permissionService != null && permissionService.holds("core.approval.manage");
-
-        Page<ApprovalStep> stepPage;
-        if (currentEmployee.isPresent()) {
-            UUID empId = currentEmployee.get().id();
-            if (hasManage) {
-                stepPage = stepRepository.findPendingForAssigneeOrUnassigned(tenantId, empId, pageable);
-            } else {
-                stepPage = stepRepository.findByTenantIdAndAssigneeEmployeeIdAndDecisionIsNullOrderByCreatedAtAsc(
-                        tenantId, empId, pageable);
-            }
-        } else if (hasManage) {
-            stepPage = stepRepository.findUnassignedPendingSteps(tenantId, pageable);
-        } else {
-            return Page.empty(pageable);
-        }
+        Page<ApprovalStep> stepPage = pendingForCaller(tenantId, pageable);
 
         List<UUID> instanceIds = stepPage.getContent().stream()
                 .map(ApprovalStep::getInstanceId)
@@ -723,6 +801,36 @@ public class ApprovalService {
                         step.setDecidedAt(Instant.now());
                         stepRepository.save(step);
                     }
+                }
+            }
+        });
+    }
+
+    /**
+     * Closes an active instance and its undecided steps with this comment as it stands (W-103): an exit HR
+     * confirmed over a manager who had not answered reads "Confirmed by HR", not "Withdrawn". The outcome is
+     * {@code REJECTED}, as {@link #cancelInstance} leaves it, so a consumer's handler must ignore a subject it has
+     * already moved on. An instance that is not {@code PENDING} is left alone.
+     */
+    @Transactional
+    public void closeInstance(UUID tenantId, UUID instanceId, String comment) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(instanceId, "instanceId must not be null");
+        instanceRepository.findByTenantIdAndId(tenantId, instanceId).ifPresent(instance -> {
+            if (instance.getStatus() != InstanceStatus.PENDING) {
+                return;
+            }
+            Instant now = Instant.now();
+            instance.setStatus(InstanceStatus.REJECTED);
+            instance.setCompletedAt(now);
+            instanceRepository.save(instance);
+            for (ApprovalStep step :
+                    stepRepository.findByTenantIdAndInstanceIdOrderByStepIndexAsc(tenantId, instanceId)) {
+                if (step.getDecision() == null) {
+                    step.setDecision(ApprovalDecision.REJECTED);
+                    step.setComment(comment);
+                    step.setDecidedAt(now);
+                    stepRepository.save(step);
                 }
             }
         });

@@ -65,6 +65,15 @@ describe('actionLinks', () => {
     expect(linkLabelFor('payroll.settlement.start')).toBe('Open the settlement to check its lines');
   });
 
+  it('W-103: a recorded exit opens its page; a resignation opens the portal tab', () => {
+    expect(linkFor('hrms.exit.record', { exitId: 'x 1' })).toBe('/hrms/exits/x%201');
+    expect(linkFor('hrms.exit.record', {})).toBeNull();
+    expect(linkLabelFor('hrms.exit.record')).toBe('Open the exit to confirm it');
+    expect(linkFor('hrms.exit.resign', { exitId: 'x-1' })).toBe('/me/exit');
+    expect(linkFor('hrms.exit.resign', {})).toBeNull();
+    expect(linkLabelFor('hrms.exit.resign')).toBe('Open your resignation');
+  });
+
   it('W-114.29: each HR step opens the screen it mirrors', () => {
     const cases = [
       ['core.leave.allocate', { allocationId: 'a-1' }, '/leave/allocations', 'Open leave allocations'],

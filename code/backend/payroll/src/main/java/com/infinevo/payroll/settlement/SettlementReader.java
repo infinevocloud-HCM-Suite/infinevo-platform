@@ -1,5 +1,6 @@
 package com.infinevo.payroll.settlement;
 
+import com.infinevo.core.exit.ExitSummary;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,4 +18,10 @@ public interface SettlementReader {
 
     /** The settlement of the signed-in employee, once it is {@code APPROVED} or {@code PAID}. */
     SettlementResponse ownSettlement();
+
+    /**
+     * The employee's confirmed exit in HRMS (W-103.4), the facts the start form fills its empty fields from; empty
+     * when there is none or HRMS is absent.
+     */
+    Optional<ExitSummary> exitOf(UUID employeeId);
 }

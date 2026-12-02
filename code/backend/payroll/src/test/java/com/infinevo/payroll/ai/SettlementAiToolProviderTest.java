@@ -459,6 +459,34 @@ class SettlementAiToolProviderTest {
     }
 
     @Test
+    @DisplayName("W-103.4: with a confirmed exit, the proposal takes the last day, reason and notice date from it when"
+            + " the user names none; a named value wins")
+    void proposeFillsFromTheExit() throws Exception {
+        when(settlements.latestForEmployee(asha)).thenReturn(Optional.empty());
+        when(settlements.exitOf(asha))
+                .thenReturn(Optional.of(new com.infinevo.core.exit.ExitSummary(
+                        UUID.randomUUID(),
+                        com.infinevo.core.exit.ExitReason.RETIREMENT,
+                        LocalDate.of(2026, 10, 1),
+                        LAST_DAY,
+                        60,
+                        0,
+                        LocalDate.of(2026, 10, 2))));
+
+        AiToolResult filled = run(start, "{\"employee\":\"Asha Rao\"}");
+        assertThat(filled.ok()).as(String.valueOf(filled.error())).isTrue();
+        assertThat(SettlementStartExecutor.request(proposed.get(proposed.size() - 1)))
+                .isEqualTo(new SettlementRequest(
+                        asha, LAST_DAY, LocalDate.of(2026, 10, 1), SettlementReason.RETIREMENT, null, false));
+
+        AiToolResult named = run(start, "{\"employee\":\"Asha Rao\",\"reason\":\"DEATH\"}");
+        assertThat(named.ok()).as(String.valueOf(named.error())).isTrue();
+        assertThat(SettlementStartExecutor.request(proposed.get(proposed.size() - 1)))
+                .isEqualTo(new SettlementRequest(asha, LAST_DAY, null, SettlementReason.DEATH, null, false));
+        verify(settlements, never()).start(any());
+    }
+
+    @Test
     @DisplayName("Confirm calls start with the stored request and answers the settlement; a refusal is its reason")
     void confirmStarts() throws Exception {
         SettlementRequest r = new SettlementRequest(asha, LAST_DAY, null, SettlementReason.TERMINATION, null, false);

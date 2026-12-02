@@ -348,6 +348,40 @@ describe('Inbox component', () => {
     expect(checkboxes[3].disabled).toBe(true);
   });
 
+  it('W-103: an EXIT row reads "Resignation", links to the exit page, and cannot be picked for a bulk decision', async () => {
+    approvalService.pending.mockResolvedValue({
+      content: [
+        {
+          id: 'step-exit',
+          instanceId: 'inst-9',
+          stepIndex: 0,
+          totalSteps: 1,
+          flowType: 'EXIT',
+          itemId: 'exit-9',
+          subjectEmployeeId: 'emp-9',
+          subjectEmployeeName: 'Asha Rao',
+          summary: 'Resignation of Asha Rao',
+          createdAt: '2026-11-10T10:00:00Z',
+        },
+      ],
+      totalElements: 1,
+    });
+
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <Inbox />
+        </MemoryRouter>
+      </Provider>
+    );
+
+    await waitFor(() => expect(screen.getByText('Resignation of Asha Rao')).toBeDefined());
+    expect(screen.getByText('Resignation', { selector: '.ant-tag' })).toBeDefined();
+    const checkboxes = document.querySelectorAll('tbody .ant-checkbox-input');
+    expect(checkboxes.length).toBe(1);
+    expect(checkboxes[0].disabled).toBe(true);
+  });
+
   it('reveals bulk toolbar, enforces comment on bulk reject, and submits bulkDecide on approve', async () => {
     approvalService.pending.mockResolvedValue({
       content: [

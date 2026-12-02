@@ -1,6 +1,7 @@
 package com.infinevo.payroll.settlement;
 
 import com.infinevo.core.employee.EmployeeService;
+import com.infinevo.core.exit.ExitSummary;
 import com.infinevo.shared.authz.RequiresAction;
 import com.infinevo.shared.entitlement.PlatformModule;
 import com.infinevo.shared.entitlement.RequiresModule;
@@ -54,6 +55,17 @@ public class SettlementController {
     public ResponseEntity<SettlementResponse> start(@RequestBody SettlementRequest request) {
         SettlementResponse created = settlementService.start(request);
         return ResponseEntity.created(URI.create(BASE + "/" + created.id())).body(created);
+    }
+
+    /**
+     * W-103.4: the leaver's confirmed exit, for the start form to fill its empty fields from; {@code 204} when there
+     * is none, or HRMS is absent.
+     */
+    @GetMapping(BASE + "/exit-facts")
+    @RequiresAction("payroll.settlement.manage")
+    public ResponseEntity<ExitSummary> exitFacts(@RequestParam(name = "employeeId") UUID employeeId) {
+        return settlementService.exitOf(employeeId).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent()
+                .build());
     }
 
     @GetMapping(BASE)

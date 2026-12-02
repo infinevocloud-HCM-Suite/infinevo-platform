@@ -466,6 +466,58 @@ class SettlementServiceImplTest {
         verify(actorNames, org.mockito.Mockito.times(1)).displayNames(any());
     }
 
+    @Test
+    @DisplayName("W-103.4: preview fills the empty fields from the confirmed exit, a sent value wins, and the"
+            + " statement says so; with no exit nothing is filled")
+    void previewFillsFromTheExit() {
+        taxIs("0.00");
+        com.infinevo.core.exit.ExitFacts facts = mock(com.infinevo.core.exit.ExitFacts.class);
+        service.setExitFacts(facts);
+        com.infinevo.core.exit.ExitSummary exit = new com.infinevo.core.exit.ExitSummary(
+                UUID.randomUUID(),
+                com.infinevo.core.exit.ExitReason.TERMINATION,
+                LocalDate.of(2025, 7, 22),
+                LAST_DAY,
+                45,
+                2,
+                LocalDate.of(2025, 7, 25));
+        when(facts.confirmedExit(TENANT, EMPLOYEE)).thenReturn(Optional.of(exit));
+
+        SettlementResponse filled = service.preview(new SettlementRequest(EMPLOYEE, null, null, null, null, false));
+        assertThat(filled.lastWorkingDay()).isEqualTo(LAST_DAY);
+        assertThat(filled.noticeGivenOn()).isEqualTo(LocalDate.of(2025, 7, 22));
+        assertThat(filled.reason()).isEqualTo(SettlementReason.TERMINATION);
+        assertThat(filled.requiredNoticeDays()).isEqualTo(45);
+        assertThat(filled.notes()).first().isEqualTo("Filled from the exit confirmed on 25 July 2025.");
+
+        // A value the request sends wins over the exit's.
+        SettlementResponse mixed = service.preview(new SettlementRequest(
+                EMPLOYEE, LocalDate.of(2025, 8, 10), null, SettlementReason.RESIGNATION, 30, false));
+        assertThat(mixed.lastWorkingDay()).isEqualTo(LocalDate.of(2025, 8, 10));
+        assertThat(mixed.reason()).isEqualTo(SettlementReason.RESIGNATION);
+        assertThat(mixed.requiredNoticeDays()).isEqualTo(30);
+        assertThat(mixed.noticeGivenOn()).isEqualTo(LocalDate.of(2025, 7, 22));
+
+        // Nothing to fill: no note.
+        SettlementResponse full = service.preview(new SettlementRequest(
+                EMPLOYEE, LAST_DAY, LocalDate.of(2025, 7, 1), SettlementReason.RESIGNATION, 30, false));
+        assertThat(full.notes()).noneMatch(n -> n.startsWith("Filled from the exit"));
+
+        when(facts.confirmedExit(TENANT, EMPLOYEE)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.preview(new SettlementRequest(EMPLOYEE, null, null, null, null, false)))
+                .isInstanceOf(SettlementValidationException.class);
+        assertThat(service.exitOf(EMPLOYEE)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("W-103.4: with no exit port (HRMS absent) start and preview work as before and exitOf is empty")
+    void noExitPort() {
+        taxIs("0.00");
+        assertThat(service.exitOf(EMPLOYEE)).isEmpty();
+        assertThatThrownBy(() -> service.preview(new SettlementRequest(EMPLOYEE, null, null, null, null, false)))
+                .isInstanceOf(SettlementValidationException.class);
+    }
+
     private FnfSettlementLine storedTds() {
         return stored.stream()
                 .filter(line -> line.getCode() == SettlementLineCode.FINAL_TDS)

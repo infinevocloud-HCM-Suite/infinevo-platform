@@ -32,6 +32,9 @@ const LINKS = {
   // W-90: the draft the helper started, to check its lines.
   'payroll.settlement.start': (result) =>
     result.settlementId ? '/payroll/settlements/' + encodeURIComponent(result.settlementId) : null,
+  // W-103: the exit HR now confirms on its page; the employee's resignation on the portal tab.
+  'hrms.exit.record': (result) => (result.exitId ? '/hrms/exits/' + encodeURIComponent(result.exitId) : null),
+  'hrms.exit.resign': (result) => (result.exitId ? '/me/exit' : null),
   // HR steps (W-114.29): the screen the step mirrors.
   'core.leave.allocate': listOnce('allocationId', '/leave/allocations'),
   'core.wfh.allocate': listOnce('allocationId', '/wfh/allocations'),
@@ -58,6 +61,8 @@ const LABELS = {
   'core.user.invite': 'Open users and invitations',
   'payroll.bank_file_template.create': 'Open bank file templates',
   'payroll.settlement.start': 'Open the settlement to check its lines',
+  'hrms.exit.record': 'Open the exit to confirm it',
+  'hrms.exit.resign': 'Open your resignation',
   'core.leave.allocate': 'Open leave allocations',
   'core.wfh.allocate': 'Open work from home allocations',
   'core.approval.delegate_create': 'Open delegations',

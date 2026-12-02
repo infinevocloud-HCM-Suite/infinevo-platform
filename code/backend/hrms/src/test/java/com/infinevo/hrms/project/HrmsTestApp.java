@@ -53,6 +53,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
             "com.infinevo.hrms.navigation",
             "com.infinevo.hrms.overtime",
             "com.infinevo.hrms.dashboard",
+            "com.infinevo.hrms.exit",
             "com.infinevo.core.approval",
             "com.infinevo.core.authz",
             "com.infinevo.core.overtime",
@@ -73,6 +74,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
             "com.infinevo.hrms.project",
             "com.infinevo.hrms.attendance",
             "com.infinevo.hrms.timesheet",
+            "com.infinevo.hrms.exit",
             "com.infinevo.core.approval",
             "com.infinevo.core.authz",
             "com.infinevo.core.employee",
@@ -88,6 +90,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
             "com.infinevo.hrms.project",
             "com.infinevo.hrms.attendance",
             "com.infinevo.hrms.timesheet",
+            "com.infinevo.hrms.exit",
             "com.infinevo.core.approval",
             "com.infinevo.core.authz",
             "com.infinevo.core.overtime",
@@ -95,7 +98,14 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
             "com.infinevo.shared.audit",
             "com.infinevo.shared.identity"
         })
-@Import({RedisConfig.class, UserProfileSyncService.class, AuditWriter.class, AuditIntegratorConfig.class})
+// ActorNameService (W-103): the exit page names who confirmed, cancelled or ticked; it reads shared's user accounts.
+@Import({
+    RedisConfig.class,
+    UserProfileSyncService.class,
+    AuditWriter.class,
+    AuditIntegratorConfig.class,
+    com.infinevo.core.user.ActorNameService.class
+})
 public class HrmsTestApp {
 
     public static final ThreadLocal<EmployeeResponse> CURRENT_EMPLOYEE = new ThreadLocal<>();
@@ -105,6 +115,59 @@ public class HrmsTestApp {
     public static final Map<UUID, Set<PlatformModule>> ENTITLED = new ConcurrentHashMap<>();
 
     public static final ThreadLocal<java.time.Clock> CUSTOM_CLOCK = new ThreadLocal<>();
+
+    /** W-103: the notice period on each employee's employment terms, as core's employment section would answer. */
+    public static final Map<UUID, Integer> NOTICE_DAYS = new ConcurrentHashMap<>();
+
+    /** W-103: the final settlement payroll would report for an employee (the {@code FinalSettlementFacts} port). */
+    public static final Map<UUID, com.infinevo.core.exit.FinalSettlementFacts.FinalSettlement> SETTLEMENTS =
+            new ConcurrentHashMap<>();
+
+    /** W-103.3: one call to {@code EmployeeService.terminate}, as the stand-in received it. */
+    public record Termination(UUID employeeId, LocalDate date, String reason, String remarks, String actor) {}
+
+    /** Every {@code terminate} call the stand-in received, in order. */
+    public static final List<Termination> TERMINATIONS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /**
+     * Stand-in for core's employment section (W-103): {@code find} answers the notice period from
+     * {@link #NOTICE_DAYS}, as {@code PayrollTestApp} does for W-90.
+     */
+    @Bean
+    public com.infinevo.core.employee.detail.EmployeeEmploymentService employeeEmploymentService() {
+        com.infinevo.core.employee.detail.EmployeeEmploymentService service =
+                org.mockito.Mockito.mock(com.infinevo.core.employee.detail.EmployeeEmploymentService.class);
+        org.mockito.Mockito.when(service.find(org.mockito.ArgumentMatchers.any(UUID.class)))
+                .thenAnswer(invocation -> {
+                    UUID employeeId = invocation.getArgument(0);
+                    Integer days = NOTICE_DAYS.get(employeeId);
+                    if (days == null) {
+                        return Optional.empty();
+                    }
+                    return Optional.of(new com.infinevo.core.employee.detail.EmployeeEmploymentResponse(
+                            UUID.randomUUID(),
+                            TenantContext.require(),
+                            employeeId,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            days,
+                            Instant.now(),
+                            Instant.now()));
+                });
+        return service;
+    }
+
+    /** Stand-in for payroll's settlement port (W-103): answers from {@link #SETTLEMENTS}. */
+    @Bean
+    public com.infinevo.core.exit.FinalSettlementFacts finalSettlementFacts() {
+        return (tenantId, employeeId) -> Optional.ofNullable(SETTLEMENTS.get(employeeId));
+    }
 
     @Bean
     public java.time.Clock clock() {
@@ -474,6 +537,72 @@ public class HrmsTestApp {
             @Override
             public EmployeeResponse create(EmployeeRequest request) {
                 throw new UnsupportedOperationException();
+            }
+
+            /**
+             * W-103.3: records the call, writes the termination to {@code core.employee} as core's implementation
+             * would, and leaves an employee already terminated untouched. A test employee in
+             * {@link #EXTRA_EMPLOYEES} is updated there too.
+             */
+            @Override
+            public EmployeeResponse terminate(
+                    UUID id, LocalDate terminationDate, String reason, String remarks, String actor) {
+                EmployeeResponse current = get(id);
+                if (current.status() == EmploymentStatus.TERMINATED) {
+                    return current;
+                }
+                TERMINATIONS.add(new Termination(id, terminationDate, reason, remarks, actor));
+                UUID tenantId = TenantContext.require();
+                new org.springframework.jdbc.core.JdbcTemplate(dataSource)
+                        .update(
+                                "UPDATE core.employee SET status = 'TERMINATED', termination_date = ?, "
+                                        + "termination_reason = ?, termination_remarks = ? "
+                                        + "WHERE tenant_id = ? AND id = ?",
+                                terminationDate,
+                                reason,
+                                remarks,
+                                tenantId,
+                                id);
+                EmployeeResponse terminated = new EmployeeResponse(
+                        current.id(),
+                        current.tenantId(),
+                        current.employeeNumber(),
+                        current.firstName(),
+                        current.middleName(),
+                        current.lastName(),
+                        current.gender(),
+                        current.dateOfJoining(),
+                        terminationDate,
+                        EmploymentStatus.TERMINATED,
+                        current.workEmail(),
+                        current.mobile(),
+                        current.portalEnabled(),
+                        current.userAccountId(),
+                        current.departmentId(),
+                        current.designationId(),
+                        current.workLocationId(),
+                        current.createdAt(),
+                        Instant.now(),
+                        reason,
+                        remarks);
+                if (EXTRA_EMPLOYEES.containsKey(id)) {
+                    EXTRA_EMPLOYEES.put(id, terminated);
+                }
+                return terminated;
+            }
+
+            /** W-103: the exit views name leavers in one batch; read through {@link #get} for each id. */
+            @Override
+            public Map<UUID, EmployeeResponse> findByIdInIncludingDeleted(java.util.Collection<UUID> ids) {
+                Map<UUID, EmployeeResponse> found = new java.util.HashMap<>();
+                for (UUID id : ids) {
+                    try {
+                        found.put(id, get(id));
+                    } catch (EmployeeService.NotFoundException e) {
+                        // absent, as core's batch read leaves it
+                    }
+                }
+                return found;
             }
 
             @Override

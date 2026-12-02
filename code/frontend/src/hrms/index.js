@@ -58,6 +58,13 @@ const LossOfPayLog = lazy(() =>
   import('./lossofpay/LossOfPayLog.jsx').then((m) => ({ default: m.LossOfPayLog }))
 );
 const MyWork = lazy(() => import('./projects/MyWork.jsx').then((m) => ({ default: m.MyWork })));
+// W-103.6: the exit process.
+const ExitList = lazy(() => import('./exit/ExitList.jsx').then((m) => ({ default: m.ExitList })));
+const ExitRecord = lazy(() => import('./exit/ExitRecord.jsx').then((m) => ({ default: m.ExitRecord })));
+const ExitPage = lazy(() => import('./exit/ExitPage.jsx').then((m) => ({ default: m.ExitPage })));
+const ExitLetterPage = lazy(() => import('./exit/ExitLetter.jsx').then((m) => ({ default: m.ExitLetterPage })));
+const ExitSettings = lazy(() => import('./exit/ExitSettings.jsx').then((m) => ({ default: m.ExitSettings })));
+const MyExitPanel = lazy(() => import('./exit/MyExitPanel.jsx').then((m) => ({ default: m.MyExitPanel })));
 
 // HRMS module entry point (W-45 §5, W-48.2 §5). The week grid sits beneath `/hrms/timesheets`, the menu path
 // the feed carries (`hrms.timesheets`), so it mounts with it.
@@ -88,13 +95,24 @@ export const routes = [
   { path: '/hrms/overtime-requests/:id', mountWith: ['/approvals', '/hrms/overtime-requests/all'], element: React.createElement(OvertimeDetail) },
   // D-140: HR's manual loss of pay (feed `hrms.loss_of_pay`).
   { path: '/hrms/loss-of-pay', element: React.createElement(LossOfPayLog) },
+  // W-103.6: exits (feed `hrms.exits`) with the record form, the exit page and its letters beneath; `/new` before
+  // `/:id`. The exit page also mounts with the approvals inbox, which links a resignation to it (as D-72 does).
+  { path: '/hrms/exits', element: React.createElement(ExitList) },
+  { path: '/hrms/exits/new', element: React.createElement(ExitRecord) },
+  { path: '/hrms/exits/:id', mountWith: ['/approvals'], element: React.createElement(ExitPage) },
+  { path: '/hrms/exits/:id/letters/:kind', element: React.createElement(ExitLetterPage) },
+  { path: '/hrms/exit-settings', element: React.createElement(ExitSettings) },
 ];
 
 export const reducers = {};
 
 // Components the `/me` portal mounts by panel code (W-48.2 §5). Lazy, so the portal renders them inside its
 // Suspense boundary, as for payroll's.
-export const portalPanels = [{ code: 'timesheet', component: MyTimesheetPanel }];
+export const portalPanels = [
+  { code: 'timesheet', component: MyTimesheetPanel },
+  // W-103.6: the employee's Resignation tab.
+  { code: 'exit', component: MyExitPanel },
+];
 
 // W-123 §3: the portal's Home tab mounts the clock card. The portal reaches hrms only through this file.
 export { ClockCard } from './attendance/ClockCard.jsx';

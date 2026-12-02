@@ -53,7 +53,7 @@ class HrmsNavigationTest {
     }
 
     @Test
-    @DisplayName("HRMS contributes dashboard plus thirteen group items, as the specs' tables say")
+    @DisplayName("HRMS contributes dashboard plus fifteen group items, as the specs' tables say")
     void groupItemsPlusDashboard() {
         assertItem(
                 HrmsNavigation.DASHBOARD,
@@ -62,7 +62,7 @@ class HrmsNavigationTest {
                 "/hrms/dashboard",
                 "/api/v1/hrms/dashboard",
                 "hrms.project.read_own");
-        assertThat(items).hasSize(13);
+        assertThat(items).hasSize(15);
         assertItem(
                 items.get(0),
                 "hrms.timesheets",
@@ -155,6 +155,29 @@ class HrmsNavigationTest {
                 "/api/v1/pay-inputs",
                 "core.pay_input.write");
         assertThat(items.get(12)).isSameAs(HrmsNavigation.LOSS_OF_PAY);
+    }
+
+    @Test
+    @DisplayName("W-103.6: Exits for HR or a manager and Exit settings for HR close the group, each a guarded GET")
+    void exitItems() {
+        assertItem(
+                items.get(13), "hrms.exits", "nav.hrms.exits", "/hrms/exits", "/api/v1/hrms/exits", "hrms.exit.read");
+        assertThat(HrmsNavigation.EXITS.anyOf()).containsExactly("hrms.exit.approve");
+        assertItem(
+                items.get(14),
+                "hrms.exit_settings",
+                "nav.hrms.exit_settings",
+                "/hrms/exit-settings",
+                "/api/v1/hrms/exit-settings",
+                "hrms.exit.manage");
+        assertGuardedGet(com.infinevo.hrms.exit.ExitController.class, HrmsNavigation.EXITS);
+        assertGuardedGet(com.infinevo.hrms.exit.ExitSettingController.class, HrmsNavigation.EXIT_SETTINGS);
+        assertThat(HrmsNavigation.EXITS.admits(Set.of("hrms.exit.approve")))
+                .as("manager")
+                .isTrue();
+        assertThat(HrmsNavigation.EXITS.admits(Set.of("hrms.exit.read_own")))
+                .as("employee")
+                .isFalse();
     }
 
     @Test

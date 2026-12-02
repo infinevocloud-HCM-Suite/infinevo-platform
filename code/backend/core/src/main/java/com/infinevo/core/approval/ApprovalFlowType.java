@@ -11,5 +11,7 @@ public enum ApprovalFlowType {
     PROOF_OF_INVESTMENT,
     PAY_RUN,
     TIMESHEET,
-    WORK_FROM_HOME
+    WORK_FROM_HOME,
+    /** W-103: the reporting manager agrees the last working day of a resignation; HR confirms on the exit page. */
+    EXIT
 }

@@ -72,4 +72,10 @@ export const claimService = {
     const res = await apiClient.get('/v1/employees', { params });
     return res.data?.content ?? [];
   },
+
+  /** One employee by id (core's `GET /v1/employees/{id}`), to name a value the search did not return. */
+  async getEmployee(id) {
+    const res = await apiClient.get(`/v1/employees/${encodeURIComponent(id)}`);
+    return res.data;
+  },
 };

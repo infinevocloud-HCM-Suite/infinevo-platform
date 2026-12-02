@@ -15,6 +15,8 @@ export const itemRoutes = {
   // The approval subject is the project entry (W-48.3 §5, TimesheetSubmitService.java:16).
   TIMESHEET: (itemId) => (itemId ? `/hrms/timesheet-review/entries/${itemId}` : null),
   WORK_FROM_HOME: (id) => (id ? '/wfh/requests' : null),
+  // W-103: the subject is the exit (ExitServiceImpl, SubjectRef(employee_exit, exitId)).
+  EXIT: (id) => (id ? `/hrms/exits/${id}` : null),
 };
 
 export function getItemRoute(flowType, itemId) {

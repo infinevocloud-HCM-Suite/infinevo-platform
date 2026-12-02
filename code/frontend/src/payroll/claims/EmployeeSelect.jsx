@@ -7,12 +7,16 @@ import { employeeLabel } from './claimLabels.js';
 /**
  * Employee picker over core's `GET /v1/employees?q=` (W-47.4 §5), shared by the claim list filter,
  * the deduction list filter and the deduction grid. A failed search leaves the options empty; the
- * picker never invents rows.
+ * picker never invents rows. A value the search did not bring back (a deep link such as
+ * `?employeeId=`, or a pick followed by another search) is read by id so the box shows the name,
+ * not the raw id.
  */
 export function EmployeeSelect({ value, onChange, placeholder = 'Search employee', status, style, ariaLabel }) {
   const [options, setOptions] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [chosen, setChosen] = useState(null);
   const seq = useRef(0);
+  const lookedUp = useRef(null);
 
   const search = useCallback(async (q) => {
     const mine = ++seq.current;
@@ -33,15 +37,39 @@ export function EmployeeSelect({ value, onChange, placeholder = 'Search employee
     search('');
   }, [search]);
 
+  useEffect(() => {
+    if (!value || chosen?.value === value || lookedUp.current === value) return undefined;
+    lookedUp.current = value;
+    let live = true;
+    Promise.resolve()
+      .then(() => claimService.getEmployee(value))
+      .then((emp) => {
+        if (live && emp?.id === value) setChosen({ value: emp.id, label: employeeLabel(emp) });
+      })
+      .catch(() => {
+        // Not readable: the box shows what it can, as before.
+      });
+    return () => {
+      live = false;
+      if (lookedUp.current === value) lookedUp.current = null;
+    };
+  }, [value, chosen]);
+
+  const shown =
+    value && chosen?.value === value && !options.some((o) => o.value === value) ? [chosen, ...options] : options;
+
   return (
     <Select
       showSearch
       allowClear
       value={value}
-      onChange={(v) => onChange?.(v ?? undefined)}
+      onChange={(v, option) => {
+        setChosen(v ? { value: v, label: option?.label } : null);
+        onChange?.(v ?? undefined);
+      }}
       onSearch={search}
       filterOption={false}
-      options={options}
+      options={shown}
       loading={loading}
       placeholder={placeholder}
       status={status}

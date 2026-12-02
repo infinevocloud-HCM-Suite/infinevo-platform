@@ -153,6 +153,28 @@ public class HrmsNavigation implements NavigationContributor {
             PlatformModule.HRMS,
             "core.holiday.read");
 
+    /**
+     * Exits (W-103.6): {@code ExitController}'s {@code GET /api/v1/hrms/exits}. HR and the tenant admin see every
+     * exit; a manager sees their direct reports' (the endpoint admits either code).
+     */
+    public static final ItemDefinition EXITS = new ItemDefinition(
+                    "hrms.exits",
+                    "nav.hrms.exits",
+                    "/hrms/exits",
+                    "/api/v1/hrms/exits",
+                    PlatformModule.HRMS,
+                    "hrms.exit.read")
+            .withAnyOf("hrms.exit.approve");
+
+    /** The exit settings (W-103.6): {@code ExitSettingController}'s {@code GET /api/v1/hrms/exit-settings}. */
+    public static final ItemDefinition EXIT_SETTINGS = new ItemDefinition(
+            "hrms.exit_settings",
+            "nav.hrms.exit_settings",
+            "/hrms/exit-settings",
+            "/api/v1/hrms/exit-settings",
+            PlatformModule.HRMS,
+            "hrms.exit.manage");
+
     /** The module's screens, in menu order (excluding top-level dashboard, D-110). */
     public static final List<ItemDefinition> LEAVES = List.of(
             TIMESHEETS,
@@ -167,7 +189,9 @@ public class HrmsNavigation implements NavigationContributor {
             HOLIDAYS,
             REGULARIZATIONS_ALL,
             OVERTIME_ALL,
-            LOSS_OF_PAY);
+            LOSS_OF_PAY,
+            EXITS,
+            EXIT_SETTINGS);
 
     /**
      * The one HRMS menu group (D-34). No action of its own: the feed hides it when every screen inside

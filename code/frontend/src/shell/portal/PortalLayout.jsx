@@ -13,6 +13,7 @@ import {
   HomeOutlined,
   CheckSquareOutlined,
   SolutionOutlined,
+  LogoutOutlined,
 } from '@ant-design/icons';
 import { portalService } from './portalService.js';
 import { MyHome } from './panels/MyHome.jsx';
@@ -39,6 +40,7 @@ const PANEL_ICONS = {
   fbp: <GiftOutlined />,
   onboarding: <CheckSquareOutlined />,
   settlement: <SolutionOutlined />,
+  exit: <LogoutOutlined />,
 };
 
 const PANEL_COMPONENTS = {

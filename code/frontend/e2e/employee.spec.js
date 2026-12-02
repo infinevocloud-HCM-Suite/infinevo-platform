@@ -52,5 +52,7 @@ test.describe(`${ROLE} portal (${ROLES[ROLE].username})`, () => {
     test.info().annotations.push({ type: 'portal tabs', description: labels.join(' | ') });
     expect(labels.some((l) => /profile/i.test(l)), 'a profile tab exists').toBe(true);
     expect(labels.some((l) => /leave/i.test(l)), 'a leave tab exists').toBe(true);
+    // W-103.6: the Resignation tab is opened above like every tab; the loop never presses a button in it.
+    expect(labels.some((l) => /resignation/i.test(l)), 'a resignation tab exists').toBe(true);
   });
 });

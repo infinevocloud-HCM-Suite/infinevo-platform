@@ -1354,6 +1354,64 @@ class SettlementIT extends AbstractIntegrationTest {
                 encashable);
     }
 
+    @Test
+    @DisplayName("W-103.4: the exit-facts endpoint answers the confirmed exit or 204; start fills its empty fields"
+            + " from the exit and the statement says so; a sent value wins")
+    void prefillFromTheExit() throws Exception {
+        UUID leaver = seedLeaver("FNF-EXIT");
+        UUID nobody = seedLeaver("FNF-NOEXIT");
+        com.infinevo.core.exit.ExitSummary exit = new com.infinevo.core.exit.ExitSummary(
+                UUID.randomUUID(),
+                com.infinevo.core.exit.ExitReason.RESIGNATION,
+                NOTICE_GIVEN,
+                LAST_DAY,
+                60,
+                1,
+                LocalDate.of(2025, 7, 24));
+        SettlementServiceImpl impl = org.springframework.test.util.AopTestUtils.getTargetObject(settlementService);
+        impl.setExitFacts((tenantId, employeeId) -> TENANT_A.equals(tenantId) && leaver.equals(employeeId)
+                ? java.util.Optional.of(exit)
+                : java.util.Optional.empty());
+        try {
+            mvc.perform(get(BASE + "/exit-facts").param("employeeId", leaver.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.lastWorkingDay").value(LAST_DAY.toString()))
+                    .andExpect(jsonPath("$.reason").value("RESIGNATION"))
+                    .andExpect(jsonPath("$.clearancePending").value(1));
+            mvc.perform(get(BASE + "/exit-facts").param("employeeId", nobody.toString()))
+                    .andExpect(status().isNoContent());
+
+            // Preview with only the employee: every header field comes from the exit, nothing is saved.
+            mvc.perform(post(BASE + "/preview")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"employeeId\":\"" + leaver + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.lastWorkingDay").value(LAST_DAY.toString()))
+                    .andExpect(jsonPath("$.noticeGivenOn").value(NOTICE_GIVEN.toString()))
+                    .andExpect(jsonPath("$.reason").value("RESIGNATION"))
+                    .andExpect(jsonPath("$.requiredNoticeDays").value(60))
+                    .andExpect(jsonPath("$.notes[0]").value("Filled from the exit confirmed on 24 July 2025."));
+            assertThat(count("SELECT count(*) FROM payroll.fnf_settlement")).isZero();
+
+            // Start: the reason sent wins; the rest is filled.
+            mvc.perform(post(BASE)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"employeeId\":\"" + leaver + "\",\"reason\":\"RETIREMENT\"}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.lastWorkingDay").value(LAST_DAY.toString()))
+                    .andExpect(jsonPath("$.reason").value("RETIREMENT"))
+                    .andExpect(jsonPath("$.noticeGivenOn").value(NOTICE_GIVEN.toString()));
+
+            // No exit and no last day: still the 400 it always was.
+            mvc.perform(post(BASE + "/preview")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"employeeId\":\"" + nobody + "\"}"))
+                    .andExpect(status().isBadRequest());
+        } finally {
+            impl.setExitFacts(null);
+        }
+    }
+
     private UUID seedLeaver(String number) throws SQLException {
         UUID employee = PayRunTestSchema.insertEmployee(TENANT_A, number, JOINED, "ACTIVE", null);
         PayRunTestSchema.insertBank(TENANT_A, employee);

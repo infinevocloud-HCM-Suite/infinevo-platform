@@ -35,6 +35,12 @@ const FLOW_TYPE_COLORS = {
   PAY_RUN: 'geekblue',
   TIMESHEET: 'magenta',
   WORK_FROM_HOME: 'cyan',
+  EXIT: 'volcano',
+};
+
+/** Flow types whose name in the inbox is not the humanized key (W-103: EXIT is a resignation). */
+const FLOW_TYPE_LABELS = {
+  EXIT: 'Resignation',
 };
 
 const formatSummary = (str) => {
@@ -46,6 +52,7 @@ const formatSummary = (str) => {
 const FILTER_LOAD_SIZE = 100;
 
 const MAX_BULK_SIZE = 50;
+// EXIT (W-103) is left out on purpose: a resignation's last working day is agreed one at a time.
 const BULK_FLOW_TYPES = new Set([
   'LEAVE',
   'WORK_FROM_HOME',
@@ -180,7 +187,7 @@ export function Inbox() {
       width: 160,
       render: (flowType) => {
         const type = flowType || 'GENERAL';
-        return <Tag color={FLOW_TYPE_COLORS[type] || 'default'}>{humanize(type)}</Tag>;
+        return <Tag color={FLOW_TYPE_COLORS[type] || 'default'}>{FLOW_TYPE_LABELS[type] || humanize(type)}</Tag>;
       },
     },
     {

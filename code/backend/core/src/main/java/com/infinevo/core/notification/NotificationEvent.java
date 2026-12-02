@@ -44,7 +44,12 @@ public enum NotificationEvent {
      * (legacy {@code NotificationSchedularServiceImpl.java:677}). The audience supplies {@code week_start} and
      * {@code late_employees}; the sweep supplies the name.
      */
-    TIMESHEET_ESCALATION("employee_name", "week_start", "late_employees");
+    TIMESHEET_ESCALATION("employee_name", "week_start", "late_employees"),
+    /**
+     * W-103.2. To HR, the tenant admin and the payroll officer, once: every clearance item of a leaver's exit is
+     * done or waived. {@code employee_name} is the recipient, {@code leaver_name} the person leaving.
+     */
+    EXIT_CLEARED("employee_name", "leaver_name", "last_working_day");
 
     private final Set<String> placeholders;
 

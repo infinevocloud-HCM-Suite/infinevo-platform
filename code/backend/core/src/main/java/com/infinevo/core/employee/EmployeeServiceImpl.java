@@ -287,6 +287,37 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     @Transactional
+    public EmployeeResponse terminate(UUID id, LocalDate terminationDate, String reason, String remarks, String actor) {
+        Employee employee = require(id);
+        if (employee.getStatus() == EmploymentStatus.TERMINATED) {
+            // W-103.3: someone already marked them as left by hand; the record is not touched.
+            return EmployeeResponse.from(employee);
+        }
+        Map<String, String> errors = new java.util.LinkedHashMap<>();
+        if (terminationDate == null) {
+            errors.put("terminationDate", "terminationDate is required");
+        } else if (employee.getDateOfJoining() != null && terminationDate.isBefore(employee.getDateOfJoining())) {
+            errors.put("terminationDate", "terminationDate cannot precede dateOfJoining");
+        }
+        String cleanReason = optional(errors, "terminationReason", reason, MAX_TERMINATION_REASON);
+        String cleanRemarks = optional(errors, "terminationRemarks", remarks, MAX_TERMINATION_REMARKS);
+        if (!errors.isEmpty()) {
+            throw new ValidationException(errors);
+        }
+        String who = actor == null || actor.isBlank()
+                ? currentActor()
+                : (actor.length() > MAX_NAME ? actor.substring(0, MAX_NAME) : actor);
+        employee.terminate(terminationDate, cleanReason, cleanRemarks, who);
+        EmployeeResponse saved = EmployeeResponse.from(save(employee, employee.getEmployeeNumber()));
+        if (publisher != null) {
+            // In this transaction, as update does (W-73.6): payroll's listener commits or rolls back with it.
+            publisher.publishEvent(new EmployeeTerminatedEvent(saved.tenantId(), saved.id(), saved.terminationDate()));
+        }
+        return saved;
+    }
+
+    @Override
+    @Transactional
     public void delete(UUID id) {
         Employee employee = require(id);
         employee.markDeleted(currentActor());

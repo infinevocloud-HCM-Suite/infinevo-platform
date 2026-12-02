@@ -41,6 +41,16 @@ describe('settlementService (W-90 §9)', () => {
     expect(apiClient.post).toHaveBeenLastCalledWith('/v1/payroll/settlements/s1/approve');
   });
 
+  it('exitFacts() asks for the confirmed exit and reads a 204 as none (W-103.4)', async () => {
+    apiClient.get.mockResolvedValueOnce({ status: 200, data: { exitId: 'x1', reason: 'RESIGNATION' } });
+    expect(await settlementService.exitFacts('e1')).toEqual({ exitId: 'x1', reason: 'RESIGNATION' });
+    expect(apiClient.get).toHaveBeenLastCalledWith('/v1/payroll/settlements/exit-facts', {
+      params: { employeeId: 'e1' },
+    });
+    apiClient.get.mockResolvedValueOnce({ status: 204, data: '' });
+    expect(await settlementService.exitFacts('e1')).toBeNull();
+  });
+
   it('lists with the status only when one is chosen', async () => {
     apiClient.get.mockResolvedValue({ data: [{ id: 's1' }] });
 

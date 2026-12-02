@@ -7,7 +7,7 @@ import { settlementService } from './settlementService.js';
 import { draftSettlement } from './settlementFixtures.js';
 
 vi.mock('./settlementService.js', () => ({
-  settlementService: { preview: vi.fn(), start: vi.fn() },
+  settlementService: { preview: vi.fn(), start: vi.fn(), exitFacts: vi.fn() },
 }));
 
 // The picker searches core's employees; here it is a plain box that takes the id.
@@ -18,9 +18,9 @@ vi.mock('../claims/EmployeeSelect.jsx', () => ({
   ),
 }));
 
-const renderStart = () =>
+const renderStart = (path = '/payroll/settlements/new') =>
   render(
-    <MemoryRouter initialEntries={['/payroll/settlements/new']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/payroll/settlements/new" element={<SettlementStart />} />
         <Route path="/payroll/settlements/:id" element={<div>Settlement detail</div>} />
@@ -66,6 +66,7 @@ describe('SettlementStart (W-90.4)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(useCanModule, 'useCan').mockReturnValue(true);
+    settlementService.exitFacts.mockResolvedValue(null);
   });
 
   it('offers the five reasons in words and explains the optional fields', async () => {
@@ -169,5 +170,92 @@ describe('SettlementStart (W-90.4)', () => {
 
     expect(screen.getByText('You do not have permission to start a settlement.')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Start settlement' })).toBeNull();
+  });
+
+  describe('filled from the exit (W-103.4)', () => {
+    const EXIT = {
+      exitId: 'exit-1',
+      reason: 'RESIGNATION',
+      noticeDate: '2026-11-01',
+      lastWorkingDay: '2026-11-30',
+      requiredNoticeDays: 30,
+      clearancePending: 2,
+      confirmedOn: '2026-11-02',
+    };
+
+    it('picking the employee fills the empty fields and says so, with the clearance still pending', async () => {
+      settlementService.exitFacts.mockResolvedValue(EXIT);
+      renderStart();
+
+      fireEvent.change(screen.getByLabelText('Employee'), { target: { value: 'emp-1' } });
+
+      await waitFor(() => expect(screen.getByTestId('settlement-exit-filled')).toBeDefined());
+      expect(settlementService.exitFacts).toHaveBeenCalledWith('emp-1');
+      await waitFor(() => expect(screen.getByPlaceholderText('Last working day').value).toBe('30 Nov 2026'));
+      expect(screen.getByPlaceholderText('Notice given on').value).toBe('01 Nov 2026');
+      expect(screen.getByTestId('settlement-clearance-pending').textContent).toContain('Clearance pending: 2 items');
+    });
+
+    it('arriving with ?employeeId= fills from the exit; a value already chosen is kept', async () => {
+      settlementService.exitFacts.mockResolvedValue({ ...EXIT, clearancePending: 0 });
+      renderStart('/payroll/settlements/new?employeeId=emp-1');
+
+      await waitFor(() => expect(screen.getByTestId('settlement-exit-filled')).toBeDefined());
+      expect(settlementService.exitFacts).toHaveBeenCalledWith('emp-1');
+      expect(screen.getByLabelText('Employee').value).toBe('emp-1');
+      expect(screen.queryByTestId('settlement-clearance-pending')).toBeNull();
+    });
+
+    it('does not overwrite a field the user filled first', async () => {
+      settlementService.exitFacts.mockResolvedValue(EXIT);
+      renderStart();
+      pickDate('Last working day', '15 Dec 2026');
+
+      fireEvent.change(screen.getByLabelText('Employee'), { target: { value: 'emp-1' } });
+
+      await waitFor(() => expect(screen.getByTestId('settlement-exit-filled')).toBeDefined());
+      await waitFor(() => expect(screen.getByPlaceholderText('Notice given on').value).toBe('01 Nov 2026'));
+      expect(screen.getByPlaceholderText('Last working day').value).toBe('15 Dec 2026');
+    });
+
+    it('switching employee clears what the first exit filled, keeps what the user typed, and refills', async () => {
+      settlementService.exitFacts.mockImplementation(async (id) =>
+        id === 'emp-1'
+          ? EXIT
+          : id === 'emp-2'
+            ? { ...EXIT, exitId: 'exit-2', noticeDate: null, lastWorkingDay: '2026-12-31', clearancePending: 0 }
+            : null
+      );
+      renderStart();
+      fireEvent.change(screen.getByLabelText('Employee'), { target: { value: 'emp-1' } });
+      await waitFor(() => expect(screen.getByPlaceholderText('Notice given on').value).toBe('01 Nov 2026'));
+      await waitFor(() => expect(screen.getByPlaceholderText('Last working day').value).toBe('30 Nov 2026'));
+      // The user overrides one exit-filled field and types the notice days.
+      pickDate('Notice given on', '05 Nov 2026');
+
+      fireEvent.change(screen.getByLabelText('Employee'), { target: { value: 'emp-2' } });
+
+      await waitFor(() => expect(screen.getByPlaceholderText('Last working day').value).toBe('31 Dec 2026'));
+      expect(settlementService.exitFacts).toHaveBeenLastCalledWith('emp-2');
+      expect(screen.getByPlaceholderText('Notice given on').value).toBe('05 Nov 2026');
+      expect(screen.getByTestId('settlement-exit-filled')).toBeDefined();
+      expect(screen.queryByTestId('settlement-clearance-pending')).toBeNull();
+
+      // An employee with no exit: the second exit's values go, the note goes, the typed date stays.
+      fireEvent.change(screen.getByLabelText('Employee'), { target: { value: 'emp-3' } });
+
+      await waitFor(() => expect(settlementService.exitFacts).toHaveBeenLastCalledWith('emp-3'));
+      await waitFor(() => expect(screen.getByPlaceholderText('Last working day').value).toBe(''));
+      expect(screen.getByPlaceholderText('Notice given on').value).toBe('05 Nov 2026');
+      expect(screen.queryByTestId('settlement-exit-filled')).toBeNull();
+    });
+
+    it('with no confirmed exit nothing is filled and nothing is said', async () => {
+      renderStart();
+      fireEvent.change(screen.getByLabelText('Employee'), { target: { value: 'emp-1' } });
+      await waitFor(() => expect(settlementService.exitFacts).toHaveBeenCalledWith('emp-1'));
+      expect(screen.queryByTestId('settlement-exit-filled')).toBeNull();
+      expect(screen.getByPlaceholderText('Last working day').value).toBe('');
+    });
   });
 });

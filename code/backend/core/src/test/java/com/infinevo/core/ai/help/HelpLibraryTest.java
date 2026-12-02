@@ -57,7 +57,10 @@ class HelpLibraryTest {
                         "/payroll/settings/pay-schedule",
                         "/payroll/settings/epf",
                         "/payroll/settings/esi",
-                        "/payroll/settings/professional-tax");
+                        "/payroll/settings/professional-tax",
+                        // W-103.6: the record-an-exit form and the Resignation tab.
+                        "/hrms/exits/new",
+                        "/me/exit");
         assertThat(library.all()).allSatisfy(a -> {
             assertThat(a.body().length()).isLessThanOrEqualTo(HelpLibrary.MAX_BODY);
             assertThat(a.roles()).isNotEmpty();

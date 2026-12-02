@@ -99,6 +99,18 @@ public final class HrmsProjectTestSchema {
                 try (var drop = conn.createStatement()) {
                     drop.execute("DROP INDEX IF EXISTS hrms.uk_tte_tenant_entry_task");
                 }
+                if (!tableExists(conn, "hrms", "employee_exit")) {
+                    // W-103: the exit actions, their grants and the EXIT approval definition (seeded for each tenant
+                    // inserted from now on by the trigger), the exit table, and the clearance and settings tables
+                    // with their seeded defaults.
+                    for (String script : new String[] {
+                        "core/V289__exit_permissions.sql",
+                        "hrms/V288__employee_exit.sql",
+                        "hrms/V290__exit_clearance.sql"
+                    }) {
+                        executeResource(conn, "db/migration/" + script);
+                    }
+                }
                 if (!tableExists(conn, "core", "overtime_request")) {
                     // W-40.6: core's overtime and pay input ledger, the hrms.overtime.request code, and the grant list
                     // that gives it to employee (V139 supersedes V135's copy of core.seed_system_roles).

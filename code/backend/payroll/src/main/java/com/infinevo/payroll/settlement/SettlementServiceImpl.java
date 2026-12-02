@@ -2,6 +2,8 @@ package com.infinevo.payroll.settlement;
 
 import com.infinevo.core.employee.EmployeeResponse;
 import com.infinevo.core.employee.EmployeeService;
+import com.infinevo.core.exit.ExitFacts;
+import com.infinevo.core.exit.ExitSummary;
 import com.infinevo.core.leave.LeaveConsumptionService;
 import com.infinevo.core.leave.LeaveEncashmentResult;
 import com.infinevo.core.payinput.PayInputKind;
@@ -160,9 +162,89 @@ public class SettlementServiceImpl implements SettlementService {
         this.companyReader = companyReader;
     }
 
+    /**
+     * W-103.4: the leaver's confirmed exit in HRMS, through core's port. Setter-injected and optional; {@code null}
+     * (no HRMS in the build, or a unit test) fills nothing.
+     */
+    private ExitFacts exitFacts;
+
+    @Autowired(required = false)
+    void setExitFacts(ExitFacts exitFacts) {
+        this.exitFacts = exitFacts;
+    }
+
     @Override
-    public SettlementResponse preview(SettlementRequest request) {
+    public Optional<ExitSummary> exitOf(UUID employeeId) {
         UUID tenantId = TenantContext.require();
+        if (employeeId == null || exitFacts == null) {
+            return Optional.empty();
+        }
+        return exitFacts.confirmedExit(tenantId, employeeId);
+    }
+
+    /**
+     * The request with the fields it leaves empty filled from the confirmed exit (W-103.4): last working day, notice
+     * date, reason and notice days. A value the request sends wins. The exit is returned beside it when it filled
+     * anything, so the statement can say so.
+     */
+    private Filled fillFromExit(SettlementRequest request) {
+        if (request == null || request.employeeId() == null || exitFacts == null) {
+            return new Filled(request, null);
+        }
+        Optional<ExitSummary> found = exitFacts.confirmedExit(TenantContext.require(), request.employeeId());
+        if (found.isEmpty()) {
+            return new Filled(request, null);
+        }
+        ExitSummary exit = found.get();
+        boolean any = (request.lastWorkingDay() == null && exit.lastWorkingDay() != null)
+                || (request.noticeGivenOn() == null && exit.noticeDate() != null)
+                || (request.reason() == null && exit.reason() != null)
+                || (request.requiredNoticeDays() == null && exit.requiredNoticeDays() != null);
+        if (!any) {
+            return new Filled(request, null);
+        }
+        SettlementRequest filled = new SettlementRequest(
+                request.employeeId(),
+                request.lastWorkingDay() != null ? request.lastWorkingDay() : exit.lastWorkingDay(),
+                request.noticeGivenOn() != null ? request.noticeGivenOn() : exit.noticeDate(),
+                request.reason() != null ? request.reason() : toSettlementReason(exit.reason()),
+                request.requiredNoticeDays() != null ? request.requiredNoticeDays() : exit.requiredNoticeDays(),
+                request.salaryHeld());
+        return new Filled(filled, exit);
+    }
+
+    /** Core's exit reason as payroll's: the same five names (W-103 §5). */
+    static SettlementReason toSettlementReason(com.infinevo.core.exit.ExitReason reason) {
+        return reason == null ? null : SettlementReason.valueOf(reason.name());
+    }
+
+    /** The note on the statement of a settlement filled from the exit. */
+    static String filledNote(ExitSummary exit) {
+        return exit.confirmedOn() == null
+                ? "Filled from the confirmed exit."
+                : "Filled from the exit confirmed on " + exit.confirmedOn().format(DAY) + ".";
+    }
+
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
+
+    private record Filled(SettlementRequest request, ExitSummary exit) {}
+
+    /** Puts the "filled from the exit" note first on the draft's notes. */
+    private static void noteFilled(FnfSettlement settlement, ExitSummary exit) {
+        if (exit == null) {
+            return;
+        }
+        List<String> notes = new ArrayList<>();
+        notes.add(filledNote(exit));
+        notes.addAll(SettlementJson.readNotes(settlement.getDraftNotes()));
+        settlement.setDraftNotes(SettlementJson.write(notes));
+    }
+
+    @Override
+    public SettlementResponse preview(SettlementRequest original) {
+        UUID tenantId = TenantContext.require();
+        Filled filled = fillFromExit(original);
+        SettlementRequest request = filled.request();
         EmployeeResponse employee = validate(request, request == null ? null : request.employeeId());
         String actor = SettlementActor.current();
 
@@ -170,12 +252,15 @@ public class SettlementServiceImpl implements SettlementService {
         applyHeader(settlement, request, Boolean.TRUE.equals(request.salaryHeld()));
         List<FnfSettlementLine> lines = new ArrayList<>();
         redraft(settlement, employee, lines, new ArrayList<>(), actor);
+        noteFilled(settlement, filled.exit());
         return toResponse(settlement, employee, lines, false);
     }
 
     @Override
-    public SettlementResponse start(SettlementRequest request) {
+    public SettlementResponse start(SettlementRequest original) {
         UUID tenantId = TenantContext.require();
+        Filled filled = fillFromExit(original);
+        SettlementRequest request = filled.request();
         EmployeeResponse employee = validate(request, request == null ? null : request.employeeId());
         boolean salaryHeld = Boolean.TRUE.equals(request.salaryHeld());
 
@@ -194,6 +279,7 @@ public class SettlementServiceImpl implements SettlementService {
         // Drafted before the first write: a missing salary is a 400 with nothing saved.
         List<FnfSettlementLine> lines = new ArrayList<>();
         redraft(settlement, employee, lines, new ArrayList<>(), actor);
+        noteFilled(settlement, filled.exit());
         try {
             settlement = save(settlement, lines, List.of(), actor);
         } catch (DataIntegrityViolationException e) {

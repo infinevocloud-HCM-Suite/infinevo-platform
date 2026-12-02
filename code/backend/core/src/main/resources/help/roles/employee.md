@@ -15,6 +15,9 @@ title: Employee
 - Ask to fix a missed or wrong clock-in. {screen:hrms.regularizations} {article:regularize-attendance}
 - Check the holiday list. {screen:hrms.holidays} {article:holidays}
 
+## When you leave
+- Resign or see your exit on My portal, Resignation. {screen:core.me} {action:hrms.exit.submit_own}
+
 ## Every month
 - Read your payslip on My self-service. {screen:core.me} {article:view-payslip}
 

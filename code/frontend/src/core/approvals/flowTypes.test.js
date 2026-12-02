@@ -18,6 +18,7 @@ describe('flowTypesFor', () => {
       'OVERTIME',
       'TIMESHEET',
       'WORK_FROM_HOME',
+      'EXIT',
     ]);
   });
 

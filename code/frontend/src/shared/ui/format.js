@@ -167,6 +167,10 @@ const STATUS_TAGS = {
   CANCELLED: ['Cancelled', 'default'],
   CANCELED: ['Cancelled', 'default'],
   WITHDRAWN: ['Withdrawn', 'default'],
+  // W-103: an exit's stages (SUBMITTED waits for the manager; LEFT is final).
+  WAITING_HR: ['Waiting for HR', 'warning'],
+  CONFIRMED: ['Confirmed', 'success'],
+  LEFT: ['Left', 'default'],
   REVOKED: ['Revoked', 'default'],
   EXPIRED: ['Expired', 'warning'],
   POSTED: ['Posted', 'success'],

@@ -400,7 +400,7 @@ export async function checkSqueezedText(page, where = page.url()) {
  * destructive list plus the plain saves and submits, so a list-screen walk only opens things.
  */
 export const DESTRUCTIVE_LABELS =
-  /\b(delete|remove|revoke|cancel|reject|terminate|disable|enable|sign out|stop|mark paid|pay|approve|compute|lock|unlock|retry|submit|save|send|resend|invite|run|generate|withdraw|skip|attach|upload|import|export|download|publish|finali[sz]e|close run|accrue|allocate|record)\b/i;
+  /\b(delete|remove|revoke|cancel|reject|terminate|disable|enable|sign out|stop|mark paid|pay|approve|compute|lock|unlock|retry|submit|save|send|resend|invite|run|generate|withdraw|skip|attach|upload|import|export|download|publish|finali[sz]e|close run|accrue|allocate|record|resign|confirm|agree|waive|reopen)\b/i;
 
 const CONTENT_BUTTONS = '.ant-layout-content button.ant-btn:not([disabled]):not(.ant-btn-loading):not(.ant-btn-dangerous)';
 

@@ -9,7 +9,7 @@ import { employeeService } from '../employeeService.js';
 import { GENDER_OPTIONS } from '../sectionFields.js';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { formatDate, toTitleCase } from '@shared/ui/format.js';
-import { TERMINATION_REASONS } from '../TerminateModal.jsx';
+import { TERMINATION_REASON_LABELS } from '../TerminateModal.jsx';
 import { StatusTag } from '@shared/ui/StatusTag.jsx';
 
 const { Text } = Typography;
@@ -348,7 +348,7 @@ export function OverviewTab({ employee, onUpdate }) {
         )}
         {employee.terminationReason && (
           <Descriptions.Item label="Termination Reason">
-            {TERMINATION_REASONS.find((o) => o.value === employee.terminationReason)?.label ||
+            {TERMINATION_REASON_LABELS.find((o) => o.value === employee.terminationReason)?.label ||
               employee.terminationReason}
           </Descriptions.Item>
         )}

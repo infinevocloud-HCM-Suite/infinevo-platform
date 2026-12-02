@@ -95,7 +95,9 @@ class NotificationEventTest {
                         // Not in contracts section 5 row 15: W-23.2 adds it for scheduled reports (V096).
                         "SCHEDULED_REPORT",
                         // W-43.1 (V146): the manager's list of late employees.
-                        "TIMESHEET_ESCALATION");
+                        "TIMESHEET_ESCALATION",
+                        // W-103.2 (V291): every clearance item of an exit is done or waived.
+                        "EXIT_CLEARED");
     }
 
     @Test

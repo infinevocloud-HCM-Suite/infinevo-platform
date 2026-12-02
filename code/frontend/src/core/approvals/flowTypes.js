@@ -8,6 +8,8 @@ export const FLOW_TYPES = [
   { key: 'OVERTIME', label: 'Overtime', module: 'HRMS' },
   { key: 'TIMESHEET', label: 'Timesheet', module: 'HRMS' },
   { key: 'WORK_FROM_HOME', label: 'Work From Home', module: 'HRMS' },
+  // W-103: a resignation the reporting manager agrees; decided one at a time, never in bulk.
+  { key: 'EXIT', label: 'Resignation', module: 'HRMS' },
   { key: 'REIMBURSEMENT', label: 'Reimbursement', module: 'PAYROLL' },
   { key: 'PROOF_OF_INVESTMENT', label: 'Proof of Investment', module: 'PAYROLL' },
   { key: 'PAY_RUN', label: 'Pay Run', module: 'PAYROLL' },

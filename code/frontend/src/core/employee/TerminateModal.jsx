@@ -15,6 +15,16 @@ export const TERMINATION_REASONS = [
   { value: 'OTHER', label: 'Other' },
 ];
 
+/**
+ * Every reason a termination can carry, for showing it in words (W-103): the modal's choices plus the two the exit
+ * process writes when HR marks a leaver as left.
+ */
+export const TERMINATION_REASON_LABELS = [
+  ...TERMINATION_REASONS,
+  { value: 'DEATH', label: 'Death' },
+  { value: 'DISABLEMENT', label: 'Disablement' },
+];
+
 export function TerminateModal({ open, employee, onCancel, onSuccess }) {
   const [terminationDate, setTerminationDate] = useState('');
   const [reason, setReason] = useState('');

@@ -229,4 +229,54 @@ class ApproverResolverTest {
 
         assertThat(passed).isNull();
     }
+
+    @Test
+    @DisplayName("W-103: employeesInRoles returns every live member of the roles once, leaving out leavers and users"
+            + " with no employee")
+    void employeesInRolesTakesEveryLiveMember() {
+        UUID hrAccount = UUID.randomUUID();
+        UUID adminAccount = UUID.randomUUID();
+        UUID leaverAccount = UUID.randomUUID();
+        UUID noEmployeeAccount = UUID.randomUUID();
+        Role hr = mock(Role.class);
+        when(hr.getId()).thenReturn(UUID.randomUUID());
+        Role admin = mock(Role.class);
+        when(admin.getId()).thenReturn(UUID.randomUUID());
+        when(roleRepository.findByTenantIdAndCode(tenantId, "hr")).thenReturn(Optional.of(hr));
+        when(roleRepository.findByTenantIdAndCode(tenantId, "tenant-admin")).thenReturn(Optional.of(admin));
+        when(roleRepository.findByTenantIdAndCode(tenantId, "payroll-officer")).thenReturn(Optional.empty());
+        UUID hrRoleId = hr.getId();
+        UUID adminRoleId = admin.getId();
+        List<UserRole> hrMembers = List.of(userRole(hrAccount), userRole(leaverAccount), userRole(noEmployeeAccount));
+        // The HR person is a tenant admin too: named once.
+        List<UserRole> adminMembers = List.of(userRole(adminAccount), userRole(hrAccount));
+        when(userRoleRepository.findByTenantIdAndRoleId(tenantId, hrRoleId)).thenReturn(hrMembers);
+        when(userRoleRepository.findByTenantIdAndRoleId(tenantId, adminRoleId)).thenReturn(adminMembers);
+        UUID hrEmployee = UUID.randomUUID();
+        UUID adminEmployee = UUID.randomUUID();
+        stubEmployee(hrAccount, hrEmployee, com.infinevo.core.employee.EmploymentStatus.ACTIVE);
+        stubEmployee(adminAccount, adminEmployee, com.infinevo.core.employee.EmploymentStatus.SUSPENDED);
+        stubEmployee(leaverAccount, UUID.randomUUID(), com.infinevo.core.employee.EmploymentStatus.TERMINATED);
+        when(employeeRepository.findByTenantIdAndUserAccountIdAndDeletedFalse(tenantId, noEmployeeAccount))
+                .thenReturn(Optional.empty());
+
+        List<UUID> found = resolver.employeesInRoles(tenantId, List.of("hr", "tenant-admin", "payroll-officer"));
+
+        assertThat(found).containsExactly(hrEmployee, adminEmployee);
+        assertThat(resolver.employeesInRoles(tenantId, List.of())).isEmpty();
+    }
+
+    private static UserRole userRole(UUID accountId) {
+        UserRole userRole = mock(UserRole.class);
+        when(userRole.getUserAccountId()).thenReturn(accountId);
+        return userRole;
+    }
+
+    private void stubEmployee(UUID accountId, UUID employeeId, com.infinevo.core.employee.EmploymentStatus status) {
+        Employee employee = mock(Employee.class);
+        when(employee.getId()).thenReturn(employeeId);
+        when(employee.getStatus()).thenReturn(status);
+        when(employeeRepository.findByTenantIdAndUserAccountIdAndDeletedFalse(tenantId, accountId))
+                .thenReturn(Optional.of(employee));
+    }
 }

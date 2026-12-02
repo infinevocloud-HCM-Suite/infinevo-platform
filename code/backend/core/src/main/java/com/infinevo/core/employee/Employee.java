@@ -358,6 +358,19 @@ public class Employee {
     }
 
     /**
+     * Moves the row to {@code TERMINATED} (W-103.3). Package-private: {@link EmployeeServiceImpl#terminate} has
+     * checked the date and the lengths, and that the row is not already terminated.
+     */
+    void terminate(LocalDate terminationDate, String terminationReason, String terminationRemarks, String actor) {
+        this.status = EmploymentStatus.TERMINATED;
+        this.terminationDate = terminationDate;
+        this.terminationReason = terminationReason;
+        this.terminationRemarks = terminationRemarks;
+        this.updatedBy = actor;
+        this.updatedAt = Instant.now();
+    }
+
+    /**
      * Assigns the three org masters — W-14.1, spec section 3.
      *
      * <p>Separate from {@link #apply} rather than three more parameters on a method that already
