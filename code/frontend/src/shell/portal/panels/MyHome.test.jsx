@@ -6,6 +6,7 @@ import { NavigationProvider } from '../../navigation/useNavigation.js';
 import { MyHome } from './MyHome.jsx';
 import { portalService } from '../portalService.js';
 import { holidayService } from '../../../core/holiday/holidayService.js';
+import { onboardingService } from '../../../core/onboarding/onboardingService.js';
 import { attendanceService } from '../../../hrms/attendance/attendanceService.js';
 
 const ALL = ['profile', 'leave', 'wfh', 'payslips', 'timesheet', 'onboarding'].map((code) => ({ code, title: code }));
@@ -33,7 +34,7 @@ function renderHome({ panels = ALL, actions = [], modules = [], items = [] } = {
 
 function mockAll() {
   return {
-    profile: vi.spyOn(portalService, 'getProfile').mockResolvedValue({ id: 'e1', firstName: 'Asha', lastName: 'Rao' }),
+    profile: vi.spyOn(portalService, 'getProfile').mockResolvedValue({ id: 'e1', firstName: 'Asha', lastName: 'Rao', workLocationId: 'loc-pune' }),
     balances: vi.spyOn(portalService, 'getLeaveBalances').mockResolvedValue([
       { leaveTypeId: 'cl', consumedDays: 2, remainingDays: 8, pendingDays: 1, availableDays: 7 },
       { leaveTypeId: 'x', consumedDays: 0, remainingDays: 4, pendingDays: 0, availableDays: 4, expired: true },
@@ -64,6 +65,12 @@ function mockAll() {
       { id: 'h3', name: 'Christmas', from: day(10), to: day(10) },
       { id: 'h4', name: 'Holi', from: day(80), to: day(80) },
     ]),
+    onboarding: vi.spyOn(onboardingService, 'getMyProgress').mockResolvedValue({
+      tasks: [
+        { id: 't1', status: 'COMPLETED' },
+        { id: 't2', status: 'PENDING' },
+      ],
+    }),
     today: vi.spyOn(attendanceService, 'today').mockResolvedValue({ date: day(0), sessions: [], workedMinutes: 0 }),
   };
 }
@@ -95,13 +102,14 @@ describe('MyHome (W-123 §8)', () => {
       expect.stringContaining('New Year'),
       expect.stringContaining('Republic Day'),
     ]);
-    expect(calls.holidays).toHaveBeenCalledWith({ from: day(0), to: day(90) });
+    // The employee's own work location is sent, or the default calendar would answer.
+    expect(calls.holidays).toHaveBeenCalledWith({ workLocationId: 'loc-pune', from: day(0), to: day(90) });
     const upcoming = await screen.findAllByTestId('home-upcoming-leave');
     expect(upcoming).toHaveLength(1);
     expect(upcoming[0].textContent).toContain('Earned Leave');
 
-    // To do: onboarding panel present is the reminder.
-    expect(screen.getByText('Finish your onboarding tasks')).toBeDefined();
+    // To do: a task still waiting on the employee is the reminder.
+    expect(await screen.findByText('Finish your onboarding tasks')).toBeDefined();
     expect(calls.payslips).toHaveBeenCalledWith(0, 1);
     expect(calls.leaveRequests).toHaveBeenCalledWith({ status: 'PENDING' });
     expect(calls.leaveRequests).toHaveBeenCalledWith({ status: 'APPROVED' });
@@ -117,9 +125,25 @@ describe('MyHome (W-123 §8)', () => {
     }
     expect(screen.queryByTestId('home-quick-actions')).toBeNull();
     expect(calls.profile).toHaveBeenCalledTimes(1);
-    for (const key of ['balances', 'leaveRequests', 'wfhBalance', 'wfhRequests', 'payslips', 'timesheet', 'holidays', 'today']) {
+    for (const key of ['balances', 'leaveRequests', 'wfhBalance', 'wfhRequests', 'payslips', 'timesheet', 'holidays', 'onboarding', 'today']) {
       expect(calls[key], key).not.toHaveBeenCalled();
     }
+  });
+
+  it('drops the onboarding reminder once every task is completed, waived or submitted', async () => {
+    const calls = mockAll();
+    calls.onboarding.mockResolvedValue({
+      tasks: [
+        { id: 't1', status: 'COMPLETED' },
+        { id: 't2', status: 'WAIVED' },
+        { id: 't3', status: 'SUBMITTED' },
+      ],
+    });
+    renderHome({ actions: ['core.holiday.read'], modules: [] });
+
+    await waitFor(() => expect(calls.onboarding).toHaveBeenCalled());
+    expect(await screen.findByText('Hello, Asha Rao')).toBeDefined();
+    await waitFor(() => expect(screen.queryByText('Finish your onboarding tasks')).toBeNull());
   });
 
   it('makes no holiday call without core.holiday.read', async () => {

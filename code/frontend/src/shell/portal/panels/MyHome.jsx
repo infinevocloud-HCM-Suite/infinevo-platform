@@ -15,6 +15,7 @@ import { portalService } from '../portalService.js';
 import { leaveTotals, days } from '../leaveTotals.js';
 import { formatPeriod } from '../PayslipPage.jsx';
 import { holidayService } from '../../../core/holiday/holidayService.js';
+import { onboardingService } from '../../../core/onboarding/onboardingService.js';
 import { ClockCard } from '../../../hrms/index.js';
 import { useNavigation } from '../../navigation/useNavigation.js';
 import { useCan } from '../../navigation/useCan.js';
@@ -31,6 +32,9 @@ const HOLIDAY_ROWS = 3;
 const HOLIDAY_DAYS_AHEAD = 90;
 /** Timesheet states that still need the employee to submit. */
 const UNSUBMITTED = new Set(['DRAFT', 'REJECTED']);
+// Onboarding task states that leave nothing for the employee to do (MyOnboarding.jsx treats
+// COMPLETED and WAIVED as done; SUBMITTED waits on HR).
+const ONBOARDING_SETTLED = new Set(['COMPLETED', 'WAIVED', 'SUBMITTED']);
 
 const REGULARIZE_PATH = '/hrms/regularizations';
 
@@ -112,7 +116,10 @@ export function MyHome({ panels }) {
   useEffect(() => {
     let live = true;
     const today = dayjs();
-    const calls = { profile: () => portalService.getProfile() };
+    // One profile read, shared: the holiday read needs the employee's own work location.
+    const profileRead = portalService.getProfile();
+    profileRead.catch(() => {});
+    const calls = { profile: () => profileRead };
     if (hasLeave) {
       calls.leaveBalances = () => portalService.getLeaveBalances();
       calls.leavePending = () => portalService.getLeaveRequests({ status: 'PENDING' });
@@ -124,14 +131,23 @@ export function MyHome({ panels }) {
     }
     if (hasPayslips) calls.payslips = () => portalService.getPayslips(0, 1);
     if (hasTimesheet) calls.timesheet = () => portalService.getTimesheet();
+    // The onboarding panel is returned for any task, finished ones included
+    // (OnboardingPanelProvider counts every task), so the tasks are read to see what still waits.
+    if (hasOnboarding) calls.onboarding = () => onboardingService.getMyProgress();
     if (canReadHolidays) {
       // Dates are passed: with none the endpoint answers this calendar year only, so December would
       // miss January's holidays (HolidayCalendarController.java:80-92).
+      // The employee's own work location: with none the endpoint answers the default calendar.
       calls.holidays = () =>
-        holidayService.between({
-          from: today.format('YYYY-MM-DD'),
-          to: today.add(HOLIDAY_DAYS_AHEAD, 'day').format('YYYY-MM-DD'),
-        });
+        profileRead
+          .catch(() => null)
+          .then((p) =>
+            holidayService.between({
+              workLocationId: p?.workLocationId || undefined,
+              from: today.format('YYYY-MM-DD'),
+              to: today.add(HOLIDAY_DAYS_AHEAD, 'day').format('YYYY-MM-DD'),
+            })
+          );
     }
 
     setReads(Object.fromEntries(Object.keys(calls).map((key) => [key, { loading: true }])));
@@ -148,7 +164,7 @@ export function MyHome({ panels }) {
     return () => {
       live = false;
     };
-  }, [hasLeave, hasWfh, hasPayslips, hasTimesheet, canReadHolidays]);
+  }, [hasLeave, hasWfh, hasPayslips, hasTimesheet, hasOnboarding, canReadHolidays]);
 
   const read = (key) => reads[key] || { loading: true };
   const todayIso = dayjs().format('YYYY-MM-DD');
@@ -156,6 +172,12 @@ export function MyHome({ panels }) {
   // Greeting
   const profile = read('profile').value;
   const name = profile ? [profile.firstName, profile.lastName].filter(Boolean).join(' ') : '';
+
+  // Onboarding: waiting means a task the employee still has to do (SUBMITTED waits on HR).
+  const onboarding = read('onboarding');
+  const onboardingWaiting =
+    hasOnboarding &&
+    (onboarding.value?.tasks || []).some((t) => !ONBOARDING_SETTLED.has(t?.status));
 
   // Payslip
   const payslips = read('payslips');
@@ -434,11 +456,10 @@ export function MyHome({ panels }) {
                     <Button type="link" icon={<ClockCircleOutlined />} onClick={() => navigate('/me/timesheet')} style={{ padding: 0 }}>
                       Submit this week&apos;s timesheet
                     </Button>
-                  ) : !hasOnboarding ? (
+                  ) : !onboardingWaiting ? (
                     <Text type="secondary">Nothing to do this week</Text>
                   ) : null)}
-                {/* The onboarding panel is returned only while tasks wait, so its presence is the reminder. */}
-                {hasOnboarding && (
+                {onboardingWaiting && (
                   <Button type="link" icon={<CheckSquareOutlined />} onClick={() => navigate('/me/onboarding')} style={{ padding: 0 }}>
                     Finish your onboarding tasks
                   </Button>
