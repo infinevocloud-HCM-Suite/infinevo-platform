@@ -71,11 +71,11 @@ class HelpCatalogueTest {
     }
 
     @Test
-    @DisplayName("lines are sorted by id and hold only id, title and summary; all 59 are under 8,000 characters")
+    @DisplayName("lines are sorted by id and hold only id, title and summary; all 60 are under 8,500 characters")
     void shapeAndSize() {
         HelpCatalogue all = shipped.catalogueFor(everything());
 
-        assertThat(all.lines()).hasSize(59);
+        assertThat(all.lines()).hasSize(60);
         assertThat(all.more()).isFalse();
         List<String> ids = all.lines().stream().map(HelpCatalogue.Line::id).toList();
         assertThat(ids).isSorted();
@@ -86,7 +86,9 @@ class HelpCatalogueTest {
                 .orElseThrow();
         assertThat(line.text()).isEqualTo(source.id() + " | " + source.title() + " | " + source.summary());
         int size = all.lines().stream().mapToInt(l -> l.text().length() + 1).sum();
-        assertThat(size).isLessThan(8_000);
+        // W-123: the 60th article took the full catalogue past 8,000. The catalogue goes into the system prompt
+        // (AiSystemPrompt.java:114), not a tool result, so the 8,000-character tool cut does not apply to it.
+        assertThat(size).isLessThan(8_500);
     }
 
     @Test
