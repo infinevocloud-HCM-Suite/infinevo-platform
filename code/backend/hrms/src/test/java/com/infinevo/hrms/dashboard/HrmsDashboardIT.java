@@ -203,11 +203,16 @@ class HrmsDashboardIT extends AbstractIntegrationTest {
                 .andExpect(
                         jsonPath("$.data.team.projects.items[0].overdue_tasks").value(1))
                 .andExpect(jsonPath("$.data.team.reports.reports").value(2))
+                .andExpect(jsonPath("$.data.team.reports.active_reports").value(2))
                 .andExpect(jsonPath("$.data.team.reports.clocked_in_today").value(1))
+                .andExpect(jsonPath("$.data.team.reports.wfh_today").value(nullValue()))
+                .andExpect(jsonPath("$.data.team.reports.on_leave_today").value(nullValue()))
+                .andExpect(jsonPath("$.data.team.reports.not_clocked_in_today").value(1))
                 .andExpect(jsonPath("$.data.team.reports.late_last_week").value(1))
                 .andExpect(jsonPath("$.data.team.reports.late[0].employee_id").value(m2.toString()))
                 .andExpect(jsonPath("$.data.me.projects.active").value(0))
-                .andExpect(jsonPath("$.data.me.today.clocked_in").value(false));
+                .andExpect(jsonPath("$.data.me.today.clocked_in").value(false))
+                .andExpect(jsonPath("$.data.me.today.full_day_minutes").value(540));
     }
 
     @Test
@@ -220,6 +225,7 @@ class HrmsDashboardIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.team").value(nullValue()))
                 .andExpect(jsonPath("$.data.me.today.clocked_in").value(true))
                 .andExpect(jsonPath("$.data.me.today.clocked_in_at").value("2026-10-07T04:00:00Z"))
+                .andExpect(jsonPath("$.data.me.today.full_day_minutes").value(540))
                 .andExpect(jsonPath("$.data.me.timesheets.this_week.week_start").value("2026-10-05"))
                 .andExpect(jsonPath("$.data.me.timesheets.this_week.status").value(nullValue()))
                 .andExpect(
@@ -334,6 +340,75 @@ class HrmsDashboardIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.team.approvals.waiting").value(0))
                 .andExpect(jsonPath("$.data.team.projects").value(nullValue()))
                 .andExpect(jsonPath("$.data.team.reports").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName(
+            "W-122: full_day_minutes and team today buckets work with real Postgres + RLS and ignore other tenant away rows")
+    void w122FullDayAndTeamTodayBucketsWithLeavePermission() throws Exception {
+        HrmsProjectTestSchema.update(
+                "INSERT INTO hrms.attendance_preference (tenant_id, full_day_minimum_hours, half_day_minimum_hours)"
+                        + " VALUES (?, 8.50, 4.25)",
+                tenant);
+
+        UUID rWfh = HrmsProjectTestSchema.insertEmployee(tenant, "WFH-" + UUID.randomUUID());
+        UUID rLeave = HrmsProjectTestSchema.insertEmployee(tenant, "LV-" + UUID.randomUUID());
+        UUID rHalfLeaveClocked = HrmsProjectTestSchema.insertEmployee(tenant, "HLV-" + UUID.randomUUID());
+        UUID rTerminated = HrmsProjectTestSchema.uuid(
+                "INSERT INTO core.employee (tenant_id, employee_number, first_name, work_email, date_of_joining,"
+                        + " termination_date, status) VALUES (?, ?, 'Former', ?, DATE '2025-01-01',"
+                        + " DATE '2026-09-30', 'TERMINATED') RETURNING id",
+                tenant,
+                "TERM-" + UUID.randomUUID(),
+                "term-" + UUID.randomUUID() + "@hrms.test");
+
+        UUID leaveTypeA = leaveType(tenant, "CL");
+        UUID leaveTypeB = leaveType(otherTenant, "CL");
+
+        wfhRequest(tenant, rWfh, TODAY, TODAY, "APPROVED");
+        leaveRequest(tenant, rLeave, leaveTypeA, TODAY, TODAY, false, "APPROVED");
+        clockSession(tenant, rHalfLeaveClocked, TODAY, Instant.parse("2026-10-07T04:00:00Z"), false);
+        leaveRequest(tenant, rHalfLeaveClocked, leaveTypeA, TODAY, TODAY, true, "APPROVED");
+        clockSession(tenant, rTerminated, TODAY, Instant.parse("2026-10-07T04:00:00Z"), false);
+
+        // Other tenant has approved WFH and leave for m2 (who is active and not clocked in in tenant A).
+        wfhRequest(otherTenant, m2, TODAY, TODAY, "APPROVED");
+        leaveRequest(otherTenant, m2, leaveTypeB, TODAY, TODAY, false, "APPROVED");
+
+        directReports(manager, m1, m2, rWfh, rLeave, rHalfLeaveClocked, rTerminated);
+
+        UUID subManagerWithLeave = UUID.randomUUID();
+        HrmsProjectTestSchema.insertMemberWithActions(
+                tenant,
+                subManagerWithLeave,
+                "hrms.attendance.mark",
+                "hrms.project.read_own",
+                "hrms.timesheet.read_own",
+                "hrms.project.read_team",
+                "hrms.timesheet.read_team",
+                "hrms.timesheet.approve",
+                "core.leave.read_team");
+
+        actAs(manager);
+        mvc.perform(authed(get("/api/v1/hrms/dashboard"), subManagerWithLeave))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.me.today.full_day_minutes").value(510))
+                .andExpect(jsonPath("$.data.team.reports.reports").value(6))
+                .andExpect(jsonPath("$.data.team.reports.active_reports").value(5))
+                .andExpect(jsonPath("$.data.team.reports.clocked_in_today").value(2))
+                .andExpect(jsonPath("$.data.team.reports.wfh_today").value(1))
+                .andExpect(jsonPath("$.data.team.reports.on_leave_today").value(1))
+                .andExpect(jsonPath("$.data.team.reports.not_clocked_in_today").value(1));
+
+        // Same manager without core.leave.read_team gets null away counts and all non-clocked-in in
+        // not_clocked_in_today.
+        mvc.perform(authed(get("/api/v1/hrms/dashboard"), subManager))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.team.reports.active_reports").value(5))
+                .andExpect(jsonPath("$.data.team.reports.clocked_in_today").value(2))
+                .andExpect(jsonPath("$.data.team.reports.wfh_today").value(nullValue()))
+                .andExpect(jsonPath("$.data.team.reports.on_leave_today").value(nullValue()))
+                .andExpect(jsonPath("$.data.team.reports.not_clocked_in_today").value(3));
     }
 
     // --- fixture -------------------------------------------------------------------------------------------------
@@ -471,5 +546,49 @@ class HrmsDashboardIT extends AbstractIntegrationTest {
                 Timestamp.from(in),
                 voided ? Timestamp.from(in.plusSeconds(60)) : null,
                 voided ? "NOT_CLOCKED_OUT" : null);
+    }
+
+    private static UUID leaveType(UUID tenantId, String code) throws SQLException {
+        return HrmsProjectTestSchema.uuid(
+                "INSERT INTO core.leave_type (tenant_id, code, name, is_paid, unit, allow_half_day, valid_from)"
+                        + " VALUES (?, ?, 'Casual Leave', true, 'DAYS', true, DATE '2026-01-01') RETURNING id",
+                tenantId,
+                code);
+    }
+
+    private static void leaveRequest(
+            UUID tenantId,
+            UUID employeeId,
+            UUID leaveTypeId,
+            LocalDate from,
+            LocalDate to,
+            boolean halfDay,
+            String status)
+            throws SQLException {
+        HrmsProjectTestSchema.update(
+                "INSERT INTO core.leave_request (tenant_id, employee_id, leave_type_id, from_date, to_date,"
+                        + " is_half_day, half_day_period, working_days, reason, status)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Dash IT leave', ?)",
+                tenantId,
+                employeeId,
+                leaveTypeId,
+                from,
+                to,
+                halfDay,
+                halfDay ? "first" : null,
+                halfDay ? new java.math.BigDecimal("0.50") : java.math.BigDecimal.ONE,
+                status);
+    }
+
+    private static void wfhRequest(UUID tenantId, UUID employeeId, LocalDate from, LocalDate to, String status)
+            throws SQLException {
+        HrmsProjectTestSchema.update(
+                "INSERT INTO core.wfh_request (tenant_id, employee_id, from_date, to_date, is_half_day,"
+                        + " working_days, reason, status) VALUES (?, ?, ?, ?, false, 1.00, 'Dash IT WFH', ?)",
+                tenantId,
+                employeeId,
+                from,
+                to,
+                status);
     }
 }

@@ -31,6 +31,11 @@ export const leaveRequestService = {
     return res?.data !== undefined ? res.data : res;
   },
 
+  async createBatch(body) {
+    const res = await apiClient.post('/v1/leave-requests/batch', body);
+    return res?.data !== undefined ? res.data : res;
+  },
+
   async submit(id) {
     const res = await apiClient.post(`/v1/leave-requests/${id}/submit`);
     return res?.data !== undefined ? res.data : res;

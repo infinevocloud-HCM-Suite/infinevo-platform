@@ -4,6 +4,7 @@ import com.infinevo.payroll.payrun.InclusionStatus;
 import com.infinevo.payroll.payrun.LineKind;
 import com.infinevo.payroll.payrun.LineSource;
 import com.infinevo.payroll.payrun.PayRunStatus;
+import com.infinevo.payroll.payrun.PayRunType;
 import com.infinevo.payroll.payrun.SkipReason;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -33,6 +34,7 @@ public class DashboardQueryRepository {
             UUID id,
             String period,
             PayRunStatus status,
+            PayRunType runType,
             LocalDate payDate,
             LocalDate paidOn,
             int included,
@@ -46,9 +48,9 @@ public class DashboardQueryRepository {
     /** The sum of one component code, kind and source over a year's paid runs. */
     public record LineSum(String componentCode, LineKind lineKind, LineSource source, BigDecimal amount) {}
 
-    private static final String RUN_COLUMNS = "SELECT r.id, r.period, r.status, r.payDate, r.paidOn, r.includedCount,"
-            + " r.skippedCount, r.progressDone, r.progressTotal, r.totalGross, r.totalDeductions, r.totalNetPay"
-            + " FROM PayRun r";
+    private static final String RUN_COLUMNS = "SELECT r.id, r.period, r.status, r.runType, r.payDate, r.paidOn,"
+            + " r.includedCount, r.skippedCount, r.progressDone, r.progressTotal, r.totalGross, r.totalDeductions,"
+            + " r.totalNetPay FROM PayRun r";
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -157,14 +159,15 @@ public class DashboardQueryRepository {
                 (UUID) row[0],
                 (String) row[1],
                 (PayRunStatus) row[2],
-                (LocalDate) row[3],
+                (PayRunType) row[3],
                 (LocalDate) row[4],
-                ((Number) row[5]).intValue(),
+                (LocalDate) row[5],
                 ((Number) row[6]).intValue(),
                 ((Number) row[7]).intValue(),
                 ((Number) row[8]).intValue(),
-                (BigDecimal) row[9],
+                ((Number) row[9]).intValue(),
                 (BigDecimal) row[10],
-                (BigDecimal) row[11]);
+                (BigDecimal) row[11],
+                (BigDecimal) row[12]);
     }
 }

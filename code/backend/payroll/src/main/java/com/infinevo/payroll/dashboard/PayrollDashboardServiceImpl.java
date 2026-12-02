@@ -158,6 +158,7 @@ public class PayrollDashboardServiceImpl implements PayrollDashboardService {
                     run.id(),
                     run.period(),
                     run.status(),
+                    run.runType(),
                     money(run.gross()),
                     money(run.deductions()),
                     money(tax.get(run.id())),

@@ -79,6 +79,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
             "com.infinevo.core.org",
             "com.infinevo.core.overtime",
             "com.infinevo.core.payinput",
+            "com.infinevo.core.wfh",
             "com.infinevo.shared.audit",
             "com.infinevo.shared.identity"
         })
@@ -290,6 +291,124 @@ public class HrmsTestApp {
     @Bean
     public com.infinevo.core.org.ReportingLineService reportingLineService() {
         return org.mockito.Mockito.mock(com.infinevo.core.org.ReportingLineService.class);
+    }
+
+    @Bean
+    public com.infinevo.core.leave.LeaveRequestService leaveRequestService(DataSource dataSource) {
+        return new com.infinevo.core.leave.LeaveRequestService() {
+            @Override
+            public com.infinevo.core.leave.LeaveRequestResponse createRequest(
+                    UUID tenantId, UUID employeeId, com.infinevo.core.leave.LeaveApplyRequest request) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public List<com.infinevo.core.leave.LeaveRequestResponse> createBatch(
+                    UUID tenantId, UUID employeeId, com.infinevo.core.leave.LeaveBatchApplyRequest request) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public com.infinevo.core.leave.LeaveApplyCheck validateApply(
+                    UUID tenantId, UUID employeeId, com.infinevo.core.leave.LeaveApplyRequest request) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public com.infinevo.core.leave.LeaveRequestResponse createOnBehalf(
+                    UUID tenantId, com.infinevo.core.leave.LeaveOnBehalfRequest request) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public com.infinevo.core.leave.LeaveRequestResponse submit(
+                    UUID tenantId, UUID requestId, UUID callerEmployeeId) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public com.infinevo.core.leave.LeaveRequestResponse withdraw(
+                    UUID tenantId, UUID requestId, UUID callerEmployeeId, String reason) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public com.infinevo.core.leave.LeaveRequestResponse cancel(
+                    UUID tenantId, UUID requestId, UUID callerEmployeeId, String reason) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public com.infinevo.core.leave.LeaveRequestResponse getRequest(UUID tenantId, UUID requestId) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public org.springframework.data.domain.Page<com.infinevo.core.leave.LeaveRequestResponse> searchRequests(
+                    UUID tenantId,
+                    UUID employeeId,
+                    com.infinevo.core.leave.LeaveRequestStatus status,
+                    LocalDate fromDate,
+                    LocalDate toDate,
+                    org.springframework.data.domain.Pageable pageable) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public org.springframework.data.domain.Page<com.infinevo.core.leave.LeaveRequestResponse>
+                    searchRequestsForEmployees(
+                            UUID tenantId,
+                            java.util.Collection<UUID> employeeIds,
+                            com.infinevo.core.leave.LeaveRequestStatus status,
+                            LocalDate fromDate,
+                            LocalDate toDate,
+                            org.springframework.data.domain.Pageable pageable) {
+                if (employeeIds == null || employeeIds.isEmpty()) {
+                    return org.springframework.data.domain.Page.empty(pageable);
+                }
+                String placeholders = String.join(",", java.util.Collections.nCopies(employeeIds.size(), "?"));
+                List<Object> params = new java.util.ArrayList<>();
+                params.add(tenantId);
+                params.addAll(employeeIds);
+                params.add(status != null ? status.name() : "APPROVED");
+                params.add(fromDate != null ? fromDate : LocalDate.of(1, 1, 1));
+                params.add(toDate != null ? toDate : LocalDate.of(9999, 12, 31));
+                List<com.infinevo.core.leave.LeaveRequestResponse> rows =
+                        new org.springframework.jdbc.core.JdbcTemplate(dataSource)
+                                .query(
+                                        "SELECT id, tenant_id, employee_id, leave_type_id, from_date, to_date,"
+                                                + " is_half_day, working_days, reason, status"
+                                                + " FROM core.leave_request"
+                                                + " WHERE tenant_id = ? AND employee_id IN (" + placeholders + ")"
+                                                + " AND status = ? AND to_date >= ? AND from_date <= ?"
+                                                + " ORDER BY from_date DESC",
+                                        (rs, i) -> new com.infinevo.core.leave.LeaveRequestResponse(
+                                                rs.getObject("id", UUID.class),
+                                                rs.getObject("tenant_id", UUID.class),
+                                                rs.getObject("employee_id", UUID.class),
+                                                null,
+                                                rs.getObject("leave_type_id", UUID.class),
+                                                null,
+                                                rs.getDate("from_date").toLocalDate(),
+                                                rs.getDate("to_date").toLocalDate(),
+                                                rs.getBoolean("is_half_day"),
+                                                null,
+                                                rs.getBigDecimal("working_days"),
+                                                rs.getString("reason"),
+                                                com.infinevo.core.leave.LeaveRequestStatus.valueOf(
+                                                        rs.getString("status")),
+                                                null,
+                                                false,
+                                                null,
+                                                List.of(),
+                                                null,
+                                                null,
+                                                null,
+                                                null),
+                                        params.toArray());
+                return new org.springframework.data.domain.PageImpl<>(rows);
+            }
+        };
     }
 
     @Bean

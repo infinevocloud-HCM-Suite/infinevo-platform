@@ -14,3 +14,9 @@ Who can do this: anyone a request is waiting on, such as a manager.
 4. Click Approve or Reject on its row.
 5. In the box, add a Comment. A reason is needed to reject. For a claim you can change the Approved Amount (INR).
 6. Click Approve or Reject to confirm. The request moves to its next step or is closed.
+
+## Bulk approve or reject
+
+1. Tick the checkboxes next to the requests you want to decide together (up to 50 at once), then click **Approve Selected** or **Reject Selected**.
+2. Enter one Comment for all selected requests (required when rejecting) and confirm.
+3. Reimbursement claims, tax proof verifications, and pay runs cannot be ticked for bulk approval because claims and proofs require reviewing or editing an approved amount per item and pay runs require reviewing run totals individually. Use the row's Approve or Reject button for those.

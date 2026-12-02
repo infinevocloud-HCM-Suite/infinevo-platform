@@ -14,6 +14,15 @@ describe('leaveBalanceService', () => {
     vi.clearAllMocks();
   });
 
+  it('calls mine on /v1/me/leave-balances', async () => {
+    apiClient.get.mockResolvedValueOnce({
+      data: [{ employeeId: 'emp-1', leaveTypeName: 'Casual Leave', remainingDays: 8 }],
+    });
+    const res = await leaveBalanceService.mine();
+    expect(apiClient.get).toHaveBeenCalledWith('/v1/me/leave-balances', { params: undefined });
+    expect(res).toEqual([{ employeeId: 'emp-1', leaveTypeName: 'Casual Leave', remainingDays: 8 }]);
+  });
+
   it('calls forEmployee on /v1/employees/{id}/leave-balances with asOf param', async () => {
     apiClient.get.mockResolvedValueOnce({
       data: [{ employeeId: 'emp-1', remainingDays: 10 }],

@@ -89,6 +89,12 @@ public class ApprovalController {
         return ResponseEntity.ok().build();
     }
 
+    @PostMapping("/api/v1/approvals/steps/bulk-decide")
+    @RequiresAction("core.approval.decide")
+    public ResponseEntity<ApprovalBulkDecideResponse> bulkDecideSteps(@RequestBody ApprovalBulkDecideRequest request) {
+        return ResponseEntity.ok(approvalService.bulkDecide(request));
+    }
+
     @ExceptionHandler(NoSuchElementException.class)
     public ResponseEntity<ApiErrorResponse> handleNotFound(NoSuchElementException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)

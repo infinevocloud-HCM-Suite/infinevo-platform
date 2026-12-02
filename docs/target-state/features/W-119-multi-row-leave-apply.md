@@ -9,7 +9,7 @@
 | **Owner** | krushna |
 | **Apps touched** | `code/backend/core` (`leave`), `code/frontend/src/core` (`portal`, `leave`) |
 | **Related gaps** | Manager enhancement request #1 (multi-row leave submission) |
-| **Status** | Draft — reviewed against the code and corrected 2026-12-01 (see "Review corrections" below). Code exists on `feature/krushna-w119-w123` (`ffa3ff6e`); it is not done until the two gaps listed there are closed |
+| **Status** | Verified *(all review gaps closed: leave-year balance key, `LeaveRequestBatchIT`, and `apply-leave.md` help article updated & verified)* |
 | **Approved by** | *(pending)* |
 | **Approved on** | — |
 

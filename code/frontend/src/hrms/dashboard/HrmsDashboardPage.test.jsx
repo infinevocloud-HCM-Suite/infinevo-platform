@@ -10,6 +10,10 @@ vi.mock('./hrmsDashboardService.js', () => ({
 }));
 vi.mock('@shell/screens', () => ({
   NotEntitled: () => <div>not entitled</div>,
+  useCan: vi.fn(() => false),
+}));
+vi.mock('@core/leave/leaveBalanceService.js', () => ({
+  leaveBalanceService: { mine: vi.fn().mockResolvedValue([]) },
 }));
 
 const WAIT = { timeout: 30000 };
@@ -64,7 +68,18 @@ describe('HrmsDashboardPage (W-48.6 §7)', { timeout: 60000 }, () => {
     renderPage();
     await screen.findByText('As of 2026-10-04', {}, WAIT);
     expect(screen.queryByText('Today', { selector: '.ant-card-head-title' })).toBeNull();
+    expect(screen.queryByTestId('kpi-today-hours')).toBeNull();
+    expect(screen.queryByTestId('chart-today-hours')).toBeNull();
     for (const t of ALL.slice(1)) expect(screen.getByText(t, { selector: '.ant-card-head-title' })).toBeDefined();
+  });
+
+  it('W-122: renders KPI tiles, charts, and detail tables together for an employee', async () => {
+    hrmsDashboardService.summary.mockResolvedValue(employeeReply());
+    renderPage();
+    await screen.findByText('As of 2026-10-04', {}, WAIT);
+    expect(screen.getByTestId('hrms-kpi-row')).toBeDefined();
+    expect(screen.getByTestId('charts-me-section')).toBeDefined();
+    expect(screen.queryByTestId('charts-team-section')).toBeNull();
   });
 
   it('a failed load shows Retry and no figures; Retry loads again', async () => {

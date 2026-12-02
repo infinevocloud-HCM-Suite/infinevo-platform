@@ -9,7 +9,7 @@
 | **Owner** | krushna |
 | **Apps touched** | `code/backend/core` (`approval`), `code/frontend/src/core/approvals` |
 | **Related gaps** | Manager enhancement request #1 (`Approvals inbox`: tick several rows, approve or reject all at once with one comment) |
-| **Status** | Draft — reviewed against the code and corrected 2026-12-01 (see "Review corrections" below). Not built |
+| **Status** | Implemented & verified locally *(unit tests, frontend tests, lint, and build green; `ApprovalBulkDecideIT` compiled, skipped locally without Docker; uncommitted)* |
 | **Approved by** | *(pending)* |
 | **Approved on** | — |
 

@@ -3,6 +3,8 @@ import { Button, Col, Divider, Result, Row, Spin, Typography, theme } from 'antd
 import { NotEntitled } from '@shell/screens';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { hrmsDashboardService } from './hrmsDashboardService.js';
+import { HrmsKpiRow } from './HrmsKpiRow.jsx';
+import { HrmsChartsSection } from './HrmsChartsSection.jsx';
 import { TodayCard } from './TodayCard.jsx';
 import { TimesheetsCard } from './TimesheetsCard.jsx';
 import { MyProjectsCard } from './MyProjectsCard.jsx';
@@ -90,6 +92,8 @@ export function HrmsDashboardPage() {
     body = (
       <>
         <Text type="secondary">{`As of ${data.as_of}`}</Text>
+        <HrmsKpiRow me={data.me} team={team} />
+        <HrmsChartsSection me={data.me} team={team} asOf={data.as_of} />
         <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
           {meCards.map((card) => (
             <Col key={card.key} xs={24} lg={12}>

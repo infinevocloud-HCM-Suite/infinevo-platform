@@ -12,6 +12,7 @@ vi.mock('./approvalService.js', () => ({
   approvalService: {
     pending: vi.fn(),
     decide: vi.fn(),
+    bulkDecide: vi.fn(),
   },
 }));
 
@@ -276,5 +277,219 @@ describe('Inbox component', () => {
       expect(screen.getByText('Module Not Subscribed')).toBeDefined();
     });
     expect(approvalService.pending).not.toHaveBeenCalled();
+  });
+
+  it('disables selection checkboxes for REIMBURSEMENT, PAY_RUN, and null flowType while enabling LEAVE', async () => {
+    approvalService.pending.mockResolvedValue({
+      content: [
+        {
+          id: 'step-leave',
+          instanceId: 'inst-1',
+          stepIndex: 0,
+          totalSteps: 1,
+          flowType: 'LEAVE',
+          subjectEmployeeId: 'emp-1',
+          subjectEmployeeName: 'Alice Smith',
+          summary: 'Leave Request',
+          createdAt: '2026-09-29T10:00:00Z',
+        },
+        {
+          id: 'step-reimb',
+          instanceId: 'inst-2',
+          stepIndex: 0,
+          totalSteps: 1,
+          flowType: 'REIMBURSEMENT',
+          subjectEmployeeId: 'emp-2',
+          subjectEmployeeName: 'Bob Jones',
+          summary: 'Travel Claim',
+          createdAt: '2026-09-29T10:05:00Z',
+        },
+        {
+          id: 'step-payrun',
+          instanceId: 'inst-3',
+          stepIndex: 0,
+          totalSteps: 1,
+          flowType: 'PAY_RUN',
+          subjectEmployeeId: 'emp-3',
+          subjectEmployeeName: 'Carol White',
+          summary: 'Nov Pay Run',
+          createdAt: '2026-09-29T10:10:00Z',
+        },
+        {
+          id: 'step-none',
+          instanceId: 'inst-4',
+          stepIndex: 0,
+          totalSteps: 1,
+          flowType: null,
+          subjectEmployeeId: 'emp-4',
+          subjectEmployeeName: 'Dave Brown',
+          summary: 'Unknown Flow',
+          createdAt: '2026-09-29T10:15:00Z',
+        },
+      ],
+      totalElements: 4,
+    });
+
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <Inbox />
+        </MemoryRouter>
+      </Provider>
+    );
+
+    await waitFor(() => expect(screen.getByText('Leave Request')).toBeDefined());
+
+    const checkboxes = document.querySelectorAll('tbody .ant-checkbox-input');
+    expect(checkboxes.length).toBe(4);
+    expect(checkboxes[0].disabled).toBe(false);
+    expect(checkboxes[1].disabled).toBe(true);
+    expect(checkboxes[2].disabled).toBe(true);
+    expect(checkboxes[3].disabled).toBe(true);
+  });
+
+  it('reveals bulk toolbar, enforces comment on bulk reject, and submits bulkDecide on approve', async () => {
+    approvalService.pending.mockResolvedValue({
+      content: [
+        {
+          id: 'step-1',
+          instanceId: 'inst-1',
+          stepIndex: 0,
+          totalSteps: 1,
+          flowType: 'LEAVE',
+          subjectEmployeeId: 'emp-1',
+          subjectEmployeeName: 'Alice Smith',
+          summary: 'Annual Leave',
+          createdAt: '2026-09-29T10:00:00Z',
+        },
+        {
+          id: 'step-2',
+          instanceId: 'inst-2',
+          stepIndex: 0,
+          totalSteps: 1,
+          flowType: 'WORK_FROM_HOME',
+          subjectEmployeeId: 'emp-2',
+          subjectEmployeeName: 'Bob Jones',
+          summary: 'WFH Friday',
+          createdAt: '2026-09-29T11:00:00Z',
+        },
+      ],
+      totalElements: 2,
+    });
+    approvalService.bulkDecide.mockResolvedValue({ decidedCount: 2, decision: 'APPROVED' });
+
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <Inbox />
+        </MemoryRouter>
+      </Provider>
+    );
+
+    await waitFor(() => expect(screen.getByText('Annual Leave')).toBeDefined());
+
+    const checkboxes = document.querySelectorAll('tbody .ant-checkbox-input');
+    fireEvent.click(checkboxes[0]);
+    fireEvent.click(checkboxes[1]);
+
+    await waitFor(() => {
+      expect(document.getElementById('bulk-actions-toolbar')).toBeTruthy();
+      expect(screen.getByText('Approve Selected (2)')).toBeDefined();
+      expect(screen.getByText('Reject Selected (2)')).toBeDefined();
+    });
+
+    // Open Reject modal and verify comment validation
+    fireEvent.click(document.getElementById('btn-bulk-reject'));
+    await waitFor(() => expect(document.getElementById('btn-confirm-bulk-decide')).toBeTruthy());
+    fireEvent.click(document.getElementById('btn-confirm-bulk-decide'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Comment is required when rejecting.')).toBeDefined();
+      expect(approvalService.bulkDecide).not.toHaveBeenCalled();
+    });
+
+    // Cancel and open Approve modal
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(document.getElementById('btn-bulk-approve'));
+
+    await waitFor(() => expect(document.getElementById('input-bulk-decide-comment')).toBeTruthy());
+    fireEvent.change(document.getElementById('input-bulk-decide-comment'), {
+      target: { value: 'Sprint batch approved' },
+    });
+    fireEvent.click(document.getElementById('btn-confirm-bulk-decide'));
+
+    await waitFor(() => {
+      expect(approvalService.bulkDecide).toHaveBeenCalledWith({
+        stepIds: ['step-1', 'step-2'],
+        decision: 'APPROVED',
+        comment: 'Sprint batch approved',
+      });
+    });
+
+    await waitFor(() => {
+      expect(approvalService.pending).toHaveBeenCalledTimes(2);
+      expect(document.getElementById('bulk-actions-toolbar')).toBeNull();
+    });
+  });
+
+  it('disables bulk buttons and shows "Select 50 or fewer" when more than 50 rows are ticked', async () => {
+    const fiftyOneRows = Array.from({ length: 51 }, (_, idx) => ({
+      id: `step-${idx + 1}`,
+      instanceId: `inst-${idx + 1}`,
+      stepIndex: 0,
+      totalSteps: 1,
+      flowType: 'LEAVE',
+      subjectEmployeeId: `emp-${idx + 1}`,
+      subjectEmployeeName: `Employee ${idx + 1}`,
+      summary: `Leave ${idx + 1}`,
+      createdAt: '2026-09-29T10:00:00Z',
+    }));
+
+    approvalService.pending.mockResolvedValue({
+      content: fiftyOneRows,
+      totalElements: 51,
+    });
+
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <Inbox />
+        </MemoryRouter>
+      </Provider>
+    );
+
+    await waitFor(() => expect(screen.getByText('Leave 1')).toBeDefined());
+
+    // Select-all checkbox in table header selects all 15 rows on page 1 by default;
+    // switch flow filter so Inbox loads all 51 rows and select all via header checkbox after changing pageSize?
+    // Even simpler: filter by name 'Employee' to trigger FILTER_LOAD_SIZE (all 51 rows), or click header select-all on page 1?
+    // Wait: default pageSize is 15, so let's filter by name 'Employee' or use pageSize. Let's type 'Employee' in search box!
+    fireEvent.change(document.getElementById('input-employee-filter'), {
+      target: { value: 'Employee' },
+    });
+
+    await waitFor(() => expect(approvalService.pending).toHaveBeenCalledWith(0, 100));
+
+    // Change page size isn't needed if we select all across pages? No, AntD header checkbox selects current page.
+    // Wait: let's click pagination size or check if 51 rows fit on page 1? Default pageSize is 15.
+    // Let's open page-size selector and pick 100 / page, or check 15 rows? No, 51 rows need pageSize >= 51.
+    // In AntD Table, pagination options include 10, 20, 50, 100. Let's select 100 / page!
+    const sizeChanger = document.querySelector('.ant-pagination-options-size-changer');
+    expect(sizeChanger).toBeTruthy();
+    fireEvent.mouseDown(sizeChanger.querySelector('.ant-select-selector'));
+    await waitFor(() => expect(screen.getByText('100 / page')).toBeDefined());
+    fireEvent.click(screen.getByText('100 / page'));
+
+    await waitFor(() => expect(screen.getByText('Leave 51')).toBeDefined());
+
+    const headerCheckbox = document.querySelector('thead .ant-checkbox-input');
+    fireEvent.click(headerCheckbox);
+
+    await waitFor(() => {
+      expect(screen.getByText('51 selected')).toBeDefined();
+      expect(screen.getByText('Select 50 or fewer')).toBeDefined();
+      expect(document.getElementById('btn-bulk-approve').disabled).toBe(true);
+      expect(document.getElementById('btn-bulk-reject').disabled).toBe(true);
+    });
   });
 });

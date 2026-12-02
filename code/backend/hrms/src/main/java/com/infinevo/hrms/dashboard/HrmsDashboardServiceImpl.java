@@ -2,7 +2,12 @@ package com.infinevo.hrms.dashboard;
 
 import com.infinevo.core.employee.EmployeeResponse;
 import com.infinevo.core.employee.EmployeeService;
+import com.infinevo.core.leave.LeaveRequestResponse;
+import com.infinevo.core.leave.LeaveRequestService;
+import com.infinevo.core.leave.LeaveRequestStatus;
 import com.infinevo.core.tenant.TenantClock;
+import com.infinevo.hrms.attendance.AttendancePreferenceResponse;
+import com.infinevo.hrms.attendance.AttendancePreferenceService;
 import com.infinevo.hrms.attendance.ClockService;
 import com.infinevo.hrms.attendance.ClockSessionResponse;
 import com.infinevo.hrms.attendance.TodayResponse;
@@ -46,6 +51,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,8 +70,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class HrmsDashboardServiceImpl implements HrmsDashboardService {
 
     static final String ACTION_ATTENDANCE_MARK = "hrms.attendance.mark";
+    static final String ACTION_LEAVE_READ_TEAM = "core.leave.read_team";
+    static final String ACTION_LEAVE_READ = "core.leave.read";
 
     private static final int LIMIT = DashboardQueryRepository.LIMIT;
+    private static final BigDecimal MINUTES_PER_HOUR = BigDecimal.valueOf(60);
 
     /** The open statuses {@code me.tasks.by_status} always carries. */
     private static final List<TaskStatus> OPEN_TASK_STATUSES =
@@ -76,6 +87,8 @@ public class HrmsDashboardServiceImpl implements HrmsDashboardService {
     private final ClockService clockService;
     private final TimesheetAccessResolver timesheetAccess;
     private final TimesheetLateQuery lateQuery;
+    private final AttendancePreferenceService attendancePreferenceService;
+    private final LeaveRequestService leaveRequestService;
 
     public HrmsDashboardServiceImpl(
             DashboardQueryRepository queries,
@@ -84,7 +97,9 @@ public class HrmsDashboardServiceImpl implements HrmsDashboardService {
             TenantClock tenantClock,
             ClockService clockService,
             TimesheetAccessResolver timesheetAccess,
-            TimesheetLateQuery lateQuery) {
+            TimesheetLateQuery lateQuery,
+            AttendancePreferenceService attendancePreferenceService,
+            LeaveRequestService leaveRequestService) {
         this.queries = Objects.requireNonNull(queries, "queries must not be null");
         this.employeeService = Objects.requireNonNull(employeeService, "employeeService must not be null");
         this.permissionService = Objects.requireNonNull(permissionService, "permissionService must not be null");
@@ -92,6 +107,9 @@ public class HrmsDashboardServiceImpl implements HrmsDashboardService {
         this.clockService = Objects.requireNonNull(clockService, "clockService must not be null");
         this.timesheetAccess = Objects.requireNonNull(timesheetAccess, "timesheetAccess must not be null");
         this.lateQuery = Objects.requireNonNull(lateQuery, "lateQuery must not be null");
+        this.attendancePreferenceService =
+                Objects.requireNonNull(attendancePreferenceService, "attendancePreferenceService must not be null");
+        this.leaveRequestService = Objects.requireNonNull(leaveRequestService, "leaveRequestService must not be null");
     }
 
     /**
@@ -143,7 +161,17 @@ public class HrmsDashboardServiceImpl implements HrmsDashboardService {
     private Today today() {
         TodayResponse today = clockService.today();
         ClockSessionResponse open = today.openSession();
-        return new Today(open != null, open != null ? open.clockInAt() : null, today.workedMinutes());
+        int fullDayMinutes =
+                fullDayMinutes(attendancePreferenceService.current().fullDayMinimumHours());
+        return new Today(open != null, open != null ? open.clockInAt() : null, today.workedMinutes(), fullDayMinutes);
+    }
+
+    static int fullDayMinutes(BigDecimal fullDayMinimumHours) {
+        BigDecimal value =
+                fullDayMinimumHours != null ? fullDayMinimumHours : AttendancePreferenceResponse.DEFAULT_FULL_DAY_HOURS;
+        return value.multiply(MINUTES_PER_HOUR)
+                .setScale(0, RoundingMode.HALF_UP)
+                .intValueExact();
     }
 
     private Timesheets timesheets(UUID tenantId, UUID employeeId, LocalDate week) {
@@ -235,14 +263,44 @@ public class HrmsDashboardServiceImpl implements HrmsDashboardService {
 
     /**
      * Direct reports today; late for last week by {@link TimesheetLateQuery}'s rule, so the dashboard and the reminder
-     * mail never disagree (W-44 §13 decision 4).
+     * mail never disagree (W-44 §13 decision 4). W-122 places each ACTIVE direct report into one mutually exclusive
+     * bucket: clocked in -> WFH -> on leave -> not clocked in; away counts require {@code core.leave.read_team} or
+     * {@code core.leave.read}.
      */
     private Reports reports(UUID tenantId, UUID employeeId, LocalDate today, LocalDate week) {
+        boolean canSeeAway =
+                permissionService.holds(ACTION_LEAVE_READ_TEAM) || permissionService.holds(ACTION_LEAVE_READ);
         Set<UUID> reportIds = employeeId == null ? Set.of() : timesheetAccess.directReportIds(tenantId, employeeId);
         if (reportIds.isEmpty()) {
-            return new Reports(0, 0, 0, List.of());
+            return new Reports(0, 0, 0, canSeeAway ? 0 : null, canSeeAway ? 0 : null, 0, 0, List.of());
         }
-        long clockedIn = queries.countClockedIn(tenantId, reportIds, today);
+        Set<UUID> activeIds = queries.activeEmployeeIds(tenantId, reportIds);
+        int clockedIn = 0;
+        Integer wfhToday = canSeeAway ? 0 : null;
+        Integer onLeaveToday = canSeeAway ? 0 : null;
+        int notClockedIn = 0;
+        if (!activeIds.isEmpty()) {
+            Set<UUID> clockedInIds = queries.clockedInEmployeeIds(tenantId, activeIds, today);
+            Set<UUID> wfhIds = canSeeAway ? queries.approvedWfhEmployeeIds(tenantId, activeIds, today) : Set.of();
+            Set<UUID> leaveIds = canSeeAway ? approvedLeaveEmployeeIds(tenantId, activeIds, today) : Set.of();
+            int wfhCount = 0;
+            int leaveCount = 0;
+            for (UUID id : activeIds) {
+                if (clockedInIds.contains(id)) {
+                    clockedIn++;
+                } else if (canSeeAway && wfhIds.contains(id)) {
+                    wfhCount++;
+                } else if (canSeeAway && leaveIds.contains(id)) {
+                    leaveCount++;
+                } else {
+                    notClockedIn++;
+                }
+            }
+            if (canSeeAway) {
+                wfhToday = wfhCount;
+                onLeaveToday = leaveCount;
+            }
+        }
         List<LateEmployee> late = lateQuery.lateEmployees(tenantId, week.minusDays(7)).stream()
                 .filter(e -> reportIds.contains(e.employeeId()))
                 .toList();
@@ -250,7 +308,27 @@ public class HrmsDashboardServiceImpl implements HrmsDashboardService {
                 .limit(LIMIT)
                 .map(e -> new LateReport(e.employeeId(), e.name()))
                 .toList();
-        return new Reports(reportIds.size(), clockedIn, late.size(), first);
+        return new Reports(
+                reportIds.size(),
+                activeIds.size(),
+                clockedIn,
+                wfhToday,
+                onLeaveToday,
+                notClockedIn,
+                late.size(),
+                first);
+    }
+
+    private Set<UUID> approvedLeaveEmployeeIds(UUID tenantId, Set<UUID> activeIds, LocalDate today) {
+        Page<LeaveRequestResponse> page = leaveRequestService.searchRequestsForEmployees(
+                tenantId, activeIds, LeaveRequestStatus.APPROVED, today, today, Pageable.unpaged());
+        if (page == null) {
+            return Set.of();
+        }
+        return page.getContent().stream()
+                .map(LeaveRequestResponse::employeeId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
     }
 
     /** Scale 2, half up — the one rounding, at the response boundary (CONVENTIONS.md §2). */

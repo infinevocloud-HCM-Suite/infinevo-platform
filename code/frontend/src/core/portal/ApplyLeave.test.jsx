@@ -24,6 +24,7 @@ vi.mock('../leave/leaveTypeService.js', () => ({
 vi.mock('../leave/leaveRequestService.js', () => ({
   leaveRequestService: {
     create: vi.fn(),
+    createBatch: vi.fn(),
   },
 }));
 
@@ -53,6 +54,7 @@ describe('ApplyLeave component (W-46.5 §7)', () => {
     portalService.getProfile.mockReset();
     leaveTypeService.eligible.mockReset();
     leaveRequestService.create.mockReset();
+    leaveRequestService.createBatch.mockReset();
 
     vi.spyOn(useCanModule, 'useCan').mockReturnValue(true);
     portalService.getPanels.mockResolvedValue(panelsWithLeave);
@@ -240,6 +242,104 @@ describe('ApplyLeave component (W-46.5 §7)', () => {
           submit: true,
         })
       );
+    });
+  });
+
+  it('adds and removes leave rows and submits multi-row batch (W-119)', async () => {
+    leaveRequestService.createBatch.mockResolvedValue([{ id: 'req-1' }, { id: 'req-2' }]);
+
+    render(
+      <MemoryRouter>
+        <ApplyLeave
+          initialValues={{
+            rows: [
+              {
+                leaveTypeId: 'type-cl',
+                fromDate: dayjs('2026-12-07'),
+                toDate: dayjs('2026-12-08'),
+                reason: 'Casual break',
+              },
+              {
+                leaveTypeId: 'type-sl',
+                fromDate: dayjs('2026-12-09'),
+                toDate: dayjs('2026-12-09'),
+                reason: 'Doctor visit',
+              },
+            ],
+          }}
+        />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('leave-row-0')).toBeDefined();
+      expect(screen.getByTestId('leave-row-1')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /add another leave row/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('leave-row-2')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByTestId('btn-remove-row-2'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('leave-row-2')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
+
+    await waitFor(() => {
+      expect(leaveRequestService.createBatch).toHaveBeenCalledWith({
+        submit: true,
+        rows: [
+          expect.objectContaining({ leaveTypeId: 'type-cl', fromDate: '2026-12-07', toDate: '2026-12-08', reason: 'Casual break' }),
+          expect.objectContaining({ leaveTypeId: 'type-sl', fromDate: '2026-12-09', toDate: '2026-12-09', reason: 'Doctor visit' }),
+        ],
+      });
+      expect(leaveRequestService.create).not.toHaveBeenCalled();
+    });
+  });
+
+  it('highlights failing row in red when batch returns fieldErrors and clears on edit (W-119)', async () => {
+    leaveRequestService.createBatch.mockRejectedValue({
+      code: 'VALIDATION_FAILED',
+      message: 'One or more leave rows could not be submitted',
+      fieldErrors: {
+        'rows[1]': 'Requested leave exceeds allowable negative balance limit of 0 days',
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <ApplyLeave
+          initialValues={{
+            rows: [
+              { leaveTypeId: 'type-cl', fromDate: dayjs('2026-12-07'), toDate: dayjs('2026-12-08'), reason: 'Row 1' },
+              { leaveTypeId: 'type-sl', fromDate: dayjs('2026-12-09'), toDate: dayjs('2026-12-09'), reason: 'Row 2' },
+            ],
+          }}
+        />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('leave-row-1')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('leave-row-error-1')).toBeDefined();
+      expect(screen.getByText('Requested leave exceeds allowable negative balance limit of 0 days')).toBeDefined();
+    });
+    expect(screen.queryByTestId('leave-row-error-0')).toBeNull();
+
+    // Editing Row 2 clears its red error highlight
+    const reasonInputs = screen.getAllByPlaceholderText('Enter reason for leave');
+    fireEvent.change(reasonInputs[1], { target: { value: 'Updated reason' } });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('leave-row-error-1')).toBeNull();
     });
   });
 });
