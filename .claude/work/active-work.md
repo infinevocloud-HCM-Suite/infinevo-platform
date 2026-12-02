@@ -10,7 +10,7 @@
 
 - Multi-row leave apply, bulk approvals inbox (five non-money types, cap 50), payroll dashboard charts (recharts), HRMS dashboard charts and team-today buckets. Krushna's build; Claude fixed two inbox selection bugs and a double chart navigation at merge.
 - Outstanding: §9 hand checks in all four specs; test gaps listed in the merge commit.
-- `W-123` portal Home tab and phone section picker also on `main` (`4c9efb67`). Help catalogue now at its 60-article cap.
+- `W-123` portal Home tab and phone section picker also on `main` (`4c9efb67`). Help catalogue cap raised 60 -> 100 (`813022ab`).
 
 ## 2026-12-02 — W-90 Full and final settlement on `main` (`c90e4dd7`)
 
