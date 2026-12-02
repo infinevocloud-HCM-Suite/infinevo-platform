@@ -476,6 +476,23 @@
 
 
 
+/*
+ * Detail boxes (antd Descriptions): long unbroken values - ids, emails, "table #uuid" links - wrap
+ * inside their cell instead of widening the box past the page, which squeezed the other columns to
+ * one character a line (Approval Instance Details, 2026-12-02). Link buttons wrap too.
+ */
+.ant-descriptions .ant-descriptions-item-content {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.ant-descriptions .ant-descriptions-item-content .ant-btn-link {
+  white-space: normal;
+  height: auto;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
 /* D-139: the employee row last opened, when the list is returned to from the employee page. */
 .ant-table-tbody > tr.employee-row-focused > td {
   background: var(--brand-blue-soft, rgba(37, 99, 235, 0.08));
