@@ -75,6 +75,7 @@ export function LeaveTypes() {
       unit: 'DAYS',
       allowHalfDay: true,
       isActive: true,
+      encashable: false,
     });
     setTypeDrawerOpen(true);
   };
@@ -88,6 +89,7 @@ export function LeaveTypes() {
       unit: record.unit || 'DAYS',
       allowHalfDay: record.allowHalfDay ?? true,
       isActive: record.isActive ?? true,
+      encashable: record.encashable ?? false,
       validFrom: record.validFrom ? dayjs(record.validFrom) : null,
       validTo: record.validTo ? dayjs(record.validTo) : null,
     });
@@ -104,6 +106,7 @@ export function LeaveTypes() {
         unit: values.unit,
         allowHalfDay: Boolean(values.allowHalfDay),
         isActive: Boolean(values.isActive),
+        encashable: Boolean(values.encashable),
         validFrom: values.validFrom ? values.validFrom.format('YYYY-MM-DD') : null,
         validTo: values.validTo ? values.validTo.format('YYYY-MM-DD') : null,
       };
@@ -165,6 +168,14 @@ export function LeaveTypes() {
       dataIndex: 'allowHalfDay',
       key: 'allowHalfDay',
       render: (allowed) => (allowed ? 'Allowed' : 'Not Allowed'),
+    },
+    {
+      // W-90.1: only these leave types are encashed in a full and final settlement.
+      title: 'Encashable',
+      dataIndex: 'encashable',
+      key: 'encashable',
+      render: (encashable) =>
+        encashable ? <Tag color="green">Encashable</Tag> : <Tag color="orange">Not encashable</Tag>,
     },
     {
       title: 'Validity',
@@ -311,6 +322,14 @@ export function LeaveTypes() {
             </Col>
             <Col span={12}>
               <Form.Item name="isActive" label="Active" valuePropName="checked">
+                <Switch />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="encashable" label="Can Be Encashed on Exit" valuePropName="checked">
                 <Switch />
               </Form.Item>
             </Col>

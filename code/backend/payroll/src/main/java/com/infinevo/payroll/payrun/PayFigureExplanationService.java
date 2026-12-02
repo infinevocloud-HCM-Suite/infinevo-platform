@@ -60,9 +60,8 @@ public class PayFigureExplanationService {
                 .findByTenantIdAndPayrunIdAndEmployeeId(tenantId, payrunId, employeeId)
                 .orElseThrow(() -> new PayRunNotFoundException(payrunId));
         // W-30.2: an off-cycle figure prices no days and carries no stamp; its five stamp fields read null.
-        boolean unstamped = run.getRunType() == PayRunType.OFF_CYCLE
-                && row.getComputedAt() != null
-                && row.getComputationError() == null;
+        // W-90.3: nor does a settlement run that does not carry the last salary.
+        boolean unstamped = !run.paysSalary() && row.getComputedAt() != null && row.getComputationError() == null;
         PolicyStamp stamp = unstamped
                 ? null
                 : row.getStamp()

@@ -70,6 +70,7 @@ class PayrollNavigationTest {
                 .containsExactly(
                         PayrollNavigation.DASHBOARD,
                         PayrollNavigation.RUNS,
+                        PayrollNavigation.SETTLEMENTS,
                         PayrollNavigation.PRIOR_PAYROLL,
                         PayrollNavigation.CLAIMS,
                         PayrollNavigation.DEDUCTIONS,
@@ -182,6 +183,19 @@ class PayrollNavigationTest {
                         .value())
                 .containsExactly(item.targetEndpoint());
         assertThat(list.getAnnotation(RequiresAction.class).value()).isEqualTo(item.requiredAction());
+    }
+
+    @Test
+    @DisplayName("W-90.4: payroll.settlements targets SettlementController's list GET, behind payroll.settlement.read")
+    void settlementsItemMatchesTheController() {
+        ItemDefinition item = PayrollNavigation.SETTLEMENTS;
+        assertThat(item.key()).isEqualTo("payroll.settlements");
+        assertThat(item.labelKey()).isEqualTo("nav.payroll.settlements");
+        assertThat(item.path()).isEqualTo("/payroll/settlements");
+        assertThat(item.targetEndpoint()).isEqualTo("/api/v1/payroll/settlements");
+        assertThat(item.requiredAction()).isEqualTo("payroll.settlement.read");
+        assertThat(item.requiredModule()).isEqualTo(PlatformModule.PAYROLL);
+        assertResolvesToGet(com.infinevo.payroll.settlement.SettlementController.class, item);
     }
 
     @Test

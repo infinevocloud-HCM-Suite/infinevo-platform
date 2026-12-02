@@ -62,6 +62,14 @@ public class PayRun {
     @Column(name = "notes", length = 500, updatable = false)
     private String notes;
 
+    /** W-90.3: a {@code FINAL_SETTLEMENT} run's last working day - the employment end it prices to. Null otherwise. */
+    @Column(name = "settlement_last_day", updatable = false)
+    private LocalDate settlementLastDay;
+
+    /** W-90.3: the settlement run also pays the exit month's salary, held out of the regular run. */
+    @Column(name = "settlement_includes_salary", nullable = false, updatable = false)
+    private boolean settlementIncludesSalary;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)
     private PayRunStatus status = PayRunStatus.DRAFT;
@@ -199,6 +207,76 @@ public class PayRun {
     }
 
     /**
+     * A {@code FINAL_SETTLEMENT} run (W-90.3) for one leaver: the schedule's dates for the month of the
+     * last working day, the pay date the caller gave, and whether the run carries the held last salary.
+     */
+    public static PayRun ofFinalSettlement(
+            UUID tenantId,
+            YearMonth period,
+            LocalDate periodStart,
+            LocalDate periodEnd,
+            LocalDate cutoffDate,
+            LocalDate payDate,
+            LocalDate lastWorkingDay,
+            boolean includesSalary,
+            String notes,
+            int includedCount,
+            int skippedCount,
+            String actor) {
+        Objects.requireNonNull(lastWorkingDay, "lastWorkingDay must not be null");
+        if (!YearMonth.from(lastWorkingDay).equals(period)) {
+            throw new IllegalArgumentException("The settlement run's period must be the month of the last working day");
+        }
+        PayRun run = ofType(
+                PayRunType.FINAL_SETTLEMENT,
+                tenantId,
+                period,
+                periodStart,
+                periodEnd,
+                cutoffDate,
+                payDate,
+                notes,
+                includedCount,
+                skippedCount,
+                actor);
+        run.settlementLastDay = lastWorkingDay;
+        run.settlementIncludesSalary = includesSalary;
+        return run;
+    }
+
+    /**
+     * W-90.3: {@code count} included employees of a {@code DRAFT} regular run became skipped - their
+     * salary was put on hold for a final settlement after the run was created.
+     */
+    public void moveIncludedToSkipped(int count, String actor) {
+        if (status != PayRunStatus.DRAFT) {
+            throw new IllegalStateException("Inclusion changes only while the run is DRAFT, not " + status);
+        }
+        if (count < 0 || count > includedCount) {
+            throw new IllegalArgumentException("Cannot move " + count + " of " + includedCount + " included employees");
+        }
+        this.includedCount -= count;
+        this.skippedCount += count;
+        this.updatedBy = Objects.requireNonNull(actor, "actor must not be null");
+    }
+
+    /**
+     * W-90: employees a {@code DRAFT} regular run had left out as held for a final settlement are
+     * included again - the settlement let the salary go.
+     */
+    public void moveSkippedToIncluded(int count, String actor) {
+        if (status != PayRunStatus.DRAFT) {
+            throw new IllegalStateException("Inclusion changes only while the run is DRAFT, not " + status);
+        }
+        if (count < 0 || count > skippedCount) {
+            throw new IllegalArgumentException("Cannot move " + count + " of " + skippedCount + " skipped employees");
+        }
+        this.skippedCount -= count;
+        this.includedCount += count;
+        this.updatedBy = Objects.requireNonNull(actor, "actor must not be null");
+    }
+
+    /**
      * {@code DRAFT → LOCKED}. The pay input lock itself — the period's, or an off-cycle run's own — is
      * {@code PayInputService}'s, called first.
      */
@@ -214,9 +292,19 @@ public class PayRun {
      * {@code DRAFT}, {@code LOCKED} or {@code APPROVED → CANCELLED}. The service removes a LOCKED period
      * lock and keeps a CLOSED one (D-144). A {@code PAID} run is never cancelled (W-36.2 §10, founder 2026-10-01): the money moved,
      * and cancelling would free the month for a second paid run.
+     *
+     * <p>W-90.3: a {@code FINAL_SETTLEMENT} run is also cancelled from {@code COMPUTED} and from
+     * {@code FAILED}, so a settlement whose run was computed, or could not be, is taken back to draft
+     * without approving the run first. Such a run holds no month: only its own inputs are locked, and
+     * they stay locked, as after a cancel from {@code LOCKED}. Never from {@code COMPUTING}: the worker
+     * is still writing. Every other run keeps the three states above.
      */
     public void cancel(String actor, Instant at) {
-        status.requireTransitionTo(PayRunStatus.CANCELLED);
+        boolean settlementTakenBack = runType == PayRunType.FINAL_SETTLEMENT
+                && (status == PayRunStatus.COMPUTED || status == PayRunStatus.FAILED);
+        if (!settlementTakenBack) {
+            status.requireTransitionTo(PayRunStatus.CANCELLED);
+        }
         this.status = PayRunStatus.CANCELLED;
         this.cancelledAt = Objects.requireNonNull(at, "at must not be null");
         this.cancelledBy = Objects.requireNonNull(actor, "actor must not be null");
@@ -358,6 +446,19 @@ public class PayRun {
 
     public PayRunType getRunType() {
         return runType;
+    }
+
+    public LocalDate getSettlementLastDay() {
+        return settlementLastDay;
+    }
+
+    public boolean isSettlementIncludesSalary() {
+        return settlementIncludesSalary;
+    }
+
+    /** Whether the run computes structure, loss-of-pay and statutory lines: a regular run, or a settlement carrying the last salary. */
+    public boolean paysSalary() {
+        return runType == PayRunType.REGULAR || (runType == PayRunType.FINAL_SETTLEMENT && settlementIncludesSalary);
     }
 
     public String getNotes() {

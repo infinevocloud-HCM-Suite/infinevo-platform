@@ -72,6 +72,36 @@ class PayInputServiceImplTest {
     }
 
     @Test
+    @DisplayName("W-90.3: a settlement-only kind needs a run tag and an amount, and takes no quantity")
+    void settlementOnlyKindRules() {
+        UUID employeeId = UUID.randomUUID();
+        UUID run = UUID.randomUUID();
+        for (PayInputKind kind : new PayInputKind[] {PayInputKind.EXEMPT_PAYOUT, PayInputKind.TAX_DEDUCTION}) {
+            assertThat(kind.settlementOnly()).isTrue();
+            assertThatThrownBy(() -> service.record(
+                            new PayInputCommand(employeeId, PERIOD, kind, null, Money.of("10"), "payroll", "u")))
+                    .isInstanceOf(PayInputService.ValidationException.class)
+                    .hasMessageContaining("final settlement");
+            assertThatThrownBy(() -> service.record(
+                            new PayInputCommand(employeeId, PERIOD, kind, null, null, "payroll", "a", run)))
+                    .isInstanceOf(PayInputService.ValidationException.class)
+                    .hasMessageContaining("amount is required");
+            assertThatThrownBy(() -> service.record(new PayInputCommand(
+                            employeeId, PERIOD, kind, BigDecimal.ONE, Money.of("10"), "payroll", "q", run)))
+                    .isInstanceOf(PayInputService.ValidationException.class)
+                    .hasMessageContaining("quantity is not used");
+
+            PayInputResponse recorded = service.record(
+                    new PayInputCommand(employeeId, PERIOD, kind, null, Money.of("10"), "payroll", "ok-" + kind, run));
+            assertThat(recorded.kind()).isEqualTo(kind);
+            assertThat(recorded.runRef()).isEqualTo(run);
+        }
+        assertThat(PayInputKind.EXEMPT_PAYOUT.addsToPay()).isTrue();
+        assertThat(PayInputKind.TAX_DEDUCTION.addsToPay()).isFalse();
+        assertThat(PayInputKind.ONE_TIME_PAYOUT.settlementOnly()).isFalse();
+    }
+
+    @Test
     @DisplayName("A zero or negative quantity is refused")
     void nonPositiveQuantityIsRefused() {
         UUID employeeId = UUID.randomUUID();

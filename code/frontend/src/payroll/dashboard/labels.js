@@ -18,6 +18,8 @@ export const RUN_STATUS = {
 export const SKIP_REASON = {
   NO_SALARY: 'No salary in force',
   NO_BANK_DETAILS: 'No bank details',
+  HELD_FOR_SETTLEMENT: 'Held for final settlement',
+  SETTLED: 'Final settlement done',
 };
 
 export function runStatus(code) {

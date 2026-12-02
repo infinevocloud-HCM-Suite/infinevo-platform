@@ -45,6 +45,11 @@ public class PayInputController {
     @PostMapping
     @RequiresAction("core.pay_input.write")
     public ResponseEntity<PayInputResponse> record(@RequestBody PayInputRequest request) {
+        // W-90.3: EXEMPT_PAYOUT and TAX_DEDUCTION are written by the settlement, never by a screen.
+        if (request.kind() != null && request.kind().settlementOnly()) {
+            throw new PayInputService.ValidationException(
+                    Map.of("kind", request.kind() + " cannot be entered here; a final settlement records it"));
+        }
         PayInputCommand command = new PayInputCommand(
                 request.employeeId(),
                 request.period(),

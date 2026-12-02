@@ -168,7 +168,8 @@ public class LeaveBalanceServiceImpl implements LeaveBalanceService {
                 validTo,
                 expired,
                 pending,
-                available);
+                available,
+                type != null && type.isEncashable());
     }
 
     @Override

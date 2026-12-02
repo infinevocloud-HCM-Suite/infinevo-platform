@@ -59,6 +59,32 @@ public interface EmployeePayRunLineRepository extends JpaRepository<EmployeePayR
             @Param("excludingPayrunId") UUID excludingPayrunId);
 
     /**
+     * W-90: the TDS of one employee in the regular run of one month, when that run is computed, approved
+     * or paid - the part of the year-to-date tax a final settlement counted for the exit month.
+     */
+    @Query(
+            """
+            SELECT COALESCE(SUM(l.amount), 0)
+            FROM EmployeePayRunLine l
+            JOIN EmployeePayRun epr ON l.employeePayrunId = epr.id
+            JOIN PayRun pr ON l.payrunId = pr.id
+            WHERE l.tenantId = :tenantId
+              AND epr.tenantId = :tenantId
+              AND pr.tenantId = :tenantId
+              AND epr.employeeId = :employeeId
+              AND l.source = com.infinevo.payroll.payrun.LineSource.TAX
+              AND pr.runType = com.infinevo.payroll.payrun.PayRunType.REGULAR
+              AND pr.status IN (
+                  com.infinevo.payroll.payrun.PayRunStatus.COMPUTED,
+                  com.infinevo.payroll.payrun.PayRunStatus.APPROVED,
+                  com.infinevo.payroll.payrun.PayRunStatus.PAID
+              )
+              AND pr.period = :period
+            """)
+    BigDecimal sumRegularRunTaxLines(
+            @Param("tenantId") UUID tenantId, @Param("employeeId") UUID employeeId, @Param("period") String period);
+
+    /**
      * Tax line totals grouped by period for PAID runs (W-36.4 §4).
      */
     @Query(

@@ -55,7 +55,8 @@ public class LopLineContributor implements PayLineContributor {
     public List<PayLine> contribute(PayRunEmployeeContext ctx) {
         Objects.requireNonNull(ctx, "ctx must not be null");
         // W-30.2: no loss of pay on an off-cycle run; its day figures are zero.
-        if (ctx.runType() == PayRunType.OFF_CYCLE) {
+        // W-90.3: nor on a settlement run that does not carry the last salary.
+        if (!ctx.paysSalary()) {
             return List.of();
         }
         // The unrounded days, so the amount is rounded once (W-18.2).

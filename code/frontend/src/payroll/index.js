@@ -88,6 +88,22 @@ const MyClaimsPanel = lazy(() =>
   import('./claims/MyClaimsPanel.jsx').then((m) => ({ default: m.MyClaimsPanel }))
 );
 
+const SettlementList = lazy(() =>
+  import('./settlement/SettlementList.jsx').then((m) => ({ default: m.SettlementList }))
+);
+const SettlementStart = lazy(() =>
+  import('./settlement/SettlementStart.jsx').then((m) => ({ default: m.SettlementStart }))
+);
+const SettlementPage = lazy(() =>
+  import('./settlement/SettlementPage.jsx').then((m) => ({ default: m.SettlementPage }))
+);
+const MySettlement = lazy(() =>
+  import('./settlement/MySettlement.jsx').then((m) => ({ default: m.MySettlement }))
+);
+const FinalSettlementSettings = lazy(() =>
+  import('./settings/FinalSettlementSettings.jsx').then((m) => ({ default: m.FinalSettlementSettings }))
+);
+
 const DashboardPage = lazy(() =>
   import('./dashboard/DashboardPage.jsx').then((m) => ({ default: m.DashboardPage }))
 );
@@ -105,6 +121,10 @@ export const routes = [
   { path: '/payroll/runs', element: React.createElement(RunList) },
   { path: '/payroll/runs/new-off-cycle', element: React.createElement(OffCycleCreate) },
   { path: '/payroll/runs/:id', element: React.createElement(RunPage) },
+  // W-90.4: final settlements. The static 'new' path outranks ':id' in the router.
+  { path: '/payroll/settlements', element: React.createElement(SettlementList) },
+  { path: '/payroll/settlements/new', element: React.createElement(SettlementStart) },
+  { path: '/payroll/settlements/:id', element: React.createElement(SettlementPage) },
   // D-64: the menu item's path; the settings screens sit beneath it and open on the pay schedule.
   {
     path: '/payroll/settings',
@@ -129,6 +149,10 @@ export const routes = [
   {
     path: '/payroll/settings/tds',
     element: React.createElement(SettingsLayout, null, React.createElement(TdsScreen)),
+  },
+  {
+    path: '/payroll/settings/final-settlement',
+    element: React.createElement(SettingsLayout, null, React.createElement(FinalSettlementSettings)),
   },
   {
     path: '/payroll/settings/bank-files',
@@ -207,6 +231,8 @@ export const portalPanels = [
   { code: 'taxDeclaration', component: DeclarationPage },
   { code: 'claims', component: MyClaimsPanel },
   { code: 'fbp', component: FbpDeclarationTab },
+  // W-90.4: the leaver's own statement, at /me/settlement.
+  { code: 'settlement', component: MySettlement },
 ];
 
 // Employee page tabs exported for shell composition (W-47.1a §5, W-47.1b §5, §5a).

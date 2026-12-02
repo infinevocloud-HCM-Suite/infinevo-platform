@@ -27,6 +27,9 @@ public enum PayRunStatus {
      * {@code LOCKED → CANCELLED}; W-29.2: into {@code COMPUTING} from {@code LOCKED}, {@code COMPUTED}
      * and {@code FAILED}, and out of it to {@code COMPUTED} or {@code FAILED}. Every other pair is
      * refused until its ticket lands.
+     *
+     * <p>One pair is not in this table because it depends on the run type: a {@code FINAL_SETTLEMENT}
+     * run is also cancelled from {@code COMPUTED} and {@code FAILED} (W-90.3, {@code PayRun.cancel}).
      */
     private static final Map<PayRunStatus, Set<PayRunStatus>> ALLOWED = Map.of(
             DRAFT, Set.of(LOCKED, CANCELLED),

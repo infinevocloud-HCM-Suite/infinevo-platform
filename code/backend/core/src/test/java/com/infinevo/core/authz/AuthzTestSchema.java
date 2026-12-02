@@ -186,11 +186,19 @@ public final class AuthzTestSchema {
                         executeResource(conn, "db/migration/core/V130__leave_request.sql");
                         executeResource(conn, "db/migration/core/V131__leave_request_document.sql");
                     }
+                    // W-90.1: "can be encashed on exit" flag on core.leave_type.
+                    if (!columnExists(conn, "core", "leave_type", "is_encashable")) {
+                        executeResource(conn, "db/migration/core/V281__leave_type_encashable.sql");
+                    }
                     if (!tableExists(conn, "core", "pay_input")) {
                         executeResource(conn, "db/migration/core/V031__pay_input.sql");
                     }
                     if (!tableExists(conn, "core", "leave_consumption")) {
                         executeResource(conn, "db/migration/core/V132__leave_consumption.sql");
+                    }
+                    // W-90: the reference of an encashment on core.leave_consumption.
+                    if (!columnExists(conn, "core", "leave_consumption", "source_ref")) {
+                        executeResource(conn, "db/migration/core/V286__leave_consumption_source_ref.sql");
                     }
                     if (!tableExists(conn, "core", "leave_monthly_lop")) {
                         executeResource(conn, "db/migration/core/V133__leave_monthly_lop.sql");

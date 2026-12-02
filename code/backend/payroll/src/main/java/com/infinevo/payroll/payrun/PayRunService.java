@@ -3,6 +3,7 @@ package com.infinevo.payroll.payrun;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -50,6 +51,91 @@ public interface PayRunService {
      */
     int MAX_INPUT_SOURCE_REF_LENGTH = 20;
 
+    /**
+     * Creates the {@code DRAFT} {@code FINAL_SETTLEMENT} run for one leaver (W-90.3): period the month
+     * of {@code lastWorkingDay}, dates from the pay schedule, one employee row. No HTTP endpoint calls
+     * this; the settlement service does, when a settlement is approved.
+     *
+     * <p>The employee is taken whatever their status and termination date. The row is
+     * {@code SKIPPED} with {@code NO_BANK_DETAILS} when there is no bank section and, when
+     * {@code includesSalary}, with {@code NO_SALARY} when no salary version is in force on the last
+     * working day - read {@link PayRunResponse#includedCount()}: a run with nobody included pays
+     * nothing.
+     *
+     * <p>{@code includesSalary}: the run also computes the exit month's structure, loss of pay and
+     * statutory lines to the last working day, and reads the employee's month-level pay inputs.
+     * Refused when a regular run already has the month ({@link #regularRunCoversEmployee}) or another
+     * live settlement run already carries this employee's salary for it.
+     *
+     * <p>Safe inside the caller's transaction: the run and its row join it.
+     *
+     * @param payDate the planned pay date; {@code null} means today in the tenant's timezone, or the
+     *     last working day when that is later
+     * @throws EmployeeNotInRunException if the employee is not in this tenant, or joined after the last working day
+     * @throws IllegalStateException if {@code includesSalary} and the month's salary is already taken, as above
+     * @throws com.infinevo.payroll.schedule.NoPayScheduleException if the tenant has no pay schedule
+     * @throws IllegalArgumentException for a missing employee or last working day, a period before the
+     *     schedule's first, or a note longer than 500 characters
+     */
+    PayRunResponse createFinalSettlement(
+            UUID employeeId, LocalDate lastWorkingDay, boolean includesSalary, LocalDate payDate, String notes);
+
+    /**
+     * Records the settlement's lines on the ledger, tagged with its {@code FINAL_SETTLEMENT} run and
+     * for the run's one employee (W-90.3) - one result per item, in order. Every item is checked
+     * before any is written. An item whose reference this run already holds with the same kind and
+     * amount is a retry and comes back {@code DUPLICATE}, nothing written.
+     *
+     * <p>Safe inside the caller's transaction: every write joins it, so a failure rolls all of them back.
+     *
+     * @throws IllegalStateException unless the run is a {@code FINAL_SETTLEMENT} run in {@code DRAFT}
+     *     with its employee included; or a reference is already used by a different pay input - on
+     *     this run with another kind or amount, or anywhere else in the tenant
+     * @throws IllegalArgumentException for an empty list, a kind outside the five allowed, an amount
+     *     not above zero, a missing, repeated or over-long reference, or an over-long label
+     */
+    List<PayRunInputResponse> addSettlementInputs(UUID runId, List<PayRunSettlementInput> inputs);
+
+    /** The ledger's {@code source_ref} column: a settlement input's reference is written as it is. */
+    int MAX_SETTLEMENT_SOURCE_REF_LENGTH = 64;
+
+    /** The ledger's {@code note} column, which carries a settlement input's label. */
+    int MAX_SETTLEMENT_LABEL_LENGTH = 200;
+
+    /**
+     * Whether a regular run has already taken the employee's salary for the month (W-90.3): a
+     * {@code REGULAR} run for {@code period} in any status but {@code DRAFT} and {@code CANCELLED}
+     * that carries the employee as {@code INCLUDED}. The salary can then no longer be held for a
+     * settlement. A {@code DRAFT} run is not counted: it drops a held employee when it is locked.
+     */
+    boolean regularRunCoversEmployee(UUID employeeId, YearMonth period);
+
+    /**
+     * The {@code REGULAR} run for {@code period}, in any status but {@code CANCELLED}, that carries the
+     * employee as {@code INCLUDED}, with the employee's net pay in it (W-90.3); empty when there is no
+     * such run yet. Read in the bound tenant.
+     */
+    Optional<EmployeeRegularRunPay> regularRunPay(UUID employeeId, YearMonth period);
+
+    /**
+     * The settlement no longer holds the salary of {@code period} for this employee (W-90): it was
+     * cancelled, the hold was switched off, or the last working day moved to another month. A regular
+     * run for the month that had left the employee out as {@code HELD_FOR_SETTLEMENT} takes them back
+     * while it is still {@code DRAFT} - under the normal rule, so a missing salary or bank section then
+     * shows as the reason. A run that is locked or further is not touched: it has no state from which
+     * one more employee is computed, and the answer says so.
+     *
+     * <p>Safe inside the transaction of the caller: the writes join it.
+     */
+    SalaryHoldRelease releaseSalaryHold(UUID employeeId, YearMonth period);
+
+    /**
+     * The TDS of the employee in the {@code REGULAR} run for {@code period} when that run is computed,
+     * approved or paid, else zero (W-90): the part of the tax already deducted that a final settlement
+     * counted for the exit month. Read in the bound tenant.
+     */
+    java.math.BigDecimal regularRunTds(UUID employeeId, YearMonth period);
+
     PayRunResponse get(UUID id);
 
     /** Newest period first; {@code status} null means every status. */
@@ -66,13 +152,21 @@ public interface PayRunService {
     /**
      * {@code DRAFT → LOCKED}, locking the pay inputs first: the period's ({@code PayInputService.lock})
      * for a regular run, the run's own ({@code lockRun}) for an off-cycle one — never the month (W-30.2).
+     * A final settlement run locks its own inputs too, never the month, even when it carries the last
+     * salary (W-90.3). A regular run first drops every included employee whose salary has been held
+     * for a settlement since the run was created ({@code HELD_FOR_SETTLEMENT}), and every one whose
+     * settlement was approved since with a last working day before the period ({@code SETTLED}).
      */
     PayRunResponse lock(UUID id);
 
     /**
      * {@code DRAFT}, {@code LOCKED} or {@code APPROVED → CANCELLED}. A regular run's LOCKED period lock
      * is removed (D-144, D-138), so the month takes entries in place again; a CLOSED one (the run was
-     * approved) stays.
+     * approved) stays. A {@code FINAL_SETTLEMENT} run is also cancelled from {@code COMPUTED} and
+     * {@code FAILED} (W-90.3); its own input lock stays, as an off-cycle run's does.
+     *
+     * <p>W-90.3: {@code cancel}, {@link #approve} and {@link #pay} each publish a
+     * {@link PayRunStatusChangedEvent} inside the transaction that changes the status.
      */
     PayRunResponse cancel(UUID id);
 

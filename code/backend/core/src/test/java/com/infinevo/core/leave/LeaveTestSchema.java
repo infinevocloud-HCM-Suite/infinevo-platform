@@ -102,6 +102,9 @@ public final class LeaveTestSchema {
             if (!tableExists(conn, "leave_type")) {
                 executeResource(conn, "db/migration/core/V126__leave_type.sql");
             }
+            if (!columnExists(conn, "leave_type", "is_encashable")) {
+                executeResource(conn, "db/migration/core/V281__leave_type_encashable.sql"); // W-90.1
+            }
             if (!tableExists(conn, "leave_policy")) {
                 executeResource(conn, "db/migration/core/V127__leave_policy.sql");
             }
@@ -135,6 +138,9 @@ public final class LeaveTestSchema {
             }
             if (!tableExists(conn, "leave_consumption")) {
                 executeResource(conn, "db/migration/core/V132__leave_consumption.sql");
+            }
+            if (!columnExists(conn, "leave_consumption", "source_ref")) {
+                executeResource(conn, "db/migration/core/V286__leave_consumption_source_ref.sql"); // W-90
             }
             if (!tableExists(conn, "leave_monthly_lop")) {
                 executeResource(conn, "db/migration/core/V133__leave_monthly_lop.sql");

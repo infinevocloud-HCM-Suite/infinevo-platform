@@ -25,6 +25,18 @@ public interface LeaveConsumptionRepository extends JpaRepository<LeaveConsumpti
     Optional<LeaveConsumption> findFirstByTenantIdAndLeaveRequestIdAndReversesIdIsNull(
             UUID tenantId, UUID leaveRequestId);
 
+    /** W-90: whether {@code sourceRef} already consumed days from this allocation (V286's index allows one such row). */
+    boolean existsByTenantIdAndSourceRefAndAllocationIdAndReversesIdIsNull(
+            UUID tenantId, String sourceRef, UUID allocationId);
+
+    /** W-90: the days {@code sourceRef} holds off this allocation now, reversals taken off. */
+    @Query("SELECT COALESCE(SUM(lc.consumedDays), 0) FROM LeaveConsumption lc "
+            + "WHERE lc.tenantId = :tenantId AND lc.sourceRef = :sourceRef AND lc.allocationId = :allocationId")
+    BigDecimal sumConsumedDaysBySourceRefAndAllocation(
+            @Param("tenantId") UUID tenantId,
+            @Param("sourceRef") String sourceRef,
+            @Param("allocationId") UUID allocationId);
+
     @Query("SELECT COALESCE(SUM(lc.consumedDays), 0) FROM LeaveConsumption lc "
             + "JOIN LeaveAllocation la ON lc.allocationId = la.id "
             + "WHERE lc.tenantId = :tenantId AND lc.employeeId = :employeeId "

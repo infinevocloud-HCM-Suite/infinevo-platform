@@ -45,6 +45,7 @@
   "payroll.proofs": "Proof of investment",
   "payroll.runs": "Payroll runs",
   "payroll.settings": "Payroll settings",
+  "payroll.settlements": "Final settlements",
   "payroll.tax_recalc_failures": "Tax recalculation failures",
   "payroll.tds_return": "Quarterly TDS return"
 }

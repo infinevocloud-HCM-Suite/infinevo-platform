@@ -190,6 +190,69 @@ class TaxLineContributorTest {
     }
 
     @Test
+    @DisplayName("W-90.3: a final settlement run produces no tax line and no note; its TDS arrives as a pay input")
+    void finalSettlementRunProducesNoLine() {
+        YearMonth period = YearMonth.of(2026, 4);
+        EmployeeTds record = record("2026-2027", new BigDecimal("120000.0000"), "2026-04");
+        when(tdsService.active(EMPLOYEE_ID, "2026-2027")).thenReturn(Optional.of(record));
+
+        PayRunEmployeeContext ctx = context(period, PayRunType.FINAL_SETTLEMENT);
+        assertThat(contributor.contribute(ctx)).isEmpty();
+        assertThat(contributor.note(ctx)).isNull();
+        verifyNoInteractions(lineRepository, tdsService);
+        // The settlement's TAX_DEDUCTION input is written under this contributor's own code and name.
+        assertThat(TaxLineContributor.COMPONENT_CODE).isEqualTo("TDS");
+        assertThat(TaxLineContributor.COMPONENT_NAME).isEqualTo("Tax deducted at source");
+    }
+
+    @Test
+    @DisplayName("W-90: final tax settled and nothing deducted before: no TDS line, and the row says why")
+    void finalTaxSettledDeductsNothing() {
+        YearMonth period = YearMonth.of(2026, 10);
+        when(tdsService.active(EMPLOYEE_ID, "2026-2027"))
+                .thenReturn(Optional.of(record("2026-2027", new BigDecimal("120000.0000"), "2026-04")));
+        contributor.setFinalTaxSettled(List.of((tenant, employee, month) ->
+                tenant.equals(TENANT) && employee.equals(EMPLOYEE_ID) && month.equals(period)
+                        ? Optional.of(new BigDecimal("0.00"))
+                        : Optional.empty()));
+
+        assertThat(contributor.contribute(context(period))).isEmpty();
+        assertThat(contributor.note(context(period)))
+                .isEqualTo("Final tax was settled in the full and final settlement");
+        // The spread is never worked out: nothing is read from the lines.
+        verifyNoInteractions(lineRepository);
+
+        // The month before the exit month is not settled: the monthly share as always, and no note.
+        YearMonth before = YearMonth.of(2026, 9);
+        when(lineRepository.sumTaxLines(TENANT, EMPLOYEE_ID, "2026-04", "2026-09", PAYRUN_ID))
+                .thenReturn(new BigDecimal("50000.0000"));
+        assertThat(contributor.contribute(context(before))).hasSize(1);
+        assertThat(contributor.note(context(before))).isNull();
+    }
+
+    @Test
+    @DisplayName("W-90: final tax settled net of what this run had deducted: the run keeps that amount, no more")
+    void finalTaxSettledKeepsWhatWasDeducted() {
+        YearMonth period = YearMonth.of(2026, 10);
+        when(tdsService.active(EMPLOYEE_ID, "2026-2027"))
+                .thenReturn(Optional.of(record("2026-2027", new BigDecimal("120000.0000"), "2026-04")));
+        contributor.setFinalTaxSettled(List.of((tenant, employee, month) -> Optional.of(new BigDecimal("10000.00"))));
+
+        List<PayLine> lines = contributor.contribute(context(period));
+
+        assertThat(lines).hasSize(1);
+        assertThat(lines.get(0).source()).isEqualTo(LineSource.TAX);
+        assertThat(lines.get(0).componentCode()).isEqualTo("TDS");
+        assertThat(lines.get(0).amount().raw()).isEqualByComparingTo("10000.00");
+        assertThat(contributor.note(context(period)))
+                .isEqualTo("Final tax was settled in the full and final settlement");
+        verifyNoInteractions(lineRepository);
+        // The settlement run itself is not a regular run and is not asked.
+        assertThat(contributor.contribute(context(period, PayRunType.FINAL_SETTLEMENT)))
+                .isEmpty();
+    }
+
+    @Test
     @DisplayName("No active record: the row is noted; with a record, or off-cycle, it is not")
     void noteSaysWhenThereIsNoRecord() {
         YearMonth period = YearMonth.of(2026, 7);

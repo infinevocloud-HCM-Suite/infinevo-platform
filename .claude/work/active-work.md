@@ -6,6 +6,14 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-02 — W-90 Full and final settlement on `main` (`c90e4dd7`)
+
+- Settlement for a leaver: leave encashment, notice pay or recovery, gratuity, recoveries, final TDS; HR switches lines on or off; approval separate; paid through a final-settlement pay run (`code/backend/payroll/src/main/java/com/infinevo/payroll/settlement/`, V281 to V287).
+- Leaver portal page, settlements screen and settings page; AI helper answers how-to and starts one behind Confirm.
+- Known limits in the spec: approval racing a computing exit-month run; settlement approved after next month is locked. Letters and TERMINATED come with `W-103`.
+- Open, outside W-90: dependency check fails on `react-router` CVE-2026-139998 (fix needs a major upgrade); main too.
+- Next: `W-103` exit process.
+
 ## 2026-12-01 — W-91 Gratuity on `main` (`f56e5eb9`)
 
 - Gratuity estimate, company wage-base setting and one record per leaver, backend only (`code/backend/payroll/src/main/java/com/infinevo/payroll/gratuity/`, V280).

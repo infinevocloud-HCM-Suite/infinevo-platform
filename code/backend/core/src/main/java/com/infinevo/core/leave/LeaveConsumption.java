@@ -53,6 +53,10 @@ public class LeaveConsumption {
     @Column(name = "reason", length = 500, updatable = false)
     private String reason;
 
+    /** What consumed the days when it was not a leave request, e.g. {@code fnf:<settlement id>} (W-90, V286). */
+    @Column(name = "source_ref", length = 64, updatable = false)
+    private String sourceRef;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -86,6 +90,23 @@ public class LeaveConsumption {
         this.period = Objects.requireNonNull(period, "period must not be null");
         this.reversesId = reversesId;
         this.reason = reason;
+    }
+
+    /** A row with no leave request behind it: days consumed by {@code sourceRef} (W-90). */
+    public static LeaveConsumption forSource(
+            UUID tenantId,
+            UUID employeeId,
+            UUID allocationId,
+            String sourceRef,
+            BigDecimal consumedDays,
+            LocalDate consumedOn,
+            String period,
+            UUID reversesId,
+            String reason) {
+        LeaveConsumption row = new LeaveConsumption(
+                tenantId, employeeId, allocationId, null, consumedDays, consumedOn, period, reversesId, reason);
+        row.sourceRef = Objects.requireNonNull(sourceRef, "sourceRef must not be null");
+        return row;
     }
 
     @PrePersist
@@ -188,6 +209,10 @@ public class LeaveConsumption {
 
     public void setReason(String reason) {
         this.reason = reason;
+    }
+
+    public String getSourceRef() {
+        return sourceRef;
     }
 
     public Instant getCreatedAt() {

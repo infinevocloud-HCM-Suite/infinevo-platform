@@ -52,6 +52,14 @@
     "parent": "/payroll/runs"
   },
   {
+    "path": "/payroll/settlements/new",
+    "parent": "/payroll/settlements"
+  },
+  {
+    "path": "/me/settlement",
+    "parent": "/me"
+  },
+  {
     "path": "/payroll/settings/form-16",
     "parent": "/payroll/settings"
   },

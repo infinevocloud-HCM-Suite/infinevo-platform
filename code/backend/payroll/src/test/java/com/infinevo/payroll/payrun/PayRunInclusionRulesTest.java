@@ -82,6 +82,43 @@ class PayRunInclusionRulesTest {
     }
 
     @Test
+    @DisplayName("W-90: settled with a last working day before the period: SKIPPED SETTLED, salary and bank never"
+            + " asked; a last working day inside the period is decided as always")
+    void settledLeaverIsSkipped() {
+        EmployeeResponse gone = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        EmployeeResponse leaving = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        UUID versionId = givenSalary(leaving.id());
+        givenBank(leaving.id());
+        // The bean is asked once for the run, for last working days up to the day before the period.
+        inclusion.setSettledExits(List.of((tenant, onOrBefore) -> {
+            assertThat(tenant).isEqualTo(TENANT);
+            assertThat(onOrBefore).isEqualTo(START.minusDays(1));
+            return java.util.Map.of(gone.id(), LocalDate.of(2026, 3, 20));
+        }));
+
+        List<InclusionDecision> decisions = inclusion.decide(TENANT, List.of(gone, leaving), START, END);
+
+        assertThat(decisions)
+                .containsExactly(
+                        InclusionDecision.skipped(gone.id(), SkipReason.SETTLED),
+                        InclusionDecision.included(leaving.id(), versionId));
+        verify(salaryService, never()).versionInForce(eq(TENANT), eq(gone.id()), any());
+    }
+
+    @Test
+    @DisplayName("W-90: a released hold is decided by salary and bank alone, with no hold asked")
+    void releasedHoldIsDecidedByTheNormalRule() {
+        EmployeeResponse employee = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        UUID versionId = givenSalary(employee.id());
+
+        assertThat(inclusion.decideReleased(TENANT, employee.id(), END))
+                .isEqualTo(InclusionDecision.skipped(employee.id(), SkipReason.NO_BANK_DETAILS));
+        givenBank(employee.id());
+        assertThat(inclusion.decideReleased(TENANT, employee.id(), END))
+                .isEqualTo(InclusionDecision.included(employee.id(), versionId));
+    }
+
+    @Test
     @DisplayName("A leaver on period_start is considered; one who left the day before is not a row at all")
     void leaverBoundary() {
         EmployeeResponse onStart = employee(EmploymentStatus.TERMINATED, LocalDate.of(2025, 1, 1), START);

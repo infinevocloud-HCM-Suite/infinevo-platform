@@ -353,6 +353,60 @@ class GratuityIT extends AbstractIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    @DisplayName("W-90.3: a settlement marks its gratuity record paid, or cancels it; both are safe to repeat, a paid"
+            + " record is never cancelled and a cancelled one never paid, and another tenant gets a 404")
+    void settlementMovesTheRecord() throws Exception {
+        TenantContext.set(TENANT_A);
+        UUID paidId = createSettlement();
+
+        assertThat(gratuityService.markPaid(paidId).status()).isEqualTo(GratuitySettlementStatus.PAID);
+        assertThat(gratuityService.markPaid(paidId).status()).isEqualTo(GratuitySettlementStatus.PAID);
+        assertThatThrownBy(() -> gratuityService.cancelForSettlement(paidId))
+                .isInstanceOf(GratuityConflictException.class);
+        assertThat(gratuityService.getSettlement(paidId).status()).isEqualTo(GratuitySettlementStatus.PAID);
+
+        // A second employee: the first one's paid record is still live.
+        UUID other = UUID.randomUUID();
+        seedEmployee(TENANT_A, other, "EMP-GRAT-02", LocalDate.of(2020, 1, 1));
+        Earning basicTwo = new Earning(TENANT_A, "system");
+        basicTwo.setCode("BSC2");
+        basicTwo.setName("Basic Pay Two");
+        basicTwo.setEarningType("Basic");
+        basicTwo.setCalculationType(CalculationType.FLAT);
+        basicTwo.setIncludedInCtc(true);
+        basicTwo = earningRepository.saveAndFlush(basicTwo);
+        employeeSalaryService.create(
+                other,
+                new SalaryVersionRequest(
+                        new BigDecimal("480000.00"),
+                        LocalDate.of(2020, 1, 1),
+                        "Initial salary",
+                        List.of(new SalaryComponentItemRequest(
+                                basicTwo.getId(),
+                                CalculationType.FLAT,
+                                new BigDecimal("40000.00"),
+                                null,
+                                true,
+                                null,
+                                null)),
+                        List.of(),
+                        List.of()));
+        UUID cancelledId = gratuityService
+                .createSettlement(new GratuitySettlementCreateRequest(other, LAST_DAY, GratuityReason.RESIGNATION))
+                .id();
+        assertThat(gratuityService.cancelForSettlement(cancelledId).status())
+                .isEqualTo(GratuitySettlementStatus.CANCELLED);
+        assertThat(gratuityService.cancelForSettlement(cancelledId).status())
+                .isEqualTo(GratuitySettlementStatus.CANCELLED);
+        assertThatThrownBy(() -> gratuityService.markPaid(cancelledId)).isInstanceOf(GratuityConflictException.class);
+
+        TenantContext.set(TENANT_B);
+        assertThatThrownBy(() -> gratuityService.markPaid(paidId)).isInstanceOf(GratuityNotFoundException.class);
+        assertThatThrownBy(() -> gratuityService.cancelForSettlement(paidId))
+                .isInstanceOf(GratuityNotFoundException.class);
+    }
+
     private static void seedEmployee(UUID tenantId, UUID employeeId, String code, LocalDate joiningDate)
             throws SQLException {
         try (Connection conn = PayrollTestSchema.migrationConnection();

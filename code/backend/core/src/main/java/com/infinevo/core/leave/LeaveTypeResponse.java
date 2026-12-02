@@ -18,6 +18,7 @@ public record LeaveTypeResponse(
         LocalDate validFrom,
         LocalDate validTo,
         boolean isActive,
+        boolean encashable,
         LeavePolicyResponse policy,
         Instant createdAt,
         Instant updatedAt) {
@@ -37,6 +38,7 @@ public record LeaveTypeResponse(
                 type.getValidFrom(),
                 type.getValidTo(),
                 type.isActive(),
+                type.isEncashable(),
                 policy,
                 type.getCreatedAt(),
                 type.getUpdatedAt());

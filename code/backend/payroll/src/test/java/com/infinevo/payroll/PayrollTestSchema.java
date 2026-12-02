@@ -224,6 +224,11 @@ public final class PayrollTestSchema {
             if (!columnExists(conn, "core", "pay_input", "note")) {
                 executeResource(conn, "db/migration/core/V191__pay_input_note.sql");
             }
+            // W-90.3: EXEMPT_PAYOUT and TAX_DEDUCTION. V282 renames the kind CHECK, which tells a database
+            // that already has it from one that does not.
+            if (!constraintExists(conn, "ck_pay_input_kind")) {
+                executeResource(conn, "db/migration/core/V282__pay_input_settlement_kinds.sql");
+            }
             if (!columnExists(conn, "core", "pay_input_period_lock", "stage")) {
                 executeResource(conn, "db/migration/core/V220__pay_input_lock_stage.sql"); // D-144
             }
@@ -288,6 +293,12 @@ public final class PayrollTestSchema {
             if (!tableExists(conn, "payroll", "gratuity_settlement")) {
                 executeResource(conn, "db/migration/payroll/V280__gratuity.sql");
             }
+            // W-90 review fixes (V287): the amount the settlement paid. The rest of V287 is on the
+            // settlement tables, which PayRunTestSchema makes.
+            try (Statement st = conn.createStatement()) {
+                st.execute("ALTER TABLE payroll.gratuity_settlement ADD COLUMN IF NOT EXISTS paid_amount"
+                        + " NUMERIC(14,2) CHECK (paid_amount IS NULL OR paid_amount >= 0)");
+            }
             try (Statement st = conn.createStatement()) {
                 st.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA core TO app_user");
                 st.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA payroll TO app_user");
@@ -337,6 +348,12 @@ public final class PayrollTestSchema {
             }
             if (tableExists(conn, "payroll", "tax_deductor")) {
                 st.execute("DELETE FROM payroll.tax_deductor");
+            }
+            // W-90.3: before the gratuity records, pay runs and employees a settlement references.
+            if (tableExists(conn, "payroll", "fnf_settlement")) {
+                st.execute("DELETE FROM payroll.fnf_settlement_line");
+                st.execute("DELETE FROM payroll.fnf_settlement");
+                st.execute("DELETE FROM payroll.fnf_setting");
             }
             // W-91: before core.employee, which gratuity_settlement references.
             if (tableExists(conn, "payroll", "gratuity_settlement")) {
@@ -436,6 +453,8 @@ public final class PayrollTestSchema {
             }
         }
         PayrollTestApp.TEST_DOCUMENTS.clear();
+        PayrollTestApp.TEST_LEAVE_BALANCES.clear();
+        PayrollTestApp.TEST_NOTICE_DAYS.clear();
         PayrollTestApp.TEST_DOCUMENT_CONTENTS.clear();
     }
 
@@ -509,6 +528,15 @@ public final class PayrollTestSchema {
     }
 
     /** True when {@code core.document}'s kind check already lists {@code kind} (V108 applied). */
+    public static boolean constraintExists(Connection conn, String name) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT 1 FROM pg_constraint WHERE conname = ?")) {
+            ps.setString(1, name);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     public static boolean documentKindAccepts(Connection conn, String kind) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'document_kind_check'")) {

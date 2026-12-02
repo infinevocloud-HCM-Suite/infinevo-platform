@@ -10,7 +10,8 @@ import java.util.UUID;
  * One pay run as the API returns it (W-29.1 §4), with the counts of included and skipped employees
  * and, once computed, the three run totals (W-29.2 §4) and how many rows came out with a negative
  * net (W-29.3 §4). W-29.4 adds the job computing it and the progress the screen polls; W-30.2 the
- * officer's note on an off-cycle run. D-79: each actor column ({@code locked_by}, {@code cancelled_by},
+ * officer's note on an off-cycle run; W-90.3 the last working day and the salary flag of a
+ * {@code FINAL_SETTLEMENT} run (null on every other run). D-79: each actor column ({@code locked_by}, {@code cancelled_by},
  * {@code approved_by}, {@code paid_by}) carries the person's display name beside it as {@code *_by_name}.
  */
 public record PayRunResponse(
@@ -53,7 +54,146 @@ public record PayRunResponse(
         @JsonProperty("notified") Integer notified,
         @JsonProperty("created_at") Instant createdAt,
         @JsonProperty("updated_at") Instant updatedAt,
-        @JsonProperty("inputs_since_compute") Long inputsSinceCompute) {
+        @JsonProperty("inputs_since_compute") Long inputsSinceCompute,
+        @JsonProperty("settlement_last_day") LocalDate settlementLastDay,
+        @JsonProperty("settlement_includes_salary") Boolean settlementIncludesSalary) {
+
+    /**
+     * The shape before W-90.3: every run that is not a final settlement. {@code settlement_last_day} and
+     * {@code settlement_includes_salary} read null.
+     */
+    public PayRunResponse(
+            UUID id,
+            String period,
+            LocalDate periodStart,
+            LocalDate periodEnd,
+            LocalDate cutoffDate,
+            LocalDate payDate,
+            PayRunType runType,
+            String notes,
+            PayRunStatus status,
+            int includedCount,
+            int skippedCount,
+            BigDecimal totalGross,
+            BigDecimal totalDeductions,
+            BigDecimal totalNetPay,
+            int negativeNetCount,
+            Instant computedAt,
+            String failureReason,
+            Instant lockedAt,
+            String lockedBy,
+            String lockedByName,
+            Instant cancelledAt,
+            String cancelledBy,
+            String cancelledByName,
+            String jobId,
+            int computeAttempt,
+            Instant computeStartedAt,
+            int progressDone,
+            int progressTotal,
+            Instant approvedAt,
+            String approvedBy,
+            String approvedByName,
+            Instant paidAt,
+            String paidBy,
+            String paidByName,
+            LocalDate paidOn,
+            Instant payslipsReleasedAt,
+            Integer notified,
+            Instant createdAt,
+            Instant updatedAt,
+            Long inputsSinceCompute) {
+        this(
+                id,
+                period,
+                periodStart,
+                periodEnd,
+                cutoffDate,
+                payDate,
+                runType,
+                notes,
+                status,
+                includedCount,
+                skippedCount,
+                totalGross,
+                totalDeductions,
+                totalNetPay,
+                negativeNetCount,
+                computedAt,
+                failureReason,
+                lockedAt,
+                lockedBy,
+                lockedByName,
+                cancelledAt,
+                cancelledBy,
+                cancelledByName,
+                jobId,
+                computeAttempt,
+                computeStartedAt,
+                progressDone,
+                progressTotal,
+                approvedAt,
+                approvedBy,
+                approvedByName,
+                paidAt,
+                paidBy,
+                paidByName,
+                paidOn,
+                payslipsReleasedAt,
+                notified,
+                createdAt,
+                updatedAt,
+                inputsSinceCompute,
+                null,
+                null);
+    }
+
+    /** This reply for a {@code FINAL_SETTLEMENT} run (W-90.3): the last working day, and whether it pays the last salary. */
+    public PayRunResponse withSettlement(LocalDate lastDay, boolean includesSalary) {
+        return new PayRunResponse(
+                id,
+                period,
+                periodStart,
+                periodEnd,
+                cutoffDate,
+                payDate,
+                runType,
+                notes,
+                status,
+                includedCount,
+                skippedCount,
+                totalGross,
+                totalDeductions,
+                totalNetPay,
+                negativeNetCount,
+                computedAt,
+                failureReason,
+                lockedAt,
+                lockedBy,
+                lockedByName,
+                cancelledAt,
+                cancelledBy,
+                cancelledByName,
+                jobId,
+                computeAttempt,
+                computeStartedAt,
+                progressDone,
+                progressTotal,
+                approvedAt,
+                approvedBy,
+                approvedByName,
+                paidAt,
+                paidBy,
+                paidByName,
+                paidOn,
+                payslipsReleasedAt,
+                notified,
+                createdAt,
+                updatedAt,
+                inputsSinceCompute,
+                lastDay,
+                includesSalary);
+    }
 
     /**
      * Every field but {@code inputs_since_compute} (D-144), which only the run detail read fills in -
@@ -184,7 +324,9 @@ public record PayRunResponse(
                 notified,
                 createdAt,
                 updatedAt,
-                count);
+                count,
+                settlementLastDay,
+                settlementIncludesSalary);
     }
 
     /** Without a note — the shape before W-30.2, kept for callers that build a regular run's response. */
@@ -334,7 +476,7 @@ public record PayRunResponse(
      */
     public static PayRunResponse from(PayRun run, Integer notified, java.util.Map<String, String> names) {
         java.util.Map<String, String> safe = names != null ? names : java.util.Map.of();
-        return new PayRunResponse(
+        PayRunResponse response = new PayRunResponse(
                 run.getId(),
                 run.getPeriod().toString(),
                 run.getPeriodStart(),
@@ -374,6 +516,9 @@ public record PayRunResponse(
                 notified,
                 run.getCreatedAt(),
                 run.getUpdatedAt());
+        return run.getRunType() == PayRunType.FINAL_SETTLEMENT
+                ? response.withSettlement(run.getSettlementLastDay(), run.isSettlementIncludesSalary())
+                : response;
     }
 
     private static String nameOf(java.util.Map<String, String> names, String actor) {

@@ -69,6 +69,11 @@ final class PayInputTestSchema {
                         executeResource(conn, "db/migration/" + script);
                     }
                 }
+                // W-90.3: the two settlement kinds. V282 renames the CHECK, which is how a database a
+                // reused container already holds is told from one that has it.
+                if (!constraintExists(conn, "ck_pay_input_kind")) {
+                    executeResource(conn, "db/migration/core/V282__pay_input_settlement_kinds.sql");
+                }
             } catch (Exception e) {
                 throw new IllegalStateException("Could not prepare " + DATABASE, e);
             }
@@ -227,6 +232,15 @@ final class PayInputTestSchema {
         try (PreparedStatement ps =
                 conn.prepareStatement("SELECT 1 FROM pg_tables WHERE schemaname = 'core' AND tablename = ?")) {
             ps.setString(1, table);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    private static boolean constraintExists(Connection conn, String name) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT 1 FROM pg_constraint WHERE conname = ?")) {
+            ps.setString(1, name);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next();
             }

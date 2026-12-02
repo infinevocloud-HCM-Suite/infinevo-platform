@@ -13,6 +13,7 @@ import {
   AuditOutlined,
   CompassOutlined,
   WalletOutlined,
+  SolutionOutlined,
 } from '@ant-design/icons';
 
 const { Sider, Content } = Layout;
@@ -57,6 +58,11 @@ export const SETTINGS_MENU_ITEMS = [
     key: '/payroll/settings/form-16',
     icon: <FileTextOutlined />,
     label: 'Form 16',
+  },
+  {
+    key: '/payroll/settings/final-settlement',
+    icon: <SolutionOutlined />,
+    label: 'Final settlement',
   },
   {
     key: '/payroll/settings/bank-files',

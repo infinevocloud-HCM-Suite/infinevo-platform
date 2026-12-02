@@ -6,7 +6,9 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Response payload representing a persisted {@link GratuitySettlement} (W-91).
+ * Response payload representing a persisted {@link GratuitySettlement} (W-91). {@code paidAmount} is
+ * what the full and final settlement actually paid (W-90): null until the record is paid, and when it
+ * was marked paid with no amount.
  */
 public record GratuitySettlementResponse(
         UUID id,
@@ -30,4 +32,5 @@ public record GratuitySettlementResponse(
         Instant createdAt,
         String createdBy,
         Instant updatedAt,
-        String updatedBy) {}
+        String updatedBy,
+        BigDecimal paidAmount) {}

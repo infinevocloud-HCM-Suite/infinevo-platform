@@ -415,6 +415,19 @@ public class PayInputServiceImpl implements PayInputService {
             fieldErrors.put("amount", "amount must be positive");
         }
 
+        // W-90.3: a settlement-only kind is an amount on one run, never a month-level entry.
+        if (command.kind() != null && command.kind().settlementOnly()) {
+            if (command.runRef() == null) {
+                fieldErrors.put("kind", command.kind() + " is recorded only on a final settlement pay run");
+            }
+            if (command.amount() == null) {
+                fieldErrors.putIfAbsent("amount", "amount is required for " + command.kind());
+            }
+            if (command.quantity() != null) {
+                fieldErrors.putIfAbsent("quantity", "quantity is not used for " + command.kind());
+            }
+        }
+
         if (command.note() != null && command.note().strip().length() > PayInput.NOTE_MAX_LENGTH) {
             fieldErrors.put("note", "note must be at most " + PayInput.NOTE_MAX_LENGTH + " characters");
         }

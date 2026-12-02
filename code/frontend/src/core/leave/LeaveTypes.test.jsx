@@ -115,4 +115,47 @@ describe('LeaveTypes component', () => {
     expect(options).toContain('Days');
     expect(options).not.toContain('Hours');
   });
+
+  // W-90.1: the "can be encashed on exit" flag shows in the list and is sent on save.
+  it('shows the encashable flag and sends it when it is switched off', async () => {
+    leaveTypeService.list.mockResolvedValue([
+      {
+        id: 'type-3',
+        name: 'Earned Leave',
+        code: 'EL',
+        isPaid: true,
+        unit: 'DAYS',
+        allowHalfDay: true,
+        isActive: true,
+        encashable: true,
+        validFrom: '2026-01-01',
+        policy: null,
+      },
+      { ...mockTypes[1], validFrom: '2026-01-01' },
+    ]);
+    leaveTypeService.update.mockResolvedValue({});
+    render(<LeaveTypes />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Earned Leave')).toBeDefined();
+    });
+    // One type is flagged; the other, sent without the flag, reads as not encashable.
+    expect(screen.getAllByText('Encashable', { selector: '.ant-tag' })).toHaveLength(1);
+    expect(screen.getAllByText('Not encashable')).toHaveLength(1);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+    const dialog = await screen.findByRole('dialog', { name: /Edit Leave Type/i });
+    const flag = within(dialog).getByLabelText('Can Be Encashed on Exit');
+    expect(flag.getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(flag);
+    fireEvent.click(within(dialog).getByRole('button', { name: /Save/i }));
+
+    await waitFor(() => {
+      expect(leaveTypeService.update).toHaveBeenCalledWith(
+        'type-3',
+        expect.objectContaining({ code: 'EL', encashable: false }),
+      );
+    });
+  });
 });

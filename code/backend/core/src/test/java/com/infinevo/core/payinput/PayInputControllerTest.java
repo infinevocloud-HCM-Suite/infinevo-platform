@@ -49,6 +49,20 @@ class PayInputControllerTest {
     }
 
     @Test
+    @DisplayName("POST: a settlement-only kind is a 400 and never reaches the service (W-90.3)")
+    void settlementOnlyKindsAreRefused() throws Exception {
+        for (String kind : new String[] {"EXEMPT_PAYOUT", "TAX_DEDUCTION"}) {
+            mvc.perform(post("/api/v1/pay-inputs")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"employee_id\":\"" + java.util.UUID.randomUUID()
+                                    + "\",\"period\":\"2026-10\",\"kind\":\"" + kind
+                                    + "\",\"amount\":100,\"run_ref\":\"" + java.util.UUID.randomUUID() + "\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(service);
+    }
+
+    @Test
     @DisplayName("GET /posting/{period}: OPEN, posts to the month asked for")
     void postingOpen() throws Exception {
         when(service.posting(OCTOBER)).thenReturn(new PayInputPosting(OCTOBER, OCTOBER, PayInputPostingState.OPEN));
