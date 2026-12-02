@@ -129,6 +129,8 @@ export function Inbox() {
   const handleDecideSuccess = async () => {
     const decision = decideModal.decision;
     setDecideModal({ open: false, decision: 'APPROVED', step: null });
+    // The decided step may also be ticked for bulk; a stale tick would fail the next bulk submit.
+    clearSelection();
     dispatch(decrementPendingCount());
     await successMsg(
       'Decision Recorded',
@@ -147,6 +149,14 @@ export function Inbox() {
     setBulkModal({ open: false, decision: 'APPROVED' });
     clearSelection();
     await successMsg('Decision Recorded', `${count} approvals recorded`);
+    loadPending();
+  };
+
+  // A failed bulk call usually means a ticked step was decided elsewhere; drop the stale
+  // selection so the approver re-ticks from the refreshed list instead of retrying it.
+  const handleBulkDecideError = () => {
+    setBulkModal({ open: false, decision: 'APPROVED' });
+    clearSelection();
     loadPending();
   };
 
@@ -423,7 +433,7 @@ export function Inbox() {
           steps={selectedSteps}
           onCancel={() => setBulkModal({ open: false, decision: 'APPROVED' })}
           onSuccess={handleBulkDecideSuccess}
-          onError={loadPending}
+          onError={handleBulkDecideError}
         />
       )}
     </Card>

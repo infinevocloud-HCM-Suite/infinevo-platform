@@ -103,21 +103,10 @@ export function PayrollChartsGrid({ months, statutory, employees, fy }) {
                   <YAxis tickFormatter={(v) => formatCompactMoney(v)} width={76} />
                   <Tooltip formatter={(v) => formatMoney(v)} />
                   <Legend />
-                  <Bar dataKey="grossNum" name="Gross" fill={colors.primary} cursor="pointer" onClick={handlePointClick} />
-                  <Bar
-                    dataKey="deductionsNum"
-                    name="Deductions"
-                    fill={colors.warning}
-                    cursor="pointer"
-                    onClick={handlePointClick}
-                  />
-                  <Bar
-                    dataKey="netPayNum"
-                    name="Net pay"
-                    fill={colors.positive}
-                    cursor="pointer"
-                    onClick={handlePointClick}
-                  />
+                  {/* The chart-level onClick opens the run; a per-Bar onClick as well would navigate twice. */}
+                  <Bar dataKey="grossNum" name="Gross" fill={colors.primary} cursor="pointer" />
+                  <Bar dataKey="deductionsNum" name="Deductions" fill={colors.warning} cursor="pointer" />
+                  <Bar dataKey="netPayNum" name="Net pay" fill={colors.positive} cursor="pointer" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -150,7 +139,7 @@ export function PayrollChartsGrid({ months, statutory, employees, fy }) {
                     stroke={colors.positive}
                     strokeWidth={2}
                     dot={{ r: 4, cursor: 'pointer' }}
-                    activeDot={{ r: 6, cursor: 'pointer', onClick: (_, payload) => handlePointClick(payload) }}
+                    activeDot={{ r: 6, cursor: 'pointer' }}
                   />
                 </LineChart>
               </ResponsiveContainer>
