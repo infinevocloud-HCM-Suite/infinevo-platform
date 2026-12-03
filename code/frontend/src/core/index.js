@@ -109,6 +109,9 @@ const AuditLogScreen = lazy(() =>
 const OnboardingTemplateSettings = lazy(() =>
   import('./onboarding/OnboardingTemplateSettings.jsx').then((m) => ({ default: m.OnboardingTemplateSettings }))
 );
+const LetterTemplates = lazy(() =>
+  import('./letters/LetterTemplates.jsx').then((m) => ({ default: m.LetterTemplates }))
+);
 
 const CompanyProfile = lazy(() =>
   import('./settings/CompanyProfile.jsx').then((m) => ({ default: m.CompanyProfile }))
@@ -177,6 +180,8 @@ export const routes = [
   { path: '/settings/company', element: React.createElement(CompanyProfile) },
   // W-102: mounted when the feed carries `core.settings.onboarding`.
   { path: '/settings/onboarding', element: React.createElement(OnboardingTemplateSettings) },
+  // W-124.4: mounted when the feed carries `core.settings.letters`.
+  { path: '/settings/letter-templates', element: React.createElement(LetterTemplates) },
   // Platform staff only: mounted when the feed carries `core.admin.home` (W-73.2) or `core.tenants`
   // (W-65.1 §4, W-65.3 §5).
   { path: '/admin', element: React.createElement(PlatformHome) },

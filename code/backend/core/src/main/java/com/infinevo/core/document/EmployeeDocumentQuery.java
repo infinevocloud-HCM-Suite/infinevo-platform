@@ -17,7 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The rows of the employee page's Documents tab (W-73.5, spec sections 4 and 8): the employee's live
- * {@link DocumentKind#EMPLOYEE_DOCUMENT} documents, newest first, each naming its uploader.
+ * {@link DocumentKind#EMPLOYEE_DOCUMENT} documents and, since W-124.4, the {@link DocumentKind#HR_LETTER} letters issued
+ * to them, newest first, each naming its uploader.
  *
  * <p><strong>The uploader is a name, not a subject.</strong> {@code created_by} holds the uploader's
  * Keycloak subject ({@link DocumentServiceImpl#currentActor}); spec section 8 says the row shows "your
@@ -39,7 +40,15 @@ public class EmployeeDocumentQuery {
     /** The employee's documents in the bound tenant, with uploader names. */
     @Transactional(readOnly = true)
     public List<EmployeeDocumentView> list(UUID employeeId) {
-        List<DocumentResponse> rows = documents.findByEmployeeAndKind(employeeId, DocumentKind.EMPLOYEE_DOCUMENT);
+        // W-124.4: letters issued to the employee are listed with their documents, newest first.
+        List<DocumentResponse> rows = java.util.stream.Stream.concat(
+                        documents.findByEmployeeAndKind(employeeId, DocumentKind.EMPLOYEE_DOCUMENT).stream(),
+                        documents.findByEmployeeAndKind(employeeId, DocumentKind.HR_LETTER).stream())
+                .sorted(java.util.Comparator.comparing(
+                                DocumentResponse::createdAt,
+                                java.util.Comparator.nullsFirst(java.util.Comparator.<java.time.Instant>naturalOrder()))
+                        .reversed())
+                .toList();
         Map<String, String> names = displayNames(rows.stream()
                 .map(DocumentResponse::createdBy)
                 .filter(Objects::nonNull)

@@ -97,7 +97,9 @@ class NotificationEventTest {
                         // W-43.1 (V146): the manager's list of late employees.
                         "TIMESHEET_ESCALATION",
                         // W-103.2 (V291): every clearance item of an exit is done or waived.
-                        "EXIT_CLEARED");
+                        "EXIT_CLEARED",
+                        // W-124.4 (V303): an issued letter emailed to the employee as a link.
+                        "LETTER_ISSUED");
     }
 
     @Test

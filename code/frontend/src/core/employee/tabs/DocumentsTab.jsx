@@ -143,7 +143,15 @@ export function DocumentsTab({ employeeId }) {
       title: 'Label',
       dataIndex: 'label',
       key: 'label',
-      render: (label) => (label ? <Tag color="blue">{labelText(label)}</Tag> : '—'),
+      // W-124.4: a letter issued from a template has no label; it shows as a letter.
+      render: (label, row) =>
+        row.kind === 'HR_LETTER' ? (
+          <Tag color="purple">Letter</Tag>
+        ) : label ? (
+          <Tag color="blue">{labelText(label)}</Tag>
+        ) : (
+          '—'
+        ),
     },
     {
       title: 'Size',

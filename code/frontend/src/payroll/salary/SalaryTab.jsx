@@ -16,7 +16,7 @@ import {
   Empty,
   Divider,
 } from 'antd';
-import { PlusOutlined, EditOutlined, CloseCircleOutlined } from '@ant-design/icons';
+import { PlusOutlined, EditOutlined, CloseCircleOutlined, FileTextOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useCan, NotEntitled } from '@shell/screens';
 import { salaryService } from './salaryService.js';
@@ -24,6 +24,7 @@ import { StatutoryProfileCard } from './StatutoryProfileCard.jsx';
 import { EmployeeTdsCard } from './EmployeeTdsCard.jsx';
 import { ScheduledEarningsPanel } from './ScheduledEarningsPanel.jsx';
 import { BonusPayoutsPanel } from './BonusPayoutsPanel.jsx';
+import { IssueLetterDrawer } from './IssueLetterDrawer.jsx';
 import { SalarySetupDrawer } from './SalarySetupDrawer.jsx';
 import { StatutoryProfileDrawer } from './StatutoryProfileDrawer.jsx';
 import { fetchActiveComponents } from './salarySlice.js';
@@ -45,6 +46,9 @@ export function SalaryTab({ employeeId: propEmployeeId, employee }) {
 
   const canRead = useCan('payroll.salary.read');
   const canManage = useCan('payroll.salary.manage');
+  // W-124.4: the salary revision letter, for whoever issues letters.
+  const canIssueLetter = useCan('core.letter.issue');
+  const [letterVersion, setLetterVersion] = useState(null);
   const dispatch = useDispatch();
   const catalogue = useSelector((state) => state.salary?.components) || NO_COMPONENTS;
 
@@ -286,6 +290,17 @@ export function SalaryTab({ employeeId: propEmployeeId, employee }) {
           >
             Cancel
           </Button>
+          {canIssueLetter && !record.cancelled && (
+            <Button
+              type="text"
+              size="small"
+              icon={<FileTextOutlined />}
+              aria-label={`Letter for the version from ${formatDate(record.effectiveFrom)}`}
+              onClick={() => setLetterVersion(record)}
+            >
+              Letter
+            </Button>
+          )}
         </Space>
       ),
     },
@@ -539,6 +554,11 @@ export function SalaryTab({ employeeId: propEmployeeId, employee }) {
           profile={statutoryProfile}
           onSaved={() => setProfileKey((k) => k + 1)}
         />
+      )}
+
+      {/* W-124.4: the salary revision letter for one saved version */}
+      {letterVersion && (
+        <IssueLetterDrawer open version={letterVersion} onClose={() => setLetterVersion(null)} />
       )}
     </div>
   );

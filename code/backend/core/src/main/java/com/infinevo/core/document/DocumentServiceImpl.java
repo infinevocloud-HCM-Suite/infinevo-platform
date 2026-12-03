@@ -274,7 +274,7 @@ public class DocumentServiceImpl implements DocumentService {
         }
 
         DocumentType type = DocumentType.ofFileName(name)
-                .filter(allowedTypes::contains)
+                .filter(t -> allowedTypes.contains(t) || (t == DocumentType.DOCX && kind.isLetter()))
                 .orElseThrow(() -> new UnsupportedTypeException(
                         "Only pdf, jpg, png, xlsx and csv files are accepted; " + name + " is none of them"));
 

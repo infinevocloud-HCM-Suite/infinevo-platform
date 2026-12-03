@@ -79,6 +79,10 @@
     <netty.version>4.1.137.Final</netty.version>
     <jackson-bom.version>2.21.7</jackson-bom.version>
     <commons-compress.version>1.28.0</commons-compress.version>
+    <!-- W-124.4: letters written in the editor become PDF (openhtmltopdf, LGPL, founder OK 2026-12-03);
+         jsoup cleans the editor's HTML and hands it to the renderer as a DOM. -->
+    <openhtmltopdf.version>1.2.2</openhtmltopdf.version>
+    <jsoup.version>1.23.2</jsoup.version>
   </properties>
 
   <dependencyManagement>
@@ -121,6 +125,24 @@
         <groupId>org.apache.commons</groupId>
         <artifactId>commons-compress</artifactId>
         <version>${commons-compress.version}</version>
+      </dependency>
+      <!-- W-124.4: letter PDFs and HTML cleaning -->
+      <dependency>
+        <groupId>io.github.openhtmltopdf</groupId>
+        <artifactId>openhtmltopdf-pdfbox</artifactId>
+        <version>${openhtmltopdf.version}</version>
+        <exclusions>
+          <!-- spring-jcl already provides org.apache.commons.logging -->
+          <exclusion>
+            <groupId>commons-logging</groupId>
+            <artifactId>commons-logging</artifactId>
+          </exclusion>
+        </exclusions>
+      </dependency>
+      <dependency>
+        <groupId>org.jsoup</groupId>
+        <artifactId>jsoup</artifactId>
+        <version>${jsoup.version}</version>
       </dependency>
       <!-- W-52: ShedLock -->
       <dependency>

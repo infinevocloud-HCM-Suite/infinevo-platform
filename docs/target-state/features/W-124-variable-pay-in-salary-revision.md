@@ -5,7 +5,7 @@
 | **Feature ID** | W-124 (parts .1 to .5) |
 | **Owner** | Claude |
 | **Apps touched** | payroll backend, frontend (salary drawer, Salary tab) |
-| **Status** | .1 done (`cfc1e868`); .2 built |
+| **Status** | .1 done (`cfc1e868`); .2 done (`31918181`); .4 built |
 | **Approved by** | Founder, in chat 2026-12-03 ("go ahead") |
 | **Approved on** | 2026-12-03 |
 
@@ -15,8 +15,8 @@
 |---|---|---|
 | **.1** | Payout months and an amount per month on a variable earning line; per-employee in-CTC switch; pay run pays the chosen months, no waiting period | V300 |
 | .2 | "Up to ₹X, based on performance" note per line; HR sets the actual amount before a payout month's run; CTC keeps the planned figure; Salary tab shows planned vs paid | next free |
-| .3 | "Outside CTC" section in Revise: variable lines switched off for CTC plus scheduled earnings (W-73.6), listed and added there | none |
-| .4 | Salary revision letter (old and new CTC, components, bonus months, the "up to" note), stored in the employee's documents. Waits for the founder's sample letter, signatory and send/download choice | maybe |
+| ~~.3~~ | Dropped (founder 2026-12-03): scheduled earnings already pay outside CTC (Salary tab panel, W-73.6) and the .1 In CTC switch marks a bonus Outside CTC | none |
+| .4 | Letter templates for all HR letters (in-app editor with letterhead, or uploaded Word), the salary revision letter as the first type; stored in the employee's documents and emailed as a link. Spec `W-124-4-letter-templates.md` | yes |
 | .5 | AI helper explains a revision and the bonus plan; changes only behind Confirm | none |
 
 ## Founder decisions (2026-12-03)

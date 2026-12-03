@@ -49,7 +49,12 @@ public enum NotificationEvent {
      * W-103.2. To HR, the tenant admin and the payroll officer, once: every clearance item of a leaver's exit is
      * done or waived. {@code employee_name} is the recipient, {@code leaver_name} the person leaving.
      */
-    EXIT_CLEARED("employee_name", "leaver_name", "last_working_day");
+    EXIT_CLEARED("employee_name", "leaver_name", "last_working_day"),
+    /**
+     * W-124.4. To the employee, when HR sends an issued letter: its name and a download link that expires
+     * ({@code expires_at}), never the file itself.
+     */
+    LETTER_ISSUED("employee_name", "tenant_name", "letter_name", "link", "expires_at");
 
     private final Set<String> placeholders;
 

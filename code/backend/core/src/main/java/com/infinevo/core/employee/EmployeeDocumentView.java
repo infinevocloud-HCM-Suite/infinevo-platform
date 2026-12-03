@@ -1,5 +1,6 @@
 package com.infinevo.core.employee;
 
+import com.infinevo.core.document.DocumentKind;
 import com.infinevo.core.document.DocumentLabel;
 import com.infinevo.core.document.DocumentResponse;
 import java.time.Instant;
@@ -15,7 +16,19 @@ import java.util.UUID;
  * @param uploadedAt the document's {@code created_at}
  */
 public record EmployeeDocumentView(
-        UUID id, String fileName, DocumentLabel label, long sizeBytes, String uploadedBy, Instant uploadedAt) {
+        UUID id,
+        String fileName,
+        DocumentLabel label,
+        long sizeBytes,
+        String uploadedBy,
+        Instant uploadedAt,
+        DocumentKind kind) {
+
+    /** The six-field row, an employee document (before W-124.4 added letters). */
+    public EmployeeDocumentView(
+            UUID id, String fileName, DocumentLabel label, long sizeBytes, String uploadedBy, Instant uploadedAt) {
+        this(id, fileName, label, sizeBytes, uploadedBy, uploadedAt, DocumentKind.EMPLOYEE_DOCUMENT);
+    }
 
     /** The row for {@code document}, its uploader shown as {@code uploadedBy}. */
     public static EmployeeDocumentView from(DocumentResponse document, String uploadedBy) {
@@ -25,6 +38,7 @@ public record EmployeeDocumentView(
                 document.label(),
                 document.sizeBytes(),
                 uploadedBy,
-                document.createdAt());
+                document.createdAt(),
+                document.kind());
     }
 }

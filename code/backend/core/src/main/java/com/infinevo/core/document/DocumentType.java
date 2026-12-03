@@ -26,7 +26,14 @@ enum DocumentType {
     XLSX("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", List.of("xlsx"), new byte[] {
         'P', 'K', 0x03, 0x04
     }),
-    CSV("text/csv", List.of("csv"), null);
+    CSV("text/csv", List.of("csv"), null),
+    /**
+     * W-124.4: a Word letter template HR uploads and the letter filled from it. Accepted only for the two letter
+     * kinds ({@link DocumentKind#isLetter}), never through {@code document.upload.allowed-types}: a zip, like xlsx.
+     */
+    DOCX("application/vnd.openxmlformats-officedocument.wordprocessingml.document", List.of("docx"), new byte[] {
+        'P', 'K', 0x03, 0x04
+    });
 
     /** How far into a csv to look for a NUL byte. A binary file shows one almost at once. */
     private static final int TEXT_SNIFF_BYTES = 8192;

@@ -246,6 +246,17 @@ class DocumentServiceTest {
     }
 
     @Test
+    @DisplayName("W-124.4: a .docx is accepted for a letter or a letter template, and refused for any other kind")
+    void docxOnlyForLetters() {
+        service.store(DocumentKind.LETTER_TEMPLATE, null, "revision.docx", in(XLSX));
+        assertThat(savedRow().getContentType())
+                .isEqualTo("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+
+        assertThatThrownBy(() -> service.store(DocumentKind.EMPLOYEE_DOCUMENT, null, "letter.docx", in(XLSX)))
+                .isInstanceOf(DocumentService.UnsupportedTypeException.class);
+    }
+
+    @Test
     @DisplayName("A name with no extension is refused")
     void noExtensionIsRefused() {
         assertThatThrownBy(() -> service.store(DocumentKind.EMPLOYEE_DOCUMENT, null, "README", in(CSV)))

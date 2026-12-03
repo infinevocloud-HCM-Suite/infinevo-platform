@@ -301,6 +301,14 @@ public final class NavigationCatalogue {
                                     "/api/v1/onboarding/templates",
                                     null,
                                     "core.onboarding.manage"),
+                            // W-124.4: letter templates for every HR letter
+                            new ItemDefinition(
+                                    "core.settings.letters",
+                                    "nav.settings.letters",
+                                    "/settings/letter-templates",
+                                    "/api/v1/letter-templates",
+                                    null,
+                                    "core.letter_template.manage"),
                             new ItemDefinition(
                                     "core.audit", "nav.audit", "/audit", "/api/v1/audit", null, "core.audit.read"))),
             new ItemDefinition(

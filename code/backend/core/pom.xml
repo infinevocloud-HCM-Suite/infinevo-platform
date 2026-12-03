@@ -74,6 +74,15 @@
           </exclusion>
         </exclusions>
       </dependency>
+      <!-- W-124.4: editor letters to PDF; jsoup cleans the editor's HTML -->
+      <dependency>
+        <groupId>io.github.openhtmltopdf</groupId>
+        <artifactId>openhtmltopdf-pdfbox</artifactId>
+      </dependency>
+      <dependency>
+        <groupId>org.jsoup</groupId>
+        <artifactId>jsoup</artifactId>
+      </dependency>
       <dependency>
         <groupId>net.javacrumbs.shedlock</groupId>
         <artifactId>shedlock-spring</artifactId>

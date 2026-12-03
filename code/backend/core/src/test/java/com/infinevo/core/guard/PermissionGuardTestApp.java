@@ -65,6 +65,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
             "com.infinevo.core.holiday",
             "com.infinevo.core.invitation",
             "com.infinevo.core.leave",
+            "com.infinevo.core.letter",
             "com.infinevo.core.lop",
             "com.infinevo.core.navigation",
             "com.infinevo.core.onboarding",
@@ -90,6 +91,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
             "com.infinevo.core.holiday",
             "com.infinevo.core.invitation",
             "com.infinevo.core.leave",
+            "com.infinevo.core.letter",
             "com.infinevo.core.lop",
             "com.infinevo.core.onboarding",
             "com.infinevo.core.org",
@@ -109,6 +111,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
             "com.infinevo.core.holiday",
             "com.infinevo.core.invitation",
             "com.infinevo.core.leave",
+            "com.infinevo.core.letter",
             "com.infinevo.core.lop",
             "com.infinevo.core.onboarding",
             "com.infinevo.core.org",
@@ -141,6 +144,28 @@ public class PermissionGuardTestApp {
     @Bean
     public DocumentService documentService() {
         return Mockito.mock(DocumentService.class);
+    }
+
+    /** W-124.4: the letter services email a link; {@code core.document} and {@code core.notification} are not scanned. Fallbacks: a test
+     * that brings its own (NavigationBrandingIT's links) wins. */
+    @Bean
+    @org.springframework.context.annotation.Fallback
+    public com.infinevo.core.document.DocumentLinkService letterTestDocumentLinks() {
+        com.infinevo.core.document.DocumentLinkService links =
+                Mockito.mock(com.infinevo.core.document.DocumentLinkService.class);
+        // A real-looking link, so screens that sign a logo or a file (TenantProfileIT) still get one.
+        com.infinevo.core.document.DocumentLinkService.SignedLink link =
+                new com.infinevo.core.document.DocumentLinkService.SignedLink(
+                        "https://test.invalid/d/token", java.time.Instant.parse("2099-01-01T00:00:00Z"));
+        Mockito.when(links.signedLink(Mockito.any())).thenReturn(link);
+        Mockito.when(links.signedLink(Mockito.any(), Mockito.any())).thenReturn(link);
+        return links;
+    }
+
+    @Bean
+    @org.springframework.context.annotation.Fallback
+    public com.infinevo.core.notification.NotificationService letterTestNotifications() {
+        return Mockito.mock(com.infinevo.core.notification.NotificationService.class);
     }
 
     @Bean

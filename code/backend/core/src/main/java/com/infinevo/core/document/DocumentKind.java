@@ -24,7 +24,11 @@ public enum DocumentKind {
     PAYSLIP,
     EXPORT,
     FORM16_PART_A,
-    TENANT_LOGO;
+    TENANT_LOGO,
+    /** W-124.4: a letter issued to an employee from a template - a PDF or a filled Word file. */
+    HR_LETTER,
+    /** W-124.4: a Word letter template or an editor template's letterhead, filed against the tenant. */
+    LETTER_TEMPLATE;
 
     /**
      * Kinds the platform writes itself and a client may never upload.
@@ -38,7 +42,13 @@ public enum DocumentKind {
      * only through the officer's Part A upload in {@code payroll} ({@code W-36.5}, spec section 13
      * question 3). Through {@code /documents} an employee could file a certificate of their own making.
      */
-    static final Set<DocumentKind> SYSTEM_GENERATED = Set.of(PAYSLIP, EXPORT, FORM16_PART_A);
+    static final Set<DocumentKind> SYSTEM_GENERATED =
+            Set.of(PAYSLIP, EXPORT, FORM16_PART_A, HR_LETTER, LETTER_TEMPLATE);
+
+    /** W-124.4: a letter or a letter template - only the letter service stores these, and they may be .docx. */
+    public boolean isLetter() {
+        return this == HR_LETTER || this == LETTER_TEMPLATE;
+    }
 
     /** True when a client may upload a file of this kind. */
     public boolean isUploadable() {

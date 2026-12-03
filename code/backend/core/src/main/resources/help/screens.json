@@ -16,6 +16,7 @@
   "core.roles": "Roles",
   "core.settings.company": "Company profile",
   "core.settings.onboarding": "Onboarding templates",
+  "core.settings.letters": "Letter templates",
   "core.setup": "Setup",
   "core.tenants": "Tenants",
   "core.users": "Users & access",

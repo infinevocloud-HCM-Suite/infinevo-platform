@@ -19,7 +19,12 @@ class DocumentKindTest {
     void form16PartAIsNotUploadable() {
         assertThat(DocumentKind.FORM16_PART_A.isUploadable()).isFalse();
         assertThat(DocumentKind.SYSTEM_GENERATED)
-                .containsExactlyInAnyOrder(DocumentKind.PAYSLIP, DocumentKind.EXPORT, DocumentKind.FORM16_PART_A);
+                .containsExactlyInAnyOrder(
+                        DocumentKind.PAYSLIP,
+                        DocumentKind.EXPORT,
+                        DocumentKind.FORM16_PART_A,
+                        DocumentKind.HR_LETTER,
+                        DocumentKind.LETTER_TEMPLATE);
     }
 
     @Test
@@ -29,12 +34,12 @@ class DocumentKindTest {
     }
 
     @Test
-    @DisplayName("Every kind the enum holds is named in V160's widened document_kind_check")
+    @DisplayName("Every kind the enum holds is named in V302's widened document_kind_check")
     void everyKindIsInTheCheckConstraint() throws Exception {
         String sql;
         try (InputStream in =
-                getClass().getClassLoader().getResourceAsStream("db/migration/core/V160__tenant_branding.sql")) {
-            assertThat(in).as("V160 must be on the test classpath").isNotNull();
+                getClass().getClassLoader().getResourceAsStream("db/migration/core/V302__letter_templates.sql")) {
+            assertThat(in).as("V302 must be on the test classpath").isNotNull();
             sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
         Arrays.stream(DocumentKind.values()).forEach(kind -> assertThat(sql).contains("'" + kind.name() + "'"));
