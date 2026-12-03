@@ -106,6 +106,21 @@ class SalaryPayoutsIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("company turns the bonus out of CTC after the save: the saved version still counts it in CTC")
+    void componentChangeLeavesSavedVersion() {
+        TenantContext.set(TENANT_A);
+        salaryService.create(employeeId, request(new BigDecimal("650000"), plan("30000", "20000"), null));
+
+        Earning bonus = earningRepository.findById(bonusId).orElseThrow();
+        bonus.setIncludedInCtc(false);
+        earningRepository.save(bonus);
+
+        SalaryVersionResponse fetched = salaryService.getAsOf(employeeId, FROM);
+        assertThat(fetched.annualCtc()).isEqualByComparingTo("650000");
+        assertThat(line(fetched, bonusId).includedInCtc()).isTrue();
+    }
+
+    @Test
     @DisplayName("a bonus sent without months keeps value as monthly and gets the default months at annual / 2")
     void defaultMonths() {
         TenantContext.set(TENANT_A);

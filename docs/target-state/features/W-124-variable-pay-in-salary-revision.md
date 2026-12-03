@@ -29,7 +29,9 @@
 | Not in CTC | Shown outside CTC (like Arrear) |
 | Waiting period (6 months for half-yearly, etc.) | None |
 | Payout changed later | CTC stays, pay changes; no new version (.2) |
-| 13 migrated employees with doubled bonus lines | Not fixed |
+| 13 migrated employees with doubled bonus lines | Fixed after .1 deploys (founder 2026-12-03): yearly = the bonus the CTC holds; Jul = paid in Jul 2026, Jan = the rest |
+| P084 (joined 2026-07-01, no July bonus) | January pays the full year, ₹1,00,000 |
+| Paid vs to be paid | Salary tab, HR only (`payroll.salary.read`); employees see the bonus on the payslip (.2) |
 
 ## 1. Problem
 
@@ -40,7 +42,7 @@ A variable earning is entered as a monthly amount and paid by a fixed rule: half
 **In scope**
 
 - `payroll.employee_earning` gains `payouts` (JSONB list of `{month, amount}`, month 1-12) and `is_included_in_ctc` (nullable override).
-- Backfill: every line whose component is variable and frequency quarterly / half-yearly / yearly gets the default months (Jan-Apr-Jul-Oct, Jan-Jul, Jan) at annual / n each. Annual amounts are not changed, so the 13 doubled lines stay as they are.
+- Backfill: every line whose component is variable and frequency quarterly / half-yearly / yearly gets the default months (Jan-Apr-Jul-Oct, Jan-Jul, Jan) at annual / n each. Annual amounts are not changed; the 13 doubled lines are corrected by a one-off data fix after deploy (section 6).
 - Save: a variable periodic line may send `payouts`; annual = sum of the amounts, monthly = annual / 12. A line that sends none keeps the old meaning (value is monthly) and is stored with the default months at annual / n.
 - Save: a variable line may send `includedInCtc`; it decides whether the line counts toward CTC and balancing. A non-variable line sending an override that differs from its component is rejected.
 - Pay run: a variable line with payouts pays the amount for the period's month, with no waiting period. Lines without payouts keep the old rule.
@@ -68,6 +70,8 @@ Validation: months 1-12, no repeats, at least one month, amounts 0 or more, FLAT
 |---|---|---|---|
 | `payroll/V300__employee_earning_payouts.sql` | `payroll.employee_earning` (2 nullable columns, backfill) | existing table, RLS unchanged | drop the two columns |
 
+One-off data fix (not a migration, run through the migration job after deploy): the 13 half-yearly bonus lines of the migrated tenant get annual = the CTC room (half the stored line), monthly = annual / 12, payouts Jul = the Jul 2026 PAY_INPUT bonus, Jan = annual − Jul.
+
 ## 7. Tests
 
 | Type | File | Covers |
@@ -82,7 +86,8 @@ Validation: months 1-12, no repeats, at least one month, amounts 0 or more, FLAT
 | Risk | Mitigation |
 |---|---|
 | Removing the waiting period pays a new joiner the full bonus in the first payout month | Founder decision; HR edits the amount (.2) |
-| Backfill pays the doubled migrated bonuses | Founder decision: not fixed; same amount the old rule would pay |
+| Backfill pays the doubled migrated bonuses | One-off data fix after deploy, read-only preview first; CTC and Fixed Allowance unchanged |
+| P084's plan (Jul 0, Jan 1,00,000) repeats in 2027 | HR resets it to Jan/Jul ₹50,000 after January (.2 can do it without a revision) |
 
 ## 10. Rollback
 

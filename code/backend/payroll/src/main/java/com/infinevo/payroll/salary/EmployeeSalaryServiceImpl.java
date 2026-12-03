@@ -457,7 +457,8 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
             SalarySplitCalculator.ComponentInput input = earningInputById.get(res.componentId());
             SalaryComponentItemRequest item = earningItemById.get(res.componentId());
             if (input != null && input.variable()) {
-                ee.setIncludedInCtc(item != null ? item.includedInCtc() : null);
+                // Stored, so a later change to the component's setting leaves this version as saved.
+                ee.setIncludedInCtc(input.includedInCtc());
                 ee.setPayouts(payoutsToStore(input, item, res));
             }
             ee.setEnabled(true);

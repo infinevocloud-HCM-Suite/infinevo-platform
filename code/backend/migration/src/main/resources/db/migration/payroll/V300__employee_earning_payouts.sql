@@ -2,7 +2,8 @@
 -- Description: W-124.1 payout months and an amount per month on a variable earning line, and the
 -- employee's in-CTC override. Existing variable quarterly, half-yearly and yearly lines get their
 -- frequency's default months at annual / n (annual unchanged, so what they pay is unchanged apart
--- from the waiting period, which W-124.1 drops).
+-- from the waiting period, which W-124.1 drops). Every variable line also stores the component's
+-- in-CTC setting as it is today, so a later change to the component leaves saved versions as they are.
 
 ALTER TABLE payroll.employee_earning
     ADD COLUMN payouts JSONB,
@@ -11,7 +12,12 @@ ALTER TABLE payroll.employee_earning
 COMMENT ON COLUMN payroll.employee_earning.payouts IS
     'W-124.1: [{"month":1-12,"amount":n}] for a variable earning paid quarterly, half-yearly or yearly; null otherwise';
 COMMENT ON COLUMN payroll.employee_earning.is_included_in_ctc IS
-    'W-124.1: employee override of payroll.earning.is_included_in_ctc for a variable earning; null = component setting';
+    'W-124.1: whether this variable line counts toward CTC, stored at save; the component setting is only the default for a new line; null = component setting (non-variable lines)';
+
+UPDATE payroll.employee_earning ee
+SET is_included_in_ctc = e.is_included_in_ctc
+FROM payroll.earning e
+WHERE e.id = ee.component_id AND e.tenant_id = ee.tenant_id AND e.is_variable;
 
 WITH periodic AS (
     SELECT ee.id,
