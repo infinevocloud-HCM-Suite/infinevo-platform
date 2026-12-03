@@ -145,4 +145,39 @@ public interface EmployeePayRunLineRepository extends JpaRepository<EmployeePayR
             """)
     List<EmployeePayRunLine> findTaxLinesByPayrunIds(
             @Param("tenantId") UUID tenantId, @Param("payrunIds") Collection<UUID> payrunIds);
+
+    /**
+     * W-124.2: one employee's earning lines for one component, per month and run status, in computed,
+     * approved or paid runs between two periods. A line matches by component, or - for a line brought
+     * over from the old system with no component - by its code.
+     */
+    @Query(
+            """
+            SELECT new com.infinevo.payroll.payrun.ComponentPaidRow(pr.period, pr.status, SUM(l.amount))
+            FROM EmployeePayRunLine l
+            JOIN EmployeePayRun epr ON l.employeePayrunId = epr.id
+            JOIN PayRun pr ON l.payrunId = pr.id
+            WHERE l.tenantId = :tenantId
+              AND epr.tenantId = :tenantId
+              AND pr.tenantId = :tenantId
+              AND epr.employeeId = :employeeId
+              AND l.lineKind = com.infinevo.payroll.payrun.LineKind.EARNING
+              AND (l.componentId = :componentId
+                   OR (l.componentId IS NULL AND UPPER(l.componentCode) = UPPER(:componentCode)))
+              AND pr.status IN (
+                  com.infinevo.payroll.payrun.PayRunStatus.COMPUTED,
+                  com.infinevo.payroll.payrun.PayRunStatus.APPROVED,
+                  com.infinevo.payroll.payrun.PayRunStatus.PAID
+              )
+              AND pr.period >= :periodFrom
+              AND pr.period <= :periodTo
+            GROUP BY pr.period, pr.status
+            """)
+    List<ComponentPaidRow> sumComponentByPeriod(
+            @Param("tenantId") UUID tenantId,
+            @Param("employeeId") UUID employeeId,
+            @Param("componentId") UUID componentId,
+            @Param("componentCode") String componentCode,
+            @Param("periodFrom") String periodFrom,
+            @Param("periodTo") String periodTo);
 }

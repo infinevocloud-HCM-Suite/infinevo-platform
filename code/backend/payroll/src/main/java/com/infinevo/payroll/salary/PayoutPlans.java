@@ -3,6 +3,8 @@ package com.infinevo.payroll.salary;
 import com.infinevo.payroll.payrun.EarningFrequency;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -82,7 +84,20 @@ public final class PayoutPlans {
             if (p.amount() == null || p.amount().signum() < 0) {
                 throw new SalaryValidationException(field, "Each payout month needs an amount of 0 or more");
             }
-            clean.add(new PayoutMonth(p.month(), p.amount().setScale(4, RoundingMode.HALF_UP)));
+            BigDecimal payAmount = null;
+            String payPeriod = null;
+            if (p.payAmount() != null) {
+                if (p.payAmount().signum() < 0) {
+                    throw new SalaryValidationException(field, "The amount to pay cannot be negative");
+                }
+                YearMonth period = period(p.payPeriod(), field);
+                if (period.getMonthValue() != p.month()) {
+                    throw new SalaryValidationException(field, "The amount to pay must be for month " + p.month());
+                }
+                payAmount = p.payAmount().setScale(4, RoundingMode.HALF_UP);
+                payPeriod = period.toString();
+            }
+            clean.add(new PayoutMonth(p.month(), p.amount().setScale(4, RoundingMode.HALF_UP), payAmount, payPeriod));
         }
         clean.sort(Comparator.comparingInt(PayoutMonth::month));
         return clean;
@@ -97,14 +112,29 @@ public final class PayoutPlans {
         return sum;
     }
 
-    /** The amount a plan pays in {@code month}, or empty when the month is not in it. */
-    public static Optional<BigDecimal> amountIn(List<PayoutMonth> payouts, int month) {
-        if (payouts == null) {
+    /**
+     * The amount a plan pays in {@code period}, or empty when its month is not in the plan. HR's amount
+     * for that period (W-124.2) wins over the planned one.
+     */
+    public static Optional<BigDecimal> amountIn(List<PayoutMonth> payouts, YearMonth period) {
+        if (payouts == null || period == null) {
             return Optional.empty();
         }
         return payouts.stream()
-                .filter(p -> p.month() == month)
-                .map(PayoutMonth::amount)
+                .filter(p -> p.month() == period.getMonthValue())
+                .map(p -> p.amountFor(period))
                 .findFirst();
+    }
+
+    /** "2027-01" as a month, or a validation error naming {@code field}. */
+    static YearMonth period(String text, String field) {
+        if (text == null || text.isBlank()) {
+            throw new SalaryValidationException(field, "Say which month the amount to pay is for (YYYY-MM)");
+        }
+        try {
+            return YearMonth.parse(text.trim());
+        } catch (DateTimeParseException e) {
+            throw new SalaryValidationException(field, "Month '" + text + "' is not in the form YYYY-MM");
+        }
     }
 }

@@ -264,6 +264,28 @@ describe('SalarySetupDrawer (W-75.2 §7)', () => {
     expect(screen.getByText('Professional tax')).toBeDefined();
   });
 
+  it('W-124: a bonus paid in set months shows regular-month gross and its own month lines', async () => {
+    salaryService.preview.mockResolvedValue({
+      ...PREVIEW,
+      grossMonthly: '45833.3333',
+      takeHomeMonthlyEstimate: '43833.3333',
+      variableMonths: [
+        { month: 1, componentNames: ['Bonus'], amount: '25000.0000', grossInMonth: '70833.3333', takeHomeInMonth: '68833.3333' },
+        { month: 7, componentNames: ['Bonus'], amount: '25000.0000', grossInMonth: '70833.3333', takeHomeInMonth: '68833.3333' },
+      ],
+    });
+    renderDrawer();
+    await waitFor(() => expect(screen.getByTestId('earning-row-2')).toBeDefined(), SLOW);
+    fireEvent.change(document.getElementById('input-annual-ctc'), { target: { value: '600000' } });
+
+    await waitFor(() => expect(screen.getByTestId('salary-take-home').textContent).toBe('₹ 43,833.33'), SLOW);
+    expect(screen.getByText('Gross (regular month)')).toBeDefined();
+    expect(screen.getByText('Estimated take-home (regular month)')).toBeDefined();
+    expect(screen.getByText('In Jan')).toBeDefined();
+    expect(screen.getByText('In Jul')).toBeDefined();
+    expect(screen.getByTestId('salary-variable-month-1').textContent).toContain('take-home about ₹ 68,833.33');
+  });
+
   it('Save sends balancing: true on Special and saves the statutory profile first', async () => {
     const { onSuccess, onClose } = renderDrawer();
     await waitFor(() => expect(screen.getByTestId('earning-row-2')).toBeDefined(), SLOW);

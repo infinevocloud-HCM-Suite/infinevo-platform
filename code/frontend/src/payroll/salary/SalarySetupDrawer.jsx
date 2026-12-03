@@ -31,7 +31,14 @@ import { salaryService } from './salaryService.js';
 import { statutoryProfileService } from './statutoryProfileService.js';
 import { statutoryService } from '../settings/statutoryService.js';
 import { buildDefaultRows, canBalance, pickBalancingEarning, rowFor } from './salaryDefaults.js';
-import { defaultPayouts, formPayouts, payoutSummary, payoutTotal, periodicPayout } from './payoutFrequency.js';
+import {
+  MONTH_NAMES,
+  defaultPayouts,
+  formPayouts,
+  payoutSummary,
+  payoutTotal,
+  periodicPayout,
+} from './payoutFrequency.js';
 import { PayoutEditor } from './PayoutEditor.jsx';
 import {
   statutoryFieldRules,
@@ -87,6 +94,7 @@ function withPayouts(row, component, saved) {
     const plain = { ...row };
     delete plain.payouts;
     delete plain.includedInCtc;
+    delete plain.upToAmount;
     return plain;
   }
   const payouts = saved?.payouts?.length
@@ -97,6 +105,7 @@ function withPayouts(row, component, saved) {
     calculationType: 'FLAT',
     payouts,
     includedInCtc: saved?.includedInCtc ?? component.includedInCtc ?? true,
+    upToAmount: saved?.upToAmount != null ? String(saved.upToAmount) : '',
   };
 }
 
@@ -112,8 +121,14 @@ function itemPayload(item) {
       value: payoutTotal(item.payouts),
       percentageOf: null,
       enabled: item.enabled ?? true,
-      payouts: item.payouts.map((p) => ({ month: p.month, amount: p.amount })),
+      payouts: item.payouts.map((p) => ({
+        month: p.month,
+        amount: p.amount,
+        payAmount: p.payAmount ?? null,
+        payPeriod: p.payPeriod ?? null,
+      })),
       includedInCtc: item.includedInCtc ?? null,
+      upToAmount: item.upToAmount === '' || item.upToAmount == null ? null : item.upToAmount,
     };
   }
   return {
@@ -176,7 +191,7 @@ function fieldPath(key, values) {
   const row = values?.[list]?.[index];
   if (!row) return null;
   if (field === 'componentId') return [list, index, 'componentId'];
-  if (field === 'payouts' || field === 'includedInCtc') return [list, index, field];
+  if (field === 'payouts' || field === 'includedInCtc' || field === 'upToAmount') return [list, index, field];
   if (field === 'percentageOf' && row.calculationType === 'PERCENTAGE') return [list, index, 'percentageOf'];
   return [list, index, 'value'];
 }
@@ -519,6 +534,7 @@ export function SalarySetupDrawer({
   const balancingRow = balancingIndex(earningsValue, balancingId);
   const balancingMonthly =
     preview?.earnings?.find((e) => e.componentId === balancingId)?.monthlyAmount ?? null;
+  const variableMonths = preview?.variableMonths || [];
   const esiWarning = esiCeilingWarning(preview?.grossMonthly, esiTicked, companyEsi?.wage_ceiling);
   const saveBlocked = previewPending || previewLoading || Boolean(previewError) || profileState !== 'loaded';
 
@@ -622,6 +638,21 @@ export function SalarySetupDrawer({
                         <Text type={row.includedInCtc === false ? 'secondary' : undefined}>
                           {row.includedInCtc === false ? 'Outside CTC' : 'In CTC'}
                         </Text>
+                        <Form.Item
+                          {...restField}
+                          name={[name, 'upToAmount']}
+                          rules={[{ pattern: DECIMAL_REGEX, message: 'Up to 4 decimals' }]}
+                          style={{ marginBottom: 0 }}
+                        >
+                          <Input
+                            size="small"
+                            prefix="Up to ₹"
+                            placeholder="optional"
+                            aria-label="Up to amount"
+                            data-testid={`up-to-${name}`}
+                            style={{ width: 150 }}
+                          />
+                        </Form.Item>
                       </Space>
                     </Col>
                   ) : isBalancing ? (
@@ -1041,7 +1072,9 @@ export function SalarySetupDrawer({
             />
           </div>
           <Descriptions bordered size="small" column={1}>
-            <Descriptions.Item label="Gross (monthly)">{formatMoney(preview.grossMonthly)}</Descriptions.Item>
+            <Descriptions.Item label={variableMonths.length > 0 ? 'Gross (regular month)' : 'Gross (monthly)'}>
+              {formatMoney(preview.grossMonthly)}
+            </Descriptions.Item>
             {(preview.employeeDeductionsMonthly || []).map((line) => (
               <Descriptions.Item key={line.componentCode} label={statutoryName(line.componentCode)}>
                 {formatMoney(line.monthlyAmount)}
@@ -1052,7 +1085,9 @@ export function SalarySetupDrawer({
                 <Text type="secondary">Not estimated: the employee has no work location</Text>
               </Descriptions.Item>
             )}
-            <Descriptions.Item label="Estimated take-home (monthly)">
+            <Descriptions.Item
+              label={variableMonths.length > 0 ? 'Estimated take-home (regular month)' : 'Estimated take-home (monthly)'}
+            >
               <Space direction="vertical" size={0}>
                 <Text strong data-testid="salary-take-home">
                   {formatMoney(preview.takeHomeMonthlyEstimate)}
@@ -1060,6 +1095,19 @@ export function SalarySetupDrawer({
                 <Text type="secondary">before TDS and loss of pay</Text>
               </Space>
             </Descriptions.Item>
+            {variableMonths.map((m) => (
+              <Descriptions.Item key={m.month} label={`In ${MONTH_NAMES[m.month - 1]}`}>
+                <Space direction="vertical" size={0} data-testid={`salary-variable-month-${m.month}`}>
+                  <Text>
+                    {(m.componentNames || []).join(', ')} {formatMoney(m.amount)} paid this month
+                  </Text>
+                  <Text>
+                    Gross {formatMoney(m.grossInMonth)} · take-home about {formatMoney(m.takeHomeInMonth)}
+                  </Text>
+                  <Text type="secondary">before TDS, which is higher in this month</Text>
+                </Space>
+              </Descriptions.Item>
+            ))}
           </Descriptions>
         </>
       )}

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.infinevo.payroll.payrun.EarningFrequency;
 import java.math.BigDecimal;
+import java.time.YearMonth;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -58,7 +59,32 @@ class PayoutPlansTest {
     @DisplayName("amountIn finds the month's amount or nothing")
     void amountIn() {
         List<PayoutMonth> plan = List.of(new PayoutMonth(7, new BigDecimal("5")));
-        assertThat(PayoutPlans.amountIn(plan, 7)).contains(new BigDecimal("5"));
-        assertThat(PayoutPlans.amountIn(plan, 1)).isEmpty();
+        assertThat(PayoutPlans.amountIn(plan, YearMonth.of(2026, 7))).contains(new BigDecimal("5"));
+        assertThat(PayoutPlans.amountIn(plan, YearMonth.of(2027, 1))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("W-124.2: HR's amount for January 2027 pays only in January 2027; other years pay the plan")
+    void payAmountOnlyForItsPeriod() {
+        List<PayoutMonth> plan = PayoutPlans.validated(
+                List.of(new PayoutMonth(1, new BigDecimal("25000"), new BigDecimal("20000"), "2027-01")), "f");
+
+        assertThat(PayoutPlans.amountIn(plan, YearMonth.of(2027, 1))).contains(new BigDecimal("20000.0000"));
+        assertThat(PayoutPlans.amountIn(plan, YearMonth.of(2028, 1))).contains(new BigDecimal("25000.0000"));
+        assertThat(PayoutPlans.total(plan)).isEqualByComparingTo("25000");
+    }
+
+    @Test
+    @DisplayName("W-124.2: an amount to pay needs a YYYY-MM of the same month and cannot be negative")
+    void payAmountChecks() {
+        assertThatThrownBy(() -> PayoutPlans.validated(
+                        List.of(new PayoutMonth(1, BigDecimal.TEN, BigDecimal.ONE, "2027-07")), "f"))
+                .isInstanceOf(SalaryValidationException.class);
+        assertThatThrownBy(() ->
+                        PayoutPlans.validated(List.of(new PayoutMonth(1, BigDecimal.TEN, BigDecimal.ONE, null)), "f"))
+                .isInstanceOf(SalaryValidationException.class);
+        assertThatThrownBy(() -> PayoutPlans.validated(
+                        List.of(new PayoutMonth(1, BigDecimal.TEN, new BigDecimal("-1"), "2027-01")), "f"))
+                .isInstanceOf(SalaryValidationException.class);
     }
 }

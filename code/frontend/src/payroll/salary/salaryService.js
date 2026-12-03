@@ -49,6 +49,31 @@ export const salaryService = {
   },
 
   /**
+   * W-124.2: variable pay for one financial year, month by month: planned, to pay, paid.
+   * @param {string} employeeId
+   * @param {number} [financialYear] the April it starts in (2026 for 2026-27); default the current year
+   */
+  async bonusPayouts(employeeId, financialYear) {
+    const params = financialYear ? { financialYear } : {};
+    const res = await apiClient.get(`${BASE_PATH}/${employeeId}/salary/bonus-payouts`, { params });
+    return res.data;
+  },
+
+  /**
+   * W-124.2: what one payout month pays, without a new version; CTC keeps the plan.
+   * @param {string} employeeId
+   * @param {string} componentId
+   * @param {string} period YYYY-MM
+   * @param {number|string|null} amount null goes back to the planned amount
+   */
+  async setBonusPayAmount(employeeId, componentId, period, amount) {
+    const res = await apiClient.put(`${BASE_PATH}/${employeeId}/salary/bonus-payouts/${componentId}/${period}`, {
+      amount,
+    });
+    return res.data;
+  },
+
+  /**
    * Revise an employee's salary structure (creates a new dated version).
    * @param {string} employeeId
    * @param {Object} body SalaryVersionRequest

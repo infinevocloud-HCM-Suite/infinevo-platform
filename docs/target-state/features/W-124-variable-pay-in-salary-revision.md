@@ -5,7 +5,7 @@
 | **Feature ID** | W-124 (parts .1 to .5) |
 | **Owner** | Claude |
 | **Apps touched** | payroll backend, frontend (salary drawer, Salary tab) |
-| **Status** | .1 in progress |
+| **Status** | .1 done (`cfc1e868`); .2 built |
 | **Approved by** | Founder, in chat 2026-12-03 ("go ahead") |
 | **Approved on** | 2026-12-03 |
 
@@ -92,3 +92,19 @@ One-off data fix (not a migration, run through the migration job after deploy): 
 ## 10. Rollback
 
 Revert the code; the two columns are nullable and ignored by the old code. The old pay-run rule applies again.
+
+## 11. Part .2: paid vs to be paid
+
+| Item | Built |
+|---|---|
+| HR Salary tab, **Variable pay** card | Per financial year (April-March): each payout month's planned amount, amount to pay, paid amount and status (Paid, In pay run, Not paid, To be paid). Needs `payroll.salary.read`; employees never see it (the portal shows payslips only) |
+| Change one month | `PUT /api/v1/payroll/employees/{id}/salary/bonus-payouts/{componentId}/{YYYY-MM}` with `{amount}` (null = back to plan), `payroll.salary.manage`. Stored in the line's payouts as `payAmount` + `payPeriod`; applies to that month only, CTC keeps the plan, later years pay the plan. Refused for a past month, a month in an approved or paid run, a month the line does not pay in, a fixed earning |
+| Read | `GET .../salary/bonus-payouts?financialYear=2026` |
+| Paid | Earning lines of computed, approved and paid runs for the component; a line brought over from the old system (no component, code `BONUS`) matches by code. Each month reads the version in force on its last day, as the pay run does |
+| "Up to ₹X, based on performance" | `employee_earning.up_to_amount` (V301); entered in Revise next to the In CTC switch; shown on the Variable pay card |
+| Revise keeps HR's month amount | The drawer sends `payAmount`/`payPeriod` back with the plan |
+| Monthly gross and take-home (founder, 2026-12-03) | Revise preview counts regular pay only: a variable line paid in set months is not spread as ÷ 12. PT and the ESI warning use that regular gross. Each payout month gets its own line: "In Jan: Bonus ₹25,000 paid this month, gross ₹X, take-home about ₹Y, before TDS" (`SalaryPreviewResponse.variableMonths`). CTC is unchanged |
+
+Tests: `BonusPayoutIT` (paid from a migrated line, change and reset January, refusals), `PayoutPlansTest`, `StructureLineContributorPayoutsTest` (HR amount pays only its month), `BonusPayoutsPanel.test.jsx`, `EmployeeSalaryPreviewTest.bonusInSetMonthsIsNotMonthlyGross`, the drawer's bonus-month test.
+
+**Note for HR:** the bonus is now paid by the salary structure. Entering it again as a one-time payout in the pay run would pay it twice.

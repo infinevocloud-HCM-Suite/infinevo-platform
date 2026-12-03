@@ -50,6 +50,16 @@ class StructureLineContributorPayoutsTest {
     }
 
     @Test
+    @DisplayName("W-124.2: HR's 20,000 for January 2027 pays in January 2027 only; January 2028 pays the plan")
+    void paysHrAmountForItsMonth() {
+        var plan = List.of(new PayoutMonth(1, new BigDecimal("25000"), new BigDecimal("20000"), "2027-01"));
+        LocalDate joined = LocalDate.of(2020, 1, 1);
+
+        assertThat(amount(plan, YearMonth.of(2027, 1), joined)).isEqualByComparingTo("20000");
+        assertThat(amount(plan, YearMonth.of(2028, 1), joined)).isEqualByComparingTo("25000");
+    }
+
+    @Test
     @DisplayName("No waiting period: an employee who joined last month is paid in a payout month")
     void noWaitingPeriod() {
         var plan = List.of(new PayoutMonth(7, new BigDecimal("25000")));

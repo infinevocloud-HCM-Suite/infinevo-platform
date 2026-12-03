@@ -50,6 +50,7 @@ class EmployeeSalaryPreviewTest {
     private static final UUID BASIC_ID = UUID.randomUUID();
     private static final UUID HRA_ID = UUID.randomUUID();
     private static final UUID SPECIAL_ID = UUID.randomUUID();
+    private static final UUID BONUS_ID = UUID.randomUUID();
     private static final UUID LOCATION_ID = UUID.randomUUID();
     private static final LocalDate FROM = LocalDate.of(2026, 4, 1);
 
@@ -91,6 +92,11 @@ class EmployeeSalaryPreviewTest {
                 .thenReturn(Optional.of(earning("HRA", "ALLOWANCE")));
         when(earningRepository.findByIdAndTenantIdAndDeletedFalse(SPECIAL_ID, TENANT))
                 .thenReturn(Optional.of(earning("SPECIAL", "ALLOWANCE")));
+        Earning bonus = earning("BONUS", "BONUS");
+        bonus.setVariable(true);
+        bonus.setEarningFrequency("HALF_YEARLY");
+        when(earningRepository.findByIdAndTenantIdAndDeletedFalse(BONUS_ID, TENANT))
+                .thenReturn(Optional.of(bonus));
 
         EpfSetting epf = new EpfSetting(TENANT);
         epf.setEnabled(true);
@@ -203,6 +209,55 @@ class EmployeeSalaryPreviewTest {
             assertThat(d.monthlyAmount()).isEqualByComparingTo("200");
         });
         assertThat(response.takeHomeMonthlyEstimate()).isEqualByComparingTo("49800.00");
+    }
+
+    @Test
+    @DisplayName(
+            "W-124: a bonus paid in January and July stays out of monthly gross and take-home and is listed by month")
+    void bonusInSetMonthsIsNotMonthlyGross() {
+        employeeWithLocation(null);
+        SalaryPreviewRequest base = request(profile(false, false));
+        List<SalaryComponentItemRequest> earnings = new java.util.ArrayList<>(base.earnings());
+        earnings.add(new SalaryComponentItemRequest(
+                BONUS_ID,
+                CalculationType.FLAT,
+                null,
+                null,
+                true,
+                "HALF_YEARLY",
+                null,
+                false,
+                List.of(new PayoutMonth(7, new BigDecimal("25000")), new PayoutMonth(1, new BigDecimal("25000"))),
+                null));
+        SalaryPreviewRequest withBonus = new SalaryPreviewRequest(
+                base.annualCtc(),
+                base.effectiveFrom(),
+                base.notes(),
+                earnings,
+                List.of(),
+                List.of(),
+                base.statutoryProfile());
+
+        SalaryPreviewResponse response = service.preview(EMPLOYEE, withBonus);
+
+        // CTC 6,00,000 = Basic 3,00,000 + HRA 1,50,000 + Bonus 50,000 + Special 1,00,000.
+        assertThat(response.annualCtc()).isEqualByComparingTo("600000");
+        // Regular month: 25,000 + 12,500 + 8,333.33; the bonus is not spread as 4,166.67 a month.
+        assertThat(response.grossMonthly()).isEqualByComparingTo("45833.3333");
+        assertThat(response.takeHomeMonthlyEstimate()).isEqualByComparingTo("45833.3333");
+        assertThat(response.variableMonths())
+                .extracting(SalaryPreviewResponse.VariableMonth::month)
+                .containsExactly(1, 7);
+        assertThat(response.variableMonths()).allSatisfy(v -> {
+            assertThat(v.componentNames()).containsExactly("BONUS");
+            assertThat(v.amount()).isEqualByComparingTo("25000");
+            assertThat(v.grossInMonth()).isEqualByComparingTo("70833.3333");
+            assertThat(v.takeHomeInMonth()).isEqualByComparingTo("70833.3333");
+        });
+        assertThat(response.earnings())
+                .filteredOn(e -> BONUS_ID.equals(e.componentId()))
+                .singleElement()
+                .satisfies(e -> assertThat(e.payouts()).hasSize(2));
     }
 
     private static SalaryPreviewRequest request(StatutoryProfileRequest profile) {

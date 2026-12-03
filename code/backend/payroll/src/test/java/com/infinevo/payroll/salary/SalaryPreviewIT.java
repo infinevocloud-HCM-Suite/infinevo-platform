@@ -285,7 +285,8 @@ class SalaryPreviewIT extends AbstractIntegrationTest {
                 .when(permissions)
                 .require(any());
 
-        AspectJProxyFactory factory = new AspectJProxyFactory(new EmployeeSalaryController(salaryService));
+        AspectJProxyFactory factory =
+                new AspectJProxyFactory(new EmployeeSalaryController(salaryService, mock(BonusPayoutService.class)));
         factory.setProxyTargetClass(true);
         factory.addAspect(new RequiresActionAspect(permissions));
         EmployeeSalaryController controller = factory.getProxy();

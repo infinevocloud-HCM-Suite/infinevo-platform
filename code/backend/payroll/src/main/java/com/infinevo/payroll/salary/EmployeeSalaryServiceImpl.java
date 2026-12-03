@@ -460,6 +460,7 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
                 // Stored, so a later change to the component's setting leaves this version as saved.
                 ee.setIncludedInCtc(input.includedInCtc());
                 ee.setPayouts(payoutsToStore(input, item, res));
+                ee.setUpToAmount(upToAmount(item));
             }
             ee.setEnabled(true);
             savedEarnings.add(employeeEarningRepository.save(ee));
@@ -654,9 +655,39 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
             reimbursementFbpById.put(input.componentId(), input.fbpComponent());
         }
 
-        List<SalaryComponentItemResponse> earnings = split.earnings().stream()
-                .map(r -> previewItem(r, earningFbpById.getOrDefault(r.componentId(), false)))
-                .toList();
+        // W-124: a variable line paid in set months carries its months, and stays out of the monthly gross.
+        Map<UUID, SalarySplitCalculator.ComponentInput> earningInputById = new HashMap<>();
+        for (SalarySplitCalculator.ComponentInput input : computed.earningInputs()) {
+            earningInputById.put(input.componentId(), input);
+        }
+        Map<UUID, SalaryComponentItemRequest> earningItemById = new HashMap<>();
+        if (request.earnings() != null) {
+            for (SalaryComponentItemRequest item : request.earnings()) {
+                earningItemById.put(item.componentId(), item);
+            }
+        }
+        List<SalaryComponentItemResponse> earnings = new ArrayList<>();
+        Map<Integer, List<String>> namesByMonth = new java.util.TreeMap<>();
+        Map<Integer, BigDecimal> amountByMonth = new java.util.TreeMap<>();
+        BigDecimal regularGross = BigDecimal.ZERO;
+        for (SalarySplitCalculator.CalculatedResult r : split.earnings()) {
+            SalarySplitCalculator.ComponentInput input = earningInputById.get(r.componentId());
+            List<PayoutMonth> payouts =
+                    input == null ? null : payoutsToStore(input, earningItemById.get(r.componentId()), r);
+            SalaryComponentItemResponse item = previewItem(r, earningFbpById.getOrDefault(r.componentId(), false));
+            if (payouts == null || payouts.isEmpty()) {
+                earnings.add(item);
+                regularGross = regularGross.add(r.monthlyAmount());
+                continue;
+            }
+            earnings.add(withPayouts(item, payouts));
+            for (PayoutMonth payout : payouts) {
+                namesByMonth
+                        .computeIfAbsent(payout.month(), m -> new ArrayList<>())
+                        .add(r.name());
+                amountByMonth.merge(payout.month(), payout.amount(), BigDecimal::add);
+            }
+        }
         List<SalaryComponentItemResponse> benefits =
                 split.benefits().stream().map(r -> previewItem(r, false)).toList();
         List<SalaryComponentItemResponse> reimbursements = split.reimbursements().stream()
@@ -687,7 +718,8 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
         statutory.sort(Comparator.comparing(
                 item -> StatutoryComponentCode.valueOf(item.componentCode()).ordinal()));
 
-        BigDecimal grossMonthly = SalarySplitCalculator.grossMonthly(split).setScale(4, RoundingMode.HALF_UP);
+        // Regular monthly pay only: PT and take-home are for an ordinary month (W-124).
+        BigDecimal grossMonthly = regularGross.setScale(4, RoundingMode.HALF_UP);
 
         // PT is known to be zero when the employee is not eligible; it is unknown without a work location.
         boolean ptEstimated = true;
@@ -705,6 +737,16 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
             takeHome = takeHome.subtract(deduction.monthlyAmount());
         }
 
+        List<SalaryPreviewResponse.VariableMonth> variableMonths = new ArrayList<>();
+        for (Map.Entry<Integer, BigDecimal> e : amountByMonth.entrySet()) {
+            variableMonths.add(new SalaryPreviewResponse.VariableMonth(
+                    e.getKey(),
+                    namesByMonth.get(e.getKey()),
+                    e.getValue(),
+                    grossMonthly.add(e.getValue()),
+                    takeHome.add(e.getValue())));
+        }
+
         return new SalaryPreviewResponse(
                 employeeId,
                 request.effectiveFrom(),
@@ -719,7 +761,8 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
                 employerContributions,
                 takeHome,
                 ptEstimated,
-                balancingComponentId);
+                balancingComponentId,
+                variableMonths);
     }
 
     /**
@@ -744,6 +787,28 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
         Money pt = professionalTaxService.resolve(
                 tenantId, stateCode, Money.of(grossMonthly), employee.gender(), periodEnd);
         return pt != null ? pt : Money.ZERO;
+    }
+
+    private static SalaryComponentItemResponse withPayouts(SalaryComponentItemResponse i, List<PayoutMonth> payouts) {
+        return new SalaryComponentItemResponse(
+                i.id(),
+                i.componentId(),
+                i.componentCode(),
+                i.componentName(),
+                i.calculationType(),
+                i.value(),
+                i.percentageOf(),
+                i.monthlyAmount(),
+                i.annualAmount(),
+                i.enabled(),
+                i.includedInCtc(),
+                i.earningFrequency(),
+                i.carryForwardOption(),
+                i.isFbp(),
+                i.declaredAnnualAmount(),
+                i.declaredMonthlyAmount(),
+                payouts,
+                i.upToAmount());
     }
 
     private static SalaryComponentItemResponse previewItem(SalarySplitCalculator.CalculatedResult r, boolean isFbp) {
@@ -806,6 +871,17 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
      * W-124.1: the months a variable periodic line pays: the sent plan, else the frequency's default
      * months at annual / n. {@code null} for a line that pays monthly.
      */
+    /** W-124.2: the "Up to ₹X" figure of a variable line, at scale 4; null when none was sent. */
+    private static BigDecimal upToAmount(SalaryComponentItemRequest item) {
+        if (item == null || item.upToAmount() == null) {
+            return null;
+        }
+        if (item.upToAmount().signum() < 0) {
+            throw new SalaryValidationException("upToAmount", "The 'up to' amount cannot be negative");
+        }
+        return item.upToAmount().setScale(4, RoundingMode.HALF_UP);
+    }
+
     private static List<PayoutMonth> payoutsToStore(
             SalarySplitCalculator.ComponentInput input,
             SalaryComponentItemRequest item,
@@ -1005,7 +1081,8 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
                             isFbp,
                             declaredAnnual,
                             declaredMonthly,
-                            e.getPayouts());
+                            e.getPayouts(),
+                            e.getUpToAmount());
                 })
                 .toList();
 

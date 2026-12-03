@@ -37,11 +37,37 @@ import org.springframework.web.bind.annotation.RestController;
 public class EmployeeSalaryController {
 
     private final EmployeeSalaryService employeeSalaryService;
+    private final BonusPayoutService bonusPayoutService;
 
-    public EmployeeSalaryController(EmployeeSalaryService employeeSalaryService) {
+    public EmployeeSalaryController(
+            EmployeeSalaryService employeeSalaryService, BonusPayoutService bonusPayoutService) {
         this.employeeSalaryService =
                 Objects.requireNonNull(employeeSalaryService, "employeeSalaryService must not be null");
+        this.bonusPayoutService = Objects.requireNonNull(bonusPayoutService, "bonusPayoutService must not be null");
     }
+
+    /** W-124.2: variable pay for a financial year (April-March, by its starting year): planned, to pay, paid. */
+    @GetMapping("/bonus-payouts")
+    @RequiresAction("payroll.salary.read")
+    public BonusPayoutService.YearView bonusPayouts(
+            @PathVariable("employeeId") UUID employeeId,
+            @RequestParam(name = "financialYear", required = false) Integer financialYear) {
+        return bonusPayoutService.year(employeeId, financialYear);
+    }
+
+    /** W-124.2: what one payout month pays, without a new version; {@code amount} null goes back to the plan. */
+    @PutMapping("/bonus-payouts/{componentId}/{period}")
+    @RequiresAction("payroll.salary.manage")
+    public BonusPayoutService.YearView setBonusPayAmount(
+            @PathVariable("employeeId") UUID employeeId,
+            @PathVariable("componentId") UUID componentId,
+            @PathVariable("period") String period,
+            @RequestBody BonusPayAmountRequest request) {
+        return bonusPayoutService.setPayAmount(employeeId, componentId, period, request.amount());
+    }
+
+    /** W-124.2: the amount to pay in one payout month; null means the planned amount. */
+    public record BonusPayAmountRequest(java.math.BigDecimal amount) {}
 
     @PostMapping
     @RequiresAction("payroll.salary.manage")

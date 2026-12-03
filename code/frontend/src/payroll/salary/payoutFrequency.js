@@ -67,7 +67,17 @@ export function payoutSummary(payouts, formatMoney) {
     .join(' · ');
 }
 
-/** A saved plan as form rows: amounts as strings to 2 decimals. */
+/**
+ * A saved plan as form rows: amounts as strings to 2 decimals. HR's amount for one month (W-124.2,
+ * payAmount for payPeriod) is kept, so a revision does not lose it.
+ */
 export function formPayouts(payouts) {
-  return (payouts || []).map((p) => ({ month: p.month, amount: Number(p.amount).toFixed(2) }));
+  return (payouts || []).map((p) => {
+    const row = { month: p.month, amount: Number(p.amount).toFixed(2) };
+    if (p.payAmount != null && p.payPeriod) {
+      row.payAmount = p.payAmount;
+      row.payPeriod = p.payPeriod;
+    }
+    return row;
+  });
 }

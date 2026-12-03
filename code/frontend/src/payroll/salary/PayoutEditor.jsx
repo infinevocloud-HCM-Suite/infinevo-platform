@@ -25,7 +25,7 @@ export function PayoutEditor({ value, onChange, label, testId }) {
   };
   const setTotal = (text) => {
     if (text === '' || !Number.isFinite(Number(text))) return;
-    update(splitTotal(payouts.map((p) => p.month), text));
+    update(splitTotal(payouts.map((p) => p.month), text).map((r, i) => ({ ...payouts[i], ...r })));
   };
 
   return (
@@ -39,7 +39,7 @@ export function PayoutEditor({ value, onChange, label, testId }) {
             aria-label={`Payout month ${i + 1}`}
             style={{ width: 90 }}
             value={p.month}
-            onChange={(month) => setRow(i, { month })}
+            onChange={(month) => setRow(i, { month, payAmount: undefined, payPeriod: undefined })}
             options={MONTH_NAMES.map((name, m) => ({
               value: m + 1,
               label: name,
@@ -54,6 +54,11 @@ export function PayoutEditor({ value, onChange, label, testId }) {
             status={p.amount !== '' && !Number.isFinite(Number(p.amount)) ? 'error' : undefined}
             onChange={(e) => setRow(i, { amount: e.target.value })}
           />
+          {p.payAmount != null && p.payPeriod && (
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {MONTH_NAMES[p.month - 1]} {p.payPeriod.slice(0, 4)} pays ₹{Number(p.payAmount).toLocaleString('en-IN')}
+            </Text>
+          )}
           <Button
             type="text"
             size="small"
@@ -88,6 +93,8 @@ PayoutEditor.propTypes = {
     PropTypes.shape({
       month: PropTypes.number.isRequired,
       amount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      payAmount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      payPeriod: PropTypes.string,
     })
   ),
   onChange: PropTypes.func,

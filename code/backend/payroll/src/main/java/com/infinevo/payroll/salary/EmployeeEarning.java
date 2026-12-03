@@ -7,6 +7,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -42,6 +43,10 @@ public class EmployeeEarning extends EmployeeSalaryComponent {
     /** W-124.1: this employee's in-CTC choice for a variable line; null means the component's setting. */
     @Column(name = "is_included_in_ctc")
     private Boolean includedInCtc;
+
+    /** W-124.2: "Up to ₹X, based on performance" on a variable line; null shows no note. */
+    @Column(name = "up_to_amount", precision = 19, scale = 4)
+    private BigDecimal upToAmount;
 
     protected EmployeeEarning() {}
 
@@ -80,5 +85,13 @@ public class EmployeeEarning extends EmployeeSalaryComponent {
 
     public void setIncludedInCtc(Boolean includedInCtc) {
         this.includedInCtc = includedInCtc;
+    }
+
+    public BigDecimal getUpToAmount() {
+        return upToAmount;
+    }
+
+    public void setUpToAmount(BigDecimal upToAmount) {
+        this.upToAmount = upToAmount;
     }
 }

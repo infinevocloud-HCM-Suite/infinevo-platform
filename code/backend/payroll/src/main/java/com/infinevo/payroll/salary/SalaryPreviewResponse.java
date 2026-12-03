@@ -13,6 +13,10 @@ import java.util.UUID;
  * <p>{@code takeHomeMonthlyEstimate} = gross − employee EPF − employee ESI − PT. It is an estimate: no TDS and no
  * loss of pay. {@code ptEstimated} is {@code false} when PT applies but the employee has no work location to
  * resolve it from; PT is then left out of the estimate.
+ *
+ * <p>W-124: gross and take-home are for an ordinary month. A variable earning paid in set months (a bonus paid in
+ * January and July) is left out of them and listed in {@code variableMonths}, one row per payout month with that
+ * month's gross and take-home (before TDS; statutory deductions as in a regular month).
  */
 public record SalaryPreviewResponse(
         UUID employeeId,
@@ -28,7 +32,25 @@ public record SalaryPreviewResponse(
         List<MonthlyLine> employerContributionsMonthly,
         BigDecimal takeHomeMonthlyEstimate,
         boolean ptEstimated,
-        UUID balancingComponentId) {
+        UUID balancingComponentId,
+        List<VariableMonth> variableMonths) {
+
+    public SalaryPreviewResponse {
+        variableMonths = variableMonths == null ? List.of() : List.copyOf(variableMonths);
+    }
+
+    /** A month (1-12) with variable pay: the components paid, their total, and that month's gross and take-home. */
+    public record VariableMonth(
+            int month,
+            List<String> componentNames,
+            BigDecimal amount,
+            BigDecimal grossInMonth,
+            BigDecimal takeHomeInMonth) {
+
+        public VariableMonth {
+            componentNames = componentNames == null ? List.of() : List.copyOf(componentNames);
+        }
+    }
 
     /** One monthly statutory amount, by component code ({@code EPF_EMPLOYEE}, {@code ESI_EMPLOYEE}, {@code PT}, …). */
     public record MonthlyLine(String componentCode, BigDecimal monthlyAmount, boolean includedInCtc) {}

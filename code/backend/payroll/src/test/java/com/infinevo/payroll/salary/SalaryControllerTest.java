@@ -39,7 +39,8 @@ class SalaryControllerTest {
     @BeforeEach
     void setUp() {
         salaryService = mock(EmployeeSalaryService.class);
-        EmployeeSalaryController controller = new EmployeeSalaryController(salaryService);
+        EmployeeSalaryController controller =
+                new EmployeeSalaryController(salaryService, mock(BonusPayoutService.class));
 
         MappingJackson2HttpMessageConverter converter = new MappingJackson2HttpMessageConverter();
         converter.setObjectMapper(mapper);

@@ -11,6 +11,7 @@ import java.util.UUID;
  *
  * <p>W-124.1: {@code includedInCtc} is the line's effective setting (the employee's override, else the
  * component's); {@code payouts} are a variable line's months and amounts, empty for every other line.
+ * W-124.2: {@code upToAmount} is the "Up to ₹X, based on performance" figure of a variable line, or null.
  */
 public record SalaryComponentItemResponse(
         UUID id,
@@ -29,10 +30,50 @@ public record SalaryComponentItemResponse(
         boolean isFbp,
         BigDecimal declaredAnnualAmount,
         BigDecimal declaredMonthlyAmount,
-        List<PayoutMonth> payouts) {
+        List<PayoutMonth> payouts,
+        BigDecimal upToAmount) {
 
     public SalaryComponentItemResponse {
         payouts = payouts == null ? List.of() : List.copyOf(payouts);
+    }
+
+    public SalaryComponentItemResponse(
+            UUID id,
+            UUID componentId,
+            String componentCode,
+            String componentName,
+            CalculationType calculationType,
+            BigDecimal value,
+            PercentageOf percentageOf,
+            BigDecimal monthlyAmount,
+            BigDecimal annualAmount,
+            boolean enabled,
+            boolean includedInCtc,
+            String earningFrequency,
+            String carryForwardOption,
+            boolean isFbp,
+            BigDecimal declaredAnnualAmount,
+            BigDecimal declaredMonthlyAmount,
+            List<PayoutMonth> payouts) {
+        this(
+                id,
+                componentId,
+                componentCode,
+                componentName,
+                calculationType,
+                value,
+                percentageOf,
+                monthlyAmount,
+                annualAmount,
+                enabled,
+                includedInCtc,
+                earningFrequency,
+                carryForwardOption,
+                isFbp,
+                declaredAnnualAmount,
+                declaredMonthlyAmount,
+                payouts,
+                null);
     }
 
     public SalaryComponentItemResponse(

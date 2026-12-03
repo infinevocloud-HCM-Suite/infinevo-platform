@@ -100,7 +100,7 @@ public class StructureLineContributor implements PayLineContributor {
         }
         if (definition.isVariable() && !item.payouts().isEmpty()) {
             // W-124.1: the line's own months and amounts, paid from the first month, no waiting period.
-            PayoutPlans.amountIn(item.payouts(), ctx.period().getMonthValue())
+            PayoutPlans.amountIn(item.payouts(), ctx.period())
                     .ifPresent(a -> add(lines, LineKind.EARNING, item, Money.of(a), definition.isTaxable()));
             return;
         }

@@ -23,6 +23,7 @@ import { salaryService } from './salaryService.js';
 import { StatutoryProfileCard } from './StatutoryProfileCard.jsx';
 import { EmployeeTdsCard } from './EmployeeTdsCard.jsx';
 import { ScheduledEarningsPanel } from './ScheduledEarningsPanel.jsx';
+import { BonusPayoutsPanel } from './BonusPayoutsPanel.jsx';
 import { SalarySetupDrawer } from './SalarySetupDrawer.jsx';
 import { StatutoryProfileDrawer } from './StatutoryProfileDrawer.jsx';
 import { fetchActiveComponents } from './salarySlice.js';
@@ -474,6 +475,9 @@ export function SalaryTab({ employeeId: propEmployeeId, employee }) {
 
         {/* TDS figures for the financial year (D-145); the card checks payroll.tax_declaration.read */}
         {employeeId && <EmployeeTdsCard employeeId={employeeId} />}
+
+        {/* Variable pay: planned, to pay and paid per payout month (W-124.2) */}
+        {employeeId && <BonusPayoutsPanel employeeId={employeeId} />}
 
         {/* Scheduled earnings (W-73.6) */}
         {employeeId && <ScheduledEarningsPanel employeeId={employeeId} />}
