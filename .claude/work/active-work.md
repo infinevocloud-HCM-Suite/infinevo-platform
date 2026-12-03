@@ -6,6 +6,13 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-03 — W-106.1 Performance review cycles on `main` (`fa27d307`)
+
+- HR creates, activates and closes review cycles; employee self-review; reporting manager rates 1-5; HR assigns or rates unassigned reviews (`code/backend/hrms/src/main/java/com/infinevo/hrms/performance/`, `hrms/V292`).
+- Review cycles and Team reviews screens, My Reviews portal tab; AI helper reads reviews and submits a self-review behind Confirm, has no rating action.
+- Open with defaults: notifications as a follow-up ticket; no change for payroll or finance users without the employee role.
+- Next: `W-106.2` goals and anytime feedback, then `W-106.3` PIP.
+
 ## 2026-12-02 — W-103 Exit process on `main` (`51dc3119`)
 
 - Employee resigns from the portal or HR records any exit; manager agrees, HR confirms; clearance checklist; "Mark as left" sets TERMINATED; experience and relieving letters; final settlement starts from the exit (`code/backend/hrms/src/main/java/com/infinevo/hrms/exit/`, V288 to V291).
