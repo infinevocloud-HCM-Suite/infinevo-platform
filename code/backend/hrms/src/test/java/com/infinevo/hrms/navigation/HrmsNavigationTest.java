@@ -53,7 +53,7 @@ class HrmsNavigationTest {
     }
 
     @Test
-    @DisplayName("HRMS contributes dashboard plus fifteen group items, as the specs' tables say")
+    @DisplayName("HRMS contributes dashboard plus seventeen group items, as the specs' tables say")
     void groupItemsPlusDashboard() {
         assertItem(
                 HrmsNavigation.DASHBOARD,
@@ -62,7 +62,7 @@ class HrmsNavigationTest {
                 "/hrms/dashboard",
                 "/api/v1/hrms/dashboard",
                 "hrms.project.read_own");
-        assertThat(items).hasSize(15);
+        assertThat(items).hasSize(17);
         assertItem(
                 items.get(0),
                 "hrms.timesheets",
@@ -176,6 +176,33 @@ class HrmsNavigationTest {
                 .as("manager")
                 .isTrue();
         assertThat(HrmsNavigation.EXITS.admits(Set.of("hrms.exit.read_own")))
+                .as("employee")
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName(
+            "W-106.1: Performance cycles for HR and Team reviews for a manager follow the exits, each a guarded GET")
+    void performanceItems() {
+        assertItem(
+                items.get(15),
+                "hrms.performance_cycles",
+                "nav.hrms.performance_cycles",
+                "/hrms/performance-cycles",
+                "/api/v1/performance/cycles",
+                "hrms.performance.manage");
+        assertItem(
+                items.get(16),
+                "hrms.performance_reviews",
+                "nav.hrms.performance_reviews",
+                "/hrms/performance-reviews",
+                "/api/v1/performance/reviews/team",
+                "hrms.performance.review_team");
+        assertGuardedGet(
+                com.infinevo.hrms.performance.PerformanceCycleController.class, HrmsNavigation.PERFORMANCE_CYCLES);
+        assertGuardedGet(
+                com.infinevo.hrms.performance.PerformanceReviewController.class, HrmsNavigation.PERFORMANCE_REVIEWS);
+        assertThat(HrmsNavigation.PERFORMANCE_CYCLES.admits(Set.of("hrms.performance.read_own")))
                 .as("employee")
                 .isFalse();
     }

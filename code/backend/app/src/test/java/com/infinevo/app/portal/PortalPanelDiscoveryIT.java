@@ -96,14 +96,18 @@ class PortalPanelDiscoveryIT {
     @MockBean
     private com.infinevo.payroll.settlement.FnfSettlementRepository settlementRepository;
 
+    // W-106.1: the reviews panel asks whether the employee has a review; none here.
+    @MockBean
+    private com.infinevo.hrms.performance.PerformanceReviewRepository reviewRepository;
+
     // The hrms portal package now holds the real MyTimesheetController (W-42.1), which needs this.
     @MockBean
     private TimesheetService timesheetService;
 
     @Test
-    @DisplayName("PortalPanelService discovers all 12 providers including module providers from payroll and hrms")
+    @DisplayName("PortalPanelService discovers all 13 providers including module providers from payroll and hrms")
     void discoversAllEightProviders() {
-        assertThat(providers).hasSize(12);
+        assertThat(providers).hasSize(13);
 
         List<String> codes = providers.stream().map(PortalPanelProvider::code).toList();
         assertThat(codes)
@@ -120,7 +124,9 @@ class PortalPanelDiscoveryIT {
                         "onboarding",
                         "settlement",
                         // W-103.6: the Resignation tab.
-                        "exit");
+                        "exit",
+                        // W-106.1: the Reviews tab.
+                        "reviews");
 
         assertThat(providers.stream().anyMatch(p -> p instanceof OnboardingPanelProvider))
                 .isTrue();

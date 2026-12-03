@@ -7,7 +7,7 @@
 | **Owner** | krushna (`dev-krushna`) |
 | **Apps touched** | `code/backend/hrms`, `code/backend/migration`, `code/backend/app` (one test), `code/frontend` (`src/hrms/performance`, `src/shell/portal`) |
 | **Related gaps** | founder 2026-11-13 product roadmap ("Priority 2 — competing with Keka: `W-106` Performance reviews and goals") |
-| **Status** | **Spec corrected 2026-11-19 after review. Code on `feature/krushna-specs` does not yet meet it.** |
+| **Status** | Built on `dev-claude-w1061` (2026-12-02) from krushna's code on `feature/krushna-specs`, brought up to this spec. §13 lists where the build differs. |
 | **Approved by** | founder |
 | **Approved on** | 2026-11-19 |
 | **Blocked by** | nothing |
@@ -229,24 +229,24 @@ npm run lint
 
 | # | Check | Expected | Result |
 |---|---|---|---|
-| 1 | Activate a cycle | One review per active employee; an employee with no reporting line has `manager_id` null | not run |
-| 2 | Open `/me` as an employee | A "Reviews" tab shows | not run |
-| 3 | Employee submits self-rating 4 | `self_rating = 4`, status `PENDING_MANAGER_REVIEW` | not run |
-| 4 | Manager calls `manager-submit` while `PENDING_SELF_REVIEW` | `409` | not run |
-| 5 | Manager submits rating 5 | `manager_rating = 5`, status `COMPLETED` | not run |
-| 6 | Manager calls `manager-submit` again | `409`; rating unchanged | not run |
-| 7 | Rating 6 on either submit | `400` | not run |
-| 8 | A user with the manager role calls `manager-submit` on their own review | `403` | not run |
-| 9 | HR rates a review that has no manager | `COMPLETED` | not run |
-| 10 | HR assigns a manager to that kind of review | The review shows in that manager's team list | not run |
-| 11 | Self-submit the day after `self_review_deadline` | `409` "The self-review deadline has passed" | not run |
-| 12 | HR moves the deadline forward, employee submits again | Accepted | not run |
-| 13 | Employee reads own review before `COMPLETED` | No manager rating or comments in the response | not run |
-| 14 | Any write in a `CLOSED` cycle | `409` | not run |
-| 15 | Employee rates a peer | `403` | not run |
-| 16 | `PerformanceRlsIT` | Passes | not run |
-| 17 | `PortalPanelDiscoveryIT` | Passes with `reviews` in the list | not run |
-| 18 | Create-cycle form | No rating-scale field | not run |
+| 1 | Activate a cycle | One review per active employee; an employee with no reporting line has `manager_id` null | `PerformanceReviewServiceImplTest.activationMakesReviews`, `PerformanceFlowIT.wholeCycle` |
+| 2 | Open `/me` as an employee | A "Reviews" tab shows | `ReviewsPanelProviderTest`, `PortalPanelDiscoveryIT` (the tab shows once the employee has a review, §13 #4) |
+| 3 | Employee submits self-rating 4 | `self_rating = 4`, status `PENDING_MANAGER_REVIEW` | `PerformanceFlowIT.wholeCycle` |
+| 4 | Manager calls `manager-submit` while `PENDING_SELF_REVIEW` | `409` | `PerformanceFlowIT.wholeCycle`, `ratingBeforeSelfReview` |
+| 5 | Manager submits rating 5 | `manager_rating = 5`, status `COMPLETED` | `PerformanceFlowIT.wholeCycle` |
+| 6 | Manager calls `manager-submit` again | `409`; rating unchanged | `PerformanceFlowIT.wholeCycle`, `noReRating` |
+| 7 | Rating 6 on either submit | `400` | `PerformanceFlowIT.wholeCycle`, `ratingOutOfRange` |
+| 8 | A user with the manager role calls `manager-submit` on their own review | `403` | `PerformanceFlowIT.wholeCycle`, `nobodyRatesOwnReview` |
+| 9 | HR rates a review that has no manager | `COMPLETED` | `PerformanceFlowIT.wholeCycle`, `hrRatesUnassigned` |
+| 10 | HR assigns a manager to that kind of review | The review shows in that manager's team list | `PerformanceFlowIT.assignManager` |
+| 11 | Self-submit the day after `self_review_deadline` | `409` "The self-review deadline has passed" | `PerformanceFlowIT.wholeCycle`, `selfDeadline` |
+| 12 | HR moves the deadline forward, employee submits again | Accepted | `PerformanceFlowIT.wholeCycle`, `selfDeadline` |
+| 13 | Employee reads own review before `COMPLETED` | No manager rating or comments in the response | `PerformanceFlowIT.wholeCycle`, `ratingHiddenUntilCompleted` |
+| 14 | Any write in a `CLOSED` cycle | `409` | `PerformanceFlowIT.wholeCycle`, `closedCycleIsReadOnly` |
+| 15 | Employee rates a peer | `403` | `PerformanceFlowIT.wholeCycle`, `ownSelfReviewOnly` |
+| 16 | `PerformanceRlsIT` | Passes | `PerformanceRlsIT` passes |
+| 17 | `PortalPanelDiscoveryIT` | Passes with `reviews` in the list | `PortalPanelDiscoveryIT` (13 providers on main: `goals` is not built yet) |
+| 18 | Create-cycle form | No rating-scale field | `PerformanceCyclesScreen.test.jsx` |
 
 ---
 
@@ -272,6 +272,8 @@ npm run lint
 
 ## 11. Code gaps against this spec (2026-11-19)
 
+Every gap below is closed in the 2026-12-02 build; the line numbers point at krushna’s branch.
+
 | Gap | Where |
 |---|---|
 | No `reviews` panel provider, so the "Reviews" tab never shows | `code/backend/hrms/src/main/java/com/infinevo/hrms/portal/` (only goals and timesheet providers); `code/frontend/src/hrms/index.js:118` |
@@ -286,3 +288,56 @@ npm run lint
 | `manager_id` is `NOT NULL` | `V193__performance_review_cycles.sql:44` |
 | `PerformanceRlsIT` is missing; no tests for out-of-range rating, missing manager, manager-before-self | `code/backend/hrms/src/test/java/com/infinevo/hrms/performance/` |
 | A failed list load shows a toast and an empty table | `PerformanceCyclesScreen.jsx:49-50`; `TeamReviewsScreen.jsx:39-40`; `MyReviews.jsx:40-41` |
+
+---
+
+## 12. AI helper
+
+Founder rule 2026-11-27: every spec has an AI helper part. Four tools in `hrms/ai/PerformanceAiToolProvider.java` and one Confirm action.
+
+| Tool | Who (action) | What it does |
+|---|---|---|
+| `hrms.performance_cycle_status` | `hrms.performance.manage` | Cycles newest first, up to 5: stage, period, deadlines, reviews rated, waiting for the self-review, waiting for the rater, without a manager, average rating. Its description carries the how-to of the screens |
+| `hrms.my_reviews` | `hrms.performance.read_own` | The caller's own reviews and the next step; the manager's rating only once `COMPLETED` (the service hides it before) |
+| `hrms.team_reviews` | `hrms.performance.review_team` | The reviews assigned to the caller to rate, and which are ready now |
+| `hrms.propose_self_review` | `hrms.performance.update_own` | Proposes the caller's own self-review (rating 1-5 and comments, in the user's words). Nothing is sent until the user presses **Confirm** |
+
+| Rule | How it is held |
+|---|---|
+| The helper never rates, assigns a manager, activates, closes or moves a deadline | No such tool or executor. `SelfReviewSubmitExecutor` takes only the narrow `SelfReviewSubmitter`; `NoPerformanceRatingActionTest` (app) fails if an executor takes the full service or a repository, or a second `hrms.performance.*` executor appears |
+| Confirm runs every check of the screen | The executor calls the same `submitSelfReview` as `PATCH /reviews/{id}/self-submit`: own review, open cycle, deadline, state |
+| The helper never picks a rating | The tool requires `rating`; its description says to ask the user and never choose one |
+| No ids in answers | `AiToolResults.withoutIds` |
+
+---
+
+## 13. Build notes (2026-12-02)
+
+Where the build differs from the text above, and why.
+
+| # | As built | Why |
+|---|---|---|
+| 1 | One migration, `hrms/V292__performance_review_cycles.sql`, replaces krushna's `V202` and `V204` (the spec's `V193` and its follow-up) | Neither was on `main`, and both numbers were taken. The fixes of §6 are built into the create: no `rating_scale_max` column (the scale is fixed, not stored), `manager_id` nullable from the start |
+| 2 | V292 adds `version` (optimistic locking; a stale write is `409`), `activated_at`, `closed_at`, `rated_by`, comments as `VARCHAR(4000)`, a `(tenant_id, cycle_id)` foreign key, and checks: no self-manager, a completed review has a rating, self deadline not after manager deadline | The platform's patterns (`W-103`), and the rules of §2 held in the database too |
+| 3 | Grants follow `V289`: `hr` gets `manage` and `review_team`; `manager` gets `review_team`; `employee` gets `read_own` and `update_own`; the two admin roles get all four. krushna's grant of `read_own` and `update_own` to every role is dropped | People in those roles also hold the `employee` role, as for exits |
+| 4 | The Reviews tab has display order 12, not 10, and shows only once the employee has a review | 10 is the Final settlement tab (`PortalPanelOrderTest` refuses a duplicate); a tenant that runs no cycle shows no empty tab |
+| 5 | The employee panel is `src/hrms/performance/MyReviewsPanel.jsx`, not `src/shell/portal/panels/MyReviews.jsx` | Module panels live in their module and reach the portal through `hrms/index.js`, as `MyExitPanel` does |
+| 6 | `HrmsNavigation` gains `PERFORMANCE_CYCLES` and `PERFORMANCE_REVIEWS` at the end of the HRMS group; `navLabels.js` gains both labels; `help/screens.json` names both screens | They were on krushna's branch only, not on `main` |
+| 7 | Activation takes each employee's primary reporting manager on the tenant's today (`TenantClock`), and leaves the review without a manager when that manager is not an active employee | The rater must be someone who can sign in now. Three reads and one `saveAll` whatever the head count (`activationIsBatched`) |
+| 8 | A review response carries `cycleStatus`, both deadlines, `canSelfReview` and `canRate`, and no `tenantId`; the summary adds `unassignedReviews`, `completionPercent` and `averageRating` as a 2-place decimal | The screens offer only what the server will accept ("Evaluate" only when `canRate`) |
+| 9 | Another tenant's or an unknown id is `404`; bodies are checked in the service, so bad input is a `400` with field errors | As `W-103`. A rating outside 1-5 never reaches the database |
+| 10 | A `DRAFT` cycle cannot be closed or deleted | §2 lists only `ACTIVE` to `CLOSED`. A draft can be left unused |
+| 11 | No notifications are sent | The spec names none. See question 1 |
+| 12 | `PortalPanelDiscoveryIT` counts 13 providers, not 12 | `goals` (`W-106.2`) is not on `main` |
+| 13 | The role guides get one line each (HR, manager, employee); no help article is added | The AI tools carry the how-to |
+| 14 | The e2e button sweep skips `activate`, `close cycle`, `evaluate` and `rate` | They change data |
+| 15 | A rater must hold `hrms.performance.review_team`. At activation, a reporting manager without it is treated as no manager (the review waits for HR); assigning such a person is a `400` | Otherwise the review is stuck: that person gets `403` on submit |
+| 16 | Both submits read the cycle with a shared row lock; a submit that loses to a close gets `409` | A review cannot complete inside a closed cycle |
+| 17 | Only the second-activation unique index maps to "already activated" `409`; any other constraint is logged and returns a plain `409` | The message must match the cause |
+
+### Open questions
+
+| # | Question | Proposed default |
+|---|---|---|
+| 1 | Should the employee be told when a cycle starts, the manager when a self-review is in, and the employee when the rating is given? | Yes, as a follow-up: three in-app notifications, as `W-103` sends them. Not in this build |
+| 2 | Should `payroll-officer` and `finance` users without the `employee` role see their own reviews? | No. Every person who works for the tenant holds the `employee` role |

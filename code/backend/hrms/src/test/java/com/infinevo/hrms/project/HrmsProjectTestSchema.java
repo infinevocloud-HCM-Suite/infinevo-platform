@@ -111,6 +111,11 @@ public final class HrmsProjectTestSchema {
                         executeResource(conn, "db/migration/" + script);
                     }
                 }
+                if (!tableExists(conn, "hrms", "performance_cycle")) {
+                    // W-106.1: the review cycle and review tables and the four hrms.performance.* actions with their
+                    // grants (seeded for each tenant inserted from now on by the trigger).
+                    executeResource(conn, "db/migration/hrms/V292__performance_review_cycles.sql");
+                }
                 if (!tableExists(conn, "core", "overtime_request")) {
                     // W-40.6: core's overtime and pay input ledger, the hrms.overtime.request code, and the grant list
                     // that gives it to employee (V139 supersedes V135's copy of core.seed_system_roles).
@@ -201,6 +206,11 @@ public final class HrmsProjectTestSchema {
                     actionCode);
         }
         assignRole(tenantId, accountId, roleId);
+    }
+
+    /** The {@code core.user_account} id of the member signed in as {@code sub}. */
+    public static UUID userAccountIdOf(UUID tenantId, UUID sub) throws SQLException {
+        return uuid("SELECT id FROM core.user_account WHERE tenant_id = ? AND keycloak_user_id = ?", tenantId, sub);
     }
 
     private static UUID insertUserAccount(UUID tenantId, UUID sub) throws SQLException {

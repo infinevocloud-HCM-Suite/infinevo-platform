@@ -27,6 +27,9 @@ title: HR
 - When someone leaves: record or confirm the exit, tick the clearance, open the letters. {screen:hrms.exits} {action:hrms.exit.manage}
 - Keep the exit checklist and the letters' signatory right. {screen:hrms.exit_settings} {action:hrms.exit.manage}
 
+## At review time
+- Run a performance review cycle: create it, activate it, follow its progress, rate or assign the reviews with no manager, then close it. {screen:hrms.performance_cycles} {action:hrms.performance.manage}
+
 ## Once a year
 - Review the leave types and their rules. {screen:core.leave.types} {article:leave-types}
 - Give everyone the new year's leave. {screen:core.leave.allocations} {article:leave-allocations}

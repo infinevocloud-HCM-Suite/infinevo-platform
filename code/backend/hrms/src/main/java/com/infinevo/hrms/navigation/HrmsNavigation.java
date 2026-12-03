@@ -175,6 +175,27 @@ public class HrmsNavigation implements NavigationContributor {
             PlatformModule.HRMS,
             "hrms.exit.manage");
 
+    /** HR's review cycles (W-106.1): {@code PerformanceCycleController}'s {@code GET /api/v1/performance/cycles}. */
+    public static final ItemDefinition PERFORMANCE_CYCLES = new ItemDefinition(
+            "hrms.performance_cycles",
+            "nav.hrms.performance_cycles",
+            "/hrms/performance-cycles",
+            "/api/v1/performance/cycles",
+            PlatformModule.HRMS,
+            "hrms.performance.manage");
+
+    /**
+     * A manager's direct reports' reviews to rate (W-106.1): {@code PerformanceReviewController}'s {@code GET
+     * /api/v1/performance/reviews/team}.
+     */
+    public static final ItemDefinition PERFORMANCE_REVIEWS = new ItemDefinition(
+            "hrms.performance_reviews",
+            "nav.hrms.performance_reviews",
+            "/hrms/performance-reviews",
+            "/api/v1/performance/reviews/team",
+            PlatformModule.HRMS,
+            "hrms.performance.review_team");
+
     /** The module's screens, in menu order (excluding top-level dashboard, D-110). */
     public static final List<ItemDefinition> LEAVES = List.of(
             TIMESHEETS,
@@ -191,7 +212,9 @@ public class HrmsNavigation implements NavigationContributor {
             OVERTIME_ALL,
             LOSS_OF_PAY,
             EXITS,
-            EXIT_SETTINGS);
+            EXIT_SETTINGS,
+            PERFORMANCE_CYCLES,
+            PERFORMANCE_REVIEWS);
 
     /**
      * The one HRMS menu group (D-34). No action of its own: the feed hides it when every screen inside

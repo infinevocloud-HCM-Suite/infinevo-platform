@@ -74,6 +74,12 @@ describe('actionLinks', () => {
     expect(linkLabelFor('hrms.exit.resign')).toBe('Open your resignation');
   });
 
+  it('W-106.1: a submitted self-review opens the portal Reviews tab', () => {
+    expect(linkFor('hrms.performance.self_review', { reviewId: 'r-1' })).toBe('/me/reviews');
+    expect(linkFor('hrms.performance.self_review', {})).toBeNull();
+    expect(linkLabelFor('hrms.performance.self_review')).toBe('Open your reviews');
+  });
+
   it('W-114.29: each HR step opens the screen it mirrors', () => {
     const cases = [
       ['core.leave.allocate', { allocationId: 'a-1' }, '/leave/allocations', 'Open leave allocations'],

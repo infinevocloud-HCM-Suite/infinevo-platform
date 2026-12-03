@@ -171,6 +171,9 @@ const STATUS_TAGS = {
   WAITING_HR: ['Waiting for HR', 'warning'],
   CONFIRMED: ['Confirmed', 'success'],
   LEFT: ['Left', 'default'],
+  // W-106.1: a performance review waits for the employee, then for the rater; COMPLETED is rated.
+  PENDING_SELF_REVIEW: ['Waiting for self-review', 'warning'],
+  PENDING_MANAGER_REVIEW: ['Waiting for rating', 'processing'],
   REVOKED: ['Revoked', 'default'],
   EXPIRED: ['Expired', 'warning'],
   POSTED: ['Posted', 'success'],

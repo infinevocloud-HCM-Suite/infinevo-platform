@@ -12,7 +12,9 @@ import com.infinevo.core.portal.OnboardingPanelProvider;
 import com.infinevo.core.portal.PanelDescriptor;
 import com.infinevo.core.portal.PortalPanelProvider;
 import com.infinevo.core.portal.ProfilePanelProvider;
+import com.infinevo.hrms.performance.PerformanceReviewRepository;
 import com.infinevo.hrms.portal.ExitPanelProvider;
+import com.infinevo.hrms.portal.ReviewsPanelProvider;
 import com.infinevo.hrms.portal.TimesheetPanelProvider;
 import com.infinevo.payroll.portal.ClaimsPanelProvider;
 import com.infinevo.payroll.portal.FbpPanelProvider;
@@ -44,7 +46,8 @@ class PortalPanelOrderTest {
             new FbpPanelProvider(),
             new OnboardingPanelProvider(withTasks()),
             new SettlementPanelProvider(withSettlement()),
-            new ExitPanelProvider());
+            new ExitPanelProvider(),
+            new ReviewsPanelProvider(withReviews()));
 
     /** W-102: the onboarding panel shows only for an employee with tasks, so this one has some. */
     private static EmployeeOnboardingTaskRepository withTasks() {
@@ -57,6 +60,13 @@ class PortalPanelOrderTest {
     private static FnfSettlementRepository withSettlement() {
         FnfSettlementRepository repo = mock(FnfSettlementRepository.class);
         when(repo.existsByTenantIdAndEmployeeIdAndStatusIn(any(), any(), any())).thenReturn(true);
+        return repo;
+    }
+
+    /** W-106.1: the reviews panel shows only for an employee with a review, so this one has one. */
+    private static PerformanceReviewRepository withReviews() {
+        PerformanceReviewRepository repo = mock(PerformanceReviewRepository.class);
+        when(repo.existsByTenantIdAndEmployeeId(any(), any())).thenReturn(true);
         return repo;
     }
 
@@ -80,7 +90,7 @@ class PortalPanelOrderTest {
 
     @Test
     @DisplayName("tabs run profile, leave, documents, payslips, timesheet, tax declaration, claims, fbp, onboarding,"
-            + " settlement, exit")
+            + " settlement, exit, reviews")
     void tabOrderIsTheAgreedOne() {
         List<String> codes = descriptors().stream()
                 .sorted(Comparator.comparingInt(PanelDescriptor::displayOrder))
@@ -98,6 +108,7 @@ class PortalPanelOrderTest {
                         "fbp",
                         "onboarding",
                         "settlement",
-                        "exit");
+                        "exit",
+                        "reviews");
     }
 }

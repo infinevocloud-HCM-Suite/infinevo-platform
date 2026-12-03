@@ -65,6 +65,16 @@ const ExitPage = lazy(() => import('./exit/ExitPage.jsx').then((m) => ({ default
 const ExitLetterPage = lazy(() => import('./exit/ExitLetter.jsx').then((m) => ({ default: m.ExitLetterPage })));
 const ExitSettings = lazy(() => import('./exit/ExitSettings.jsx').then((m) => ({ default: m.ExitSettings })));
 const MyExitPanel = lazy(() => import('./exit/MyExitPanel.jsx').then((m) => ({ default: m.MyExitPanel })));
+// W-106.1: performance review cycles, team reviews and the employee's Reviews tab.
+const PerformanceCyclesScreen = lazy(() =>
+  import('./performance/PerformanceCyclesScreen.jsx').then((m) => ({ default: m.PerformanceCyclesScreen }))
+);
+const TeamReviewsScreen = lazy(() =>
+  import('./performance/TeamReviewsScreen.jsx').then((m) => ({ default: m.TeamReviewsScreen }))
+);
+const MyReviewsPanel = lazy(() =>
+  import('./performance/MyReviewsPanel.jsx').then((m) => ({ default: m.MyReviewsPanel }))
+);
 
 // HRMS module entry point (W-45 §5, W-48.2 §5). The week grid sits beneath `/hrms/timesheets`, the menu path
 // the feed carries (`hrms.timesheets`), so it mounts with it.
@@ -102,6 +112,10 @@ export const routes = [
   { path: '/hrms/exits/:id', mountWith: ['/approvals'], element: React.createElement(ExitPage) },
   { path: '/hrms/exits/:id/letters/:kind', element: React.createElement(ExitLetterPage) },
   { path: '/hrms/exit-settings', element: React.createElement(ExitSettings) },
+  // W-106.1: HR's review cycles (feed `hrms.performance_cycles`) and a manager's team reviews
+  // (feed `hrms.performance_reviews`).
+  { path: '/hrms/performance-cycles', element: React.createElement(PerformanceCyclesScreen) },
+  { path: '/hrms/performance-reviews', element: React.createElement(TeamReviewsScreen) },
 ];
 
 export const reducers = {};
@@ -112,6 +126,8 @@ export const portalPanels = [
   { code: 'timesheet', component: MyTimesheetPanel },
   // W-103.6: the employee's Resignation tab.
   { code: 'exit', component: MyExitPanel },
+  // W-106.1: the employee's Reviews tab.
+  { code: 'reviews', component: MyReviewsPanel },
 ];
 
 // W-123 §3: the portal's Home tab mounts the clock card. The portal reaches hrms only through this file.

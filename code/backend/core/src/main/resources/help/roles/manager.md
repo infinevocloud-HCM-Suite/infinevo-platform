@@ -13,5 +13,8 @@ title: Manager
 ## When someone in your team leaves
 - Agree the last day of a resignation in your team, tick the handover. {screen:hrms.exits} {action:hrms.exit.approve}
 
+## At review time
+- Rate your team's performance reviews once each self-review is in. {screen:hrms.performance_reviews} {action:hrms.performance.review_team}
+
 ## When away
 - Hand your approvals to someone else while you are away. {screen:core.approvals.delegations} {article:approval-delegations}

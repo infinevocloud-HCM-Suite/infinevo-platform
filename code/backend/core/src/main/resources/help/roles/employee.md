@@ -18,6 +18,9 @@ title: Employee
 ## When you leave
 - Resign or see your exit on My portal, Resignation. {screen:core.me} {action:hrms.exit.submit_own}
 
+## At review time
+- Write your self-review and read your manager's rating on My portal, Reviews. {screen:core.me} {action:hrms.performance.update_own}
+
 ## Every month
 - Read your payslip on My self-service. {screen:core.me} {article:view-payslip}
 
