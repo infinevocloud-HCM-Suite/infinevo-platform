@@ -5,7 +5,7 @@
 | **Feature ID** | W-124 (parts .1 to .5) |
 | **Owner** | Claude |
 | **Apps touched** | payroll backend, frontend (salary drawer, Salary tab) |
-| **Status** | .1 done (`cfc1e868`); .2 done (`31918181`); .4 built |
+| **Status** | .1 done (`cfc1e868`); .2 done (`31918181`); .4 done (`eee0ca78`) |
 | **Approved by** | Founder, in chat 2026-12-03 ("go ahead") |
 | **Approved on** | 2026-12-03 |
 

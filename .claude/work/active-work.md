@@ -6,6 +6,13 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-03 — W-124.4 letter templates on `main` (`eee0ca78`)
+
+- Settings, Letter templates: editor with letterhead (PDF) or Word .docx upload; fields per letter type; default per type; retire, copy (`core/letter/`, V302, V303).
+- Salary tab, Letter: issue the salary revision letter into the employee's documents; email a 7-day link.
+- New libraries: openhtmltopdf 1.2.2 (LGPL, founder OK), jsoup 1.23.2; Noto Sans subset to Latin and ₹ to keep the image under 290 MB.
+- Next: `W-124.5` AI helper.
+
 ## 2026-12-03 — W-124.2 variable pay paid vs to be paid on `main` (`31918181`)
 
 - HR Salary tab: Variable pay card per payout month (planned, to pay, paid, status); HR changes one month without a new version; "Up to ₹X, based on performance" (V301).
