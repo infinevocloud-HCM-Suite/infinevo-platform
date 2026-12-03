@@ -6,6 +6,13 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-03 — W-124.2 variable pay paid vs to be paid on `main` (`31918181`)
+
+- HR Salary tab: Variable pay card per payout month (planned, to pay, paid, status); HR changes one month without a new version; "Up to ₹X, based on performance" (V301).
+- Founder: Revise gross and take-home count regular pay only; each bonus month shows its own gross and take-home.
+- Tell HR: the bonus is paid by the salary structure; do not also enter it as a one-time payout.
+- Next: `W-124.4` letter templates (branch `dev-claude-w124-4-letters-v2`), then `.5` AI helper.
+
 ## 2026-12-03 — W-106.1 Performance review cycles on `main` (`fa27d307`)
 
 - HR creates, activates and closes review cycles; employee self-review; reporting manager rates 1-5; HR assigns or rates unassigned reviews (`code/backend/hrms/src/main/java/com/infinevo/hrms/performance/`, `hrms/V292`).
