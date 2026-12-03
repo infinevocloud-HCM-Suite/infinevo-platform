@@ -23,7 +23,7 @@
 ## 2026-12-03 — W-124.1 variable pay months on `main`
 
 - A variable earning paid quarterly, half-yearly or yearly has its own months and an amount per month; per-employee In CTC switch, stored with the version; no waiting period (V300).
-- Founder: the 13 doubled migrated bonus lines are fixed after deploy (Jul = paid, Jan = rest; P084 gets the full ₹1,00,000 in Jan). Fix SQL in `d:	mpishwarya-salaryonus_fix_*.sql`.
+- Founder: the 13 doubled migrated bonus lines are fixed after deploy (Jul = paid, Jan = rest; P084 gets the full ₹1,00,000 in Jan). Fix SQL in `d:/tmp/aishwarya-salary/bonus_fix_*.sql`.
 - Next: `W-124.2` paid vs to be paid (HR only), then `.3`; `.4` waits for the founder's sample letter.
 
 ## 2026-12-02 — W-119 to W-122 on `main` (`0d317576`)
