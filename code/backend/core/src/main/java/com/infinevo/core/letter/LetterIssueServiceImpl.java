@@ -63,6 +63,40 @@ public class LetterIssueServiceImpl implements LetterIssueService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public LetterIssuePlan plan(LetterIssueRequest request) {
+        if (request.subjectId() == null) {
+            throw new LetterErrors.Invalid("subjectId", "subjectId is required");
+        }
+        LetterTemplate template = template(request);
+        LetterValues values = maker.provider(template.getLetterType()).values(request.subjectId());
+        EmployeeResponse employee = employees.get(values.employeeId());
+        String number = nonNull(employee.employeeNumber());
+        String name = LetterMaker.fullName(employee);
+        return new LetterIssuePlan(
+                template.getId(),
+                template.getName(),
+                template.getLetterType(),
+                values.employeeId(),
+                number.isEmpty() ? name : name + " (" + number + ")",
+                values.fileTitle(),
+                override(request.signatoryName(), template.getSignatoryName()),
+                override(request.signatoryTitle(), template.getSignatoryTitle()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LetterIssueResponse get(UUID issueId) {
+        LetterIssue issue = find(issueId);
+        String templateName = templates
+                .findByIdAndTenantId(issue.getTemplateId(), TenantContext.require())
+                .map(LetterTemplate::getName)
+                .orElse("");
+        return response(
+                issue, templateName, maker.fileNameOf(issue.getDocumentId()).orElse(""));
+    }
+
+    @Override
     public LetterIssueResponse issue(LetterIssueRequest request) {
         Prepared p = prepare(request);
         UUID documentId = documents.store(

@@ -13,6 +13,12 @@ public interface LetterIssueService {
     /** The letter as it would be issued, not stored. */
     RenderedLetter preview(LetterIssueRequest request);
 
+    /** W-124.5: the template, employee and signatory an issue would use, without making the file. */
+    LetterIssuePlan plan(LetterIssueRequest request);
+
+    /** W-124.5: one issued letter. */
+    LetterIssueResponse get(UUID issueId);
+
     /** Fills the template, stores the file against the employee ({@code HR_LETTER}) and records it. */
     LetterIssueResponse issue(LetterIssueRequest request);
 

@@ -142,6 +142,15 @@ class LetterIT extends AbstractIntegrationTest {
     void issueAndSend() throws Exception {
         templates.createEditor(request("Revision", BODY, null));
 
+        // W-124.5: the plan the AI helper's card is built from names the same template, employee and signatory.
+        LetterIssuePlan plan =
+                letters.plan(new LetterIssueRequest(null, LetterType.SALARY_REVISION, version, "Ravi Rao", null));
+        assertThat(plan.templateName()).isEqualTo("Revision");
+        assertThat(plan.employeeId()).isEqualTo(employee);
+        assertThat(plan.employeeLabel()).isEqualTo("Asha Verma (P021)");
+        assertThat(plan.signatoryName()).isEqualTo("Ravi Rao");
+        assertThat(plan.signatoryTitle()).isEqualTo("Head of HR");
+
         LetterIssueResponse issued =
                 letters.issue(new LetterIssueRequest(null, LetterType.SALARY_REVISION, version, "Ravi Rao", null));
 
@@ -167,6 +176,11 @@ class LetterIT extends AbstractIntegrationTest {
 
         LetterIssueResponse sent = letters.send(issued.id());
         assertThat(sent.emailedAt()).isNotNull();
+        assertThat(letters.get(issued.id()).emailedAt())
+                .isCloseTo(
+                        sent.emailedAt(),
+                        org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.SECONDS));
+        assertThat(letters.get(issued.id()).fileName()).isEqualTo(issued.fileName());
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
         verify(notifications).compose(eq(NotificationEvent.LETTER_ISSUED), eq(employee), data.capture());

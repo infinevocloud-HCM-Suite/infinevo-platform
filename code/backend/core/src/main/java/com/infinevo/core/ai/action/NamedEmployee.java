@@ -20,8 +20,10 @@ import org.springframework.data.domain.Sort;
  * W-114.29: a person named in chat by employee number or full name, found within the bound tenant as
  * {@code payroll/ai/EmployeeTdsAiToolProvider.java} finds one. Soft-deleted employees are never found, so a hidden one
  * answers like an unknown one. Several matches list up to {@link #MAX_MATCHES} names with their numbers.
+ *
+ * <p>Public for other modules' tools (W-124.5, {@code payroll/ai/SalaryAiToolProvider.java}).
  */
-final class NamedEmployee {
+public final class NamedEmployee {
 
     static final String NO_EMPLOYEE = "No employee with that number or name.";
     static final String MANY = "More than one employee has that name. Ask which one, by employee number: ";
@@ -39,7 +41,7 @@ final class NamedEmployee {
     private NamedEmployee() {}
 
     /** The one live employee with that number, or else that full name; otherwise a {@link BadInput} to relay. */
-    static EmployeeSummaryResponse one(EmployeeQueryService employees, String who) {
+    public static EmployeeSummaryResponse one(EmployeeQueryService employees, String who) {
         // The same answer whoever is named, before any lookup: the screen's picker needs this action too.
         if (!employees.canSearch()) {
             throw new BadInput(NO_SEARCH);
@@ -102,7 +104,7 @@ final class NamedEmployee {
     }
 
     /** What the card shows: "Asha Rao (E-001)". */
-    static String label(EmployeeSummaryResponse e) {
+    public static String label(EmployeeSummaryResponse e) {
         return full(e.firstName(), e.middleName(), e.lastName()) + " (" + e.employeeNumber() + ")";
     }
 

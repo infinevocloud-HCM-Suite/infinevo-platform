@@ -65,6 +65,14 @@ describe('actionLinks', () => {
     expect(linkLabelFor('payroll.settlement.start')).toBe('Open the settlement to check its lines');
   });
 
+  it('W-124.5: a bonus month and a letter open the employee', () => {
+    expect(linkFor('payroll.bonus_payout.set', { employeeId: 'e 1', period: '2027-01' })).toBe('/employees/e%201');
+    expect(linkFor('core.letter.issue', { employeeId: 'e1', letterIssueId: 'l1' })).toBe('/employees/e1');
+    expect(linkFor('core.letter.send', {})).toBeNull();
+    expect(linkLabelFor('payroll.bonus_payout.set')).toBe('Open the employee (Salary tab, Variable pay)');
+    expect(linkLabelFor('core.letter.send')).toBe('Open the employee (Documents tab)');
+  });
+
   it('W-103: a recorded exit opens its page; a resignation opens the portal tab', () => {
     expect(linkFor('hrms.exit.record', { exitId: 'x 1' })).toBe('/hrms/exits/x%201');
     expect(linkFor('hrms.exit.record', {})).toBeNull();

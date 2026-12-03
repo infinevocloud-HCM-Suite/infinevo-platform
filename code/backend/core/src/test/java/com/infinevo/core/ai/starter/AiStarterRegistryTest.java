@@ -19,7 +19,7 @@ class AiStarterRegistryTest {
     @DisplayName("the shipped list loads: 28 starters, labels at most 40, every role of the spec present")
     void shippedListLoads() {
         AiStarterRegistry registry = new AiStarterRegistry();
-        assertThat(registry.all()).hasSize(28);
+        assertThat(registry.all()).hasSize(31);
         assertThat(registry.all())
                 .allSatisfy(s -> assertThat(s.label().length()).isLessThanOrEqualTo(40));
         assertThat(registry.all()).flatExtracting(AiStarter::roles).containsAll(AiStarterRegistry.ROLE_ORDER);

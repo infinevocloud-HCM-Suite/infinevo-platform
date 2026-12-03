@@ -17,7 +17,7 @@
 | .2 | "Up to ₹X, based on performance" note per line; HR sets the actual amount before a payout month's run; CTC keeps the planned figure; Salary tab shows planned vs paid | next free |
 | ~~.3~~ | Dropped (founder 2026-12-03): scheduled earnings already pay outside CTC (Salary tab panel, W-73.6) and the .1 In CTC switch marks a bonus Outside CTC | none |
 | .4 | Letter templates for all HR letters (in-app editor with letterhead, or uploaded Word), the salary revision letter as the first type; stored in the employee's documents and emailed as a link. Spec `W-124-4-letter-templates.md` | yes |
-| .5 | AI helper explains a revision and the bonus plan; changes only behind Confirm | none |
+| .5 | AI helper explains a revision and the bonus plan; changes only behind Confirm (section 12) | none |
 
 ## Founder decisions (2026-12-03)
 
@@ -109,3 +109,24 @@ Revert the code; the two columns are nullable and ignored by the old code. The o
 Tests: `BonusPayoutIT` (paid from a migrated line, change and reset January, refusals), `PayoutPlansTest`, `StructureLineContributorPayoutsTest` (HR amount pays only its month), `BonusPayoutsPanel.test.jsx`, `EmployeeSalaryPreviewTest.bonusInSetMonthsIsNotMonthlyGross`, the drawer's bonus-month test.
 
 **Note for HR:** the bonus is now paid by the salary structure. Entering it again as a one-time payout in the pay run would pay it twice.
+
+## 12. Part .5: AI helper
+
+Founder "go ahead", 2026-12-03, on this list. The letter items moved here from `.4`.
+
+| Tool or action | Needs | What it does |
+|---|---|---|
+| `payroll.explain_salary_revision` | `payroll.salary.read` | A named employee's version (latest, or by start date) against the live one before it: CTC, change in ₹ and %, each component up, down, added or removed, variable pay with months and "up to"; cancelled versions skipped |
+| `payroll.variable_pay_status` | `payroll.salary.read` | The Variable pay card in words for one financial year: each month planned, to pay, paid, status, can still change |
+| `payroll.propose_bonus_month_change` → `payroll.bonus_payout.set` | `payroll.salary.manage` | What one payout month pays, or back to plan, behind Confirm. Paid, in-run, past and not-a-payout months are refused before the card; Confirm calls the Change button's service, which checks again. No version, no pay run |
+| `payroll.propose_salary_letter` → `core.letter.issue` | `core.letter.issue` and `payroll.salary.read` | Issue the salary revision letter for a version, default template unless named, signatory for this letter if given; checked with the service's `plan` before the card; not emailed |
+| `payroll.propose_salary_letter_email` → `core.letter.send` | `core.letter.issue` and `payroll.salary.read` | Email the newest letter of the version: a 7-day link, not the file |
+| `core.letter_fields` | `core.letter_template.manage` or `core.letter.issue` | Fields per letter type as `{{name}}`, table fields marked, and the steps for editor and Word templates |
+
+- `payroll.bonus_payout.set` is added to `NoPayRunActionTest`'s allowed payroll actions, with the founder's date; it takes `BonusPayoutService` and `EmployeeService` only.
+- New: `LetterIssueService.plan` (template, employee, signatory without making the file) and `get`; `NamedEmployee.one` and `label` made public for module tools.
+- Starters: "Explain a salary revision", "When is an employee's bonus paid?" (payroll officer), "Which fields can a letter use?" (HR, Letter templates screen).
+- Card links: bonus month and letters open the employee's page.
+- Review (2026-12-03): the letter tools read salary versions, so they also need `payroll.salary.read`; an HR user without it is told so before anything is read. An employee removed between card and Confirm is a refusal, not a server error.
+- Tests: `SalaryAiToolProviderTest` (14), `LetterAiTest` (7), `LetterIT` (plan and get), `actionLinks.test.js`, `AiStarterRegistryTest`, `NoPayRunActionTest`.
+

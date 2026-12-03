@@ -51,6 +51,8 @@ public class AiStarterRegistry {
             q("hr-month-end", "What should HR do before month end?", "core.my_role_guide", null, HR),
             t("employee-add", "Add a new employee", "core.propose_employee_create", null, HR),
             t("go-leave-allocations", "Take me to leave allocations", "core.find_screen", "core.leave.allocations", HR),
+            // W-124.5: on the Letter templates screen only.
+            q("letter-fields", "Which fields can a letter use?", "core.letter_fields", "core.settings.letters", HR),
             // Payroll officer
             q("payrun-summary", "Summarise this month's pay run", "payroll.payrun_summary", null, PAYROLL),
             q("payrun-changes", "What changed from last month?", "payroll.payrun_summary", null, PAYROLL),
@@ -58,6 +60,9 @@ public class AiStarterRegistry {
             q("payrun-next-step", "What is my next step on this run?", "payroll.payrun_next_step", null, PAYROLL),
             t("go-payruns", "Take me to the pay runs", "core.find_screen", "payroll.runs", PAYROLL),
             t("go-components", "Take me to salary components", "core.find_screen", "payroll.components", PAYROLL),
+            // W-124.5: the model asks which employee.
+            q("revision-explain", "Explain a salary revision", "payroll.explain_salary_revision", null, PAYROLL),
+            q("bonus-status", "When is an employee's bonus paid?", "payroll.variable_pay_status", null, PAYROLL),
             // Tenant admin
             q("setup-left", "What is left to set up?", "core.setup_status", null, ADMIN),
             q("invite-hr", "How do I invite my HR team?", "core.search_help", "core.users", ADMIN),

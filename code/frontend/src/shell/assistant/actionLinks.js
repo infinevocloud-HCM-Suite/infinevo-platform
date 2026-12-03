@@ -44,6 +44,13 @@ const LINKS = {
   // The checklist is on the employee's Onboarding tab; the page has no tab in its path.
   'core.onboarding.assign': (result) =>
     result.employeeId ? '/employees/' + encodeURIComponent(result.employeeId) : null,
+  // W-124.5: the Salary tab (bonus month) and the Documents tab (letter) are on the employee's page.
+  'payroll.bonus_payout.set': (result) =>
+    result.employeeId ? '/employees/' + encodeURIComponent(result.employeeId) : null,
+  'core.letter.issue': (result) =>
+    result.employeeId ? '/employees/' + encodeURIComponent(result.employeeId) : null,
+  'core.letter.send': (result) =>
+    result.employeeId ? '/employees/' + encodeURIComponent(result.employeeId) : null,
 };
 
 /** The words of each link, kept next to its path so the card holds no action-specific text. */
@@ -70,6 +77,9 @@ const LABELS = {
   'core.wfh.allocate': 'Open work from home allocations',
   'core.approval.delegate_create': 'Open delegations',
   'core.onboarding.assign': 'Open the employee (Onboarding tab)',
+  'payroll.bonus_payout.set': 'Open the employee (Salary tab, Variable pay)',
+  'core.letter.issue': 'Open the employee (Documents tab)',
+  'core.letter.send': 'Open the employee (Documents tab)',
 };
 
 const has = (map, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key);

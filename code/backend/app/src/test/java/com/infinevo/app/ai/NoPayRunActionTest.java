@@ -31,7 +31,7 @@ class NoPayRunActionTest {
      * 2026-11-27). Anything else, a pay run step above all, fails here.
      */
     private static final Set<String> SETTINGS_ACTIONS =
-            Set.of("payroll.bank_file_template.create", "payroll.settlement.start");
+            Set.of("payroll.bank_file_template.create", "payroll.settlement.start", "payroll.bonus_payout.set");
 
     /** The executor classes of those steps: a payroll executor not named here fails, whatever its action code. */
     private static final Set<String> SETTINGS_EXECUTORS = Set.of(
@@ -40,7 +40,11 @@ class NoPayRunActionTest {
             // settlement only: no pay run exists until finance approves on the screen, and nothing is paid. It takes
             // no pay run service and not the settlement service either, only its preview-and-start part (both
             // checked below). Approve, pay, cancel and line changes have no executor.
-            "com.infinevo.payroll.ai.SettlementStartExecutor");
+            "com.infinevo.payroll.ai.SettlementStartExecutor",
+            // W-124.5 (founder 2026-12-03, "go ahead"): what one variable pay month pays, behind Confirm. It is the
+            // Change button of the Variable pay card: no salary version, no pay run; a month an approved or paid run
+            // holds, or a past month, is refused by BonusPayoutService. It takes that service and EmployeeService only.
+            "com.infinevo.payroll.ai.BonusPayoutSetExecutor");
 
     private static List<Class<?>> concrete(Class<?> type) throws ClassNotFoundException {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);

@@ -103,6 +103,20 @@ public class PayrollTestApp {
     }
 
     /**
+     * W-124.5: the salary AI tools offer letters from core.letter, which this narrower context does not scan. The
+     * stand-ins answer with no templates and no issued letters.
+     */
+    @Bean
+    public com.infinevo.core.letter.LetterTemplateService letterTemplateService() {
+        return org.mockito.Mockito.mock(com.infinevo.core.letter.LetterTemplateService.class);
+    }
+
+    @Bean
+    public com.infinevo.core.letter.LetterIssueService letterIssueService() {
+        return org.mockito.Mockito.mock(com.infinevo.core.letter.LetterIssueService.class);
+    }
+
+    /**
      * W-90: the leave ledger is not in this narrower context either. The stand-in answers that every day
      * asked for was taken; a test reads what it was called with.
      */
