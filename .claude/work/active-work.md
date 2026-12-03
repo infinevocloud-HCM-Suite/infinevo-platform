@@ -10,6 +10,7 @@
 
 - HR Salary tab: Variable pay card per payout month (planned, to pay, paid, status); HR changes one month without a new version; "Up to ₹X, based on performance" (V301).
 - Founder: Revise gross and take-home count regular pay only; each bonus month shows its own gross and take-home.
+- Follow-up `295a460e`: Revise locks bonus months already paid or in a pay run; a new total goes to the unpaid months.
 - Tell HR: the bonus is paid by the salary structure; do not also enter it as a one-time payout.
 - Next: `W-124.4` letter templates (branch `dev-claude-w124-4-letters-v2`), then `.5` AI helper.
 
