@@ -16,6 +16,7 @@ vi.mock('./salaryService.js', () => ({
     create: vi.fn(),
     revise: vi.fn(),
     update: vi.fn(),
+    bonusPayouts: vi.fn(() => Promise.resolve({ lines: [] })),
   },
 }));
 

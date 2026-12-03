@@ -104,6 +104,7 @@ Revert the code; the two columns are nullable and ignored by the old code. The o
 | "Up to ₹X, based on performance" | `employee_earning.up_to_amount` (V301); entered in Revise next to the In CTC switch; shown on the Variable pay card |
 | Revise keeps HR's month amount | The drawer sends `payAmount`/`payPeriod` back with the plan |
 | Monthly gross and take-home (founder, 2026-12-03) | Revise preview counts regular pay only: a variable line paid in set months is not spread as ÷ 12. PT and the ESI warning use that regular gross. Each payout month gets its own line: "In Jan: Bonus ₹25,000 paid this month, gross ₹X, take-home about ₹Y, before TDS" (`SalaryPreviewResponse.variableMonths`). CTC is unchanged |
+| Paid months locked in Revise (founder, 2026-12-03) | The payout editor reads the Variable pay view for the financial year the version starts in. A month a pay run has paid or is paying shows "Paid Jul 2026 · ₹25,000" and cannot be changed or removed; a new yearly total is shared over the unpaid months only |
 
 Tests: `BonusPayoutIT` (paid from a migrated line, change and reset January, refusals), `PayoutPlansTest`, `StructureLineContributorPayoutsTest` (HR amount pays only its month), `BonusPayoutsPanel.test.jsx`, `EmployeeSalaryPreviewTest.bonusInSetMonthsIsNotMonthlyGross`, the drawer's bonus-month test.
 

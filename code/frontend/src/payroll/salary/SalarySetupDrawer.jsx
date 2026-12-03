@@ -35,11 +35,13 @@ import {
   MONTH_NAMES,
   defaultPayouts,
   formPayouts,
+  lockedPayoutMonths,
   payoutSummary,
   payoutTotal,
   periodicPayout,
 } from './payoutFrequency.js';
 import { PayoutEditor } from './PayoutEditor.jsx';
+import { financialYearOf } from './BonusPayoutsPanel.jsx';
 import {
   statutoryFieldRules,
   esiCeilingWarning,
@@ -261,6 +263,8 @@ export function SalarySetupDrawer({
   const earningCatalogue = catalogue.earnings || NO_ROWS;
 
   const earningsValue = Form.useWatch('earnings', form);
+  const effectiveFromValue = Form.useWatch('effectiveFrom', form);
+  const [lockedPayouts, setLockedPayouts] = useState({});
   const epfTicked = Form.useWatch(['statutory', 'eligibleForPf'], form);
   const epsTicked = Form.useWatch(['statutory', 'eligibleForEps'], form);
   const esiTicked = Form.useWatch(['statutory', 'eligibleForEsi'], form);
@@ -464,6 +468,27 @@ export function SalarySetupDrawer({
       live = false;
     };
   }, [open, employeeId, form, schedulePreview]);
+
+  // W-124: months a pay run has paid in the financial year the version starts in are locked in the payout editor.
+  const lockYear = effectiveFromValue ? financialYearOf(dayjs(effectiveFromValue).toDate()) : null;
+  useEffect(() => {
+    if (!open || !employeeId || mode === 'create' || lockYear == null) {
+      setLockedPayouts({});
+      return undefined;
+    }
+    let live = true;
+    salaryService
+      .bonusPayouts(employeeId, lockYear)
+      .then((view) => {
+        if (live) setLockedPayouts(lockedPayoutMonths(view));
+      })
+      .catch(() => {
+        if (live) setLockedPayouts({});
+      });
+    return () => {
+      live = false;
+    };
+  }, [open, employeeId, mode, lockYear]);
 
   const handleBalancingChange = (id) => {
     const nextId = id || null;
@@ -722,7 +747,11 @@ export function SalarySetupDrawer({
                   {rule && (
                     <Col span={22} style={{ marginTop: 6 }}>
                       <Form.Item {...restField} name={[name, 'payouts']} style={{ marginBottom: 0 }}>
-                        <PayoutEditor label={rule.label} testId={`payout-editor-${name}`} />
+                        <PayoutEditor
+                          label={rule.label}
+                          testId={`payout-editor-${name}`}
+                          locked={lockedPayouts[row.componentId]}
+                        />
                       </Form.Item>
                     </Col>
                   )}

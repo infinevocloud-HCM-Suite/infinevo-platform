@@ -81,3 +81,19 @@ export function formPayouts(payouts) {
     return row;
   });
 }
+
+/**
+ * W-124: the months of a financial year that a pay run has paid or is paying, by component, from the
+ * Variable pay view: `{ [componentId]: { [month]: { period, paid, status } } }`. The Revise drawer locks them.
+ */
+export function lockedPayoutMonths(view) {
+  const locked = {};
+  for (const line of view?.lines || []) {
+    for (const m of line.months || []) {
+      if (m.status !== 'PAID' && m.status !== 'IN_RUN') continue;
+      const month = Number(String(m.period).slice(5, 7));
+      locked[line.componentId] = { ...(locked[line.componentId] || {}), [month]: { period: m.period, paid: m.paid, status: m.status } };
+    }
+  }
+  return locked;
+}
