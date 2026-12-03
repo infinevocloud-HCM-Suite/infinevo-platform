@@ -6,6 +6,12 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-03 — W-124.5 AI helper for variable pay and letters on `main` (`ead647b8`)
+
+- Explains a salary revision and the bonus months (paid, in a run, to pay); proposes one bonus month change behind Confirm (`payroll.bonus_payout.set`, no pay run touched).
+- Lists letter fields; proposes issuing and emailing the salary revision letter (`core.letter.issue`, `core.letter.send`); both need salary read.
+- W-124 is complete (.3 dropped).
+
 ## 2026-12-03 — W-124.4 letter templates on `main` (`eee0ca78`)
 
 - Settings, Letter templates: editor with letterhead (PDF) or Word .docx upload; fields per letter type; default per type; retire, copy (`core/letter/`, V302, V303).
