@@ -7,10 +7,15 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
- * Employee earning component entity in a CTC version (W-26.2).
+ * Employee earning component entity in a CTC version (W-26.2); payout months and the in-CTC
+ * override of a variable line (W-124.1).
  */
 @Entity
 @Table(
@@ -28,6 +33,15 @@ public class EmployeeEarning extends EmployeeSalaryComponent {
 
     @Column(name = "earning_frequency", length = 16)
     private String earningFrequency;
+
+    /** W-124.1: the months a variable line pays and the amount each; empty for every other line. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "payouts")
+    private List<PayoutMonth> payouts;
+
+    /** W-124.1: this employee's in-CTC choice for a variable line; null means the component's setting. */
+    @Column(name = "is_included_in_ctc")
+    private Boolean includedInCtc;
 
     protected EmployeeEarning() {}
 
@@ -50,5 +64,21 @@ public class EmployeeEarning extends EmployeeSalaryComponent {
 
     public void setEarningFrequency(String earningFrequency) {
         this.earningFrequency = earningFrequency;
+    }
+
+    public List<PayoutMonth> getPayouts() {
+        return payouts == null ? List.of() : payouts;
+    }
+
+    public void setPayouts(List<PayoutMonth> payouts) {
+        this.payouts = payouts == null || payouts.isEmpty() ? null : new ArrayList<>(payouts);
+    }
+
+    public Boolean getIncludedInCtc() {
+        return includedInCtc;
+    }
+
+    public void setIncludedInCtc(Boolean includedInCtc) {
+        this.includedInCtc = includedInCtc;
     }
 }

@@ -27,6 +27,7 @@ import { SalarySetupDrawer } from './SalarySetupDrawer.jsx';
 import { StatutoryProfileDrawer } from './StatutoryProfileDrawer.jsx';
 import { fetchActiveComponents } from './salarySlice.js';
 import { componentTypeTag } from './componentType.js';
+import { payoutSummary } from './payoutFrequency.js';
 import { StatutoryContributionsTable } from './StatutoryContributionsTable.jsx';
 import { statutoryService } from '../settings/statutoryService.js';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
@@ -151,7 +152,16 @@ export function SalaryTab({ employeeId: propEmployeeId, employee }) {
       title: 'Name',
       dataIndex: 'componentName',
       key: 'componentName',
-      render: (n) => <Text strong>{n}</Text>,
+      render: (n, r) => (
+        <>
+          <Text strong>{n}</Text>
+          {kind === 'earnings' && r.payouts?.length > 0 && !r.includedInCtc && (
+            <Tag style={{ marginLeft: 8 }} data-testid={`outside-ctc-${r.componentCode}`}>
+              Outside CTC
+            </Tag>
+          )}
+        </>
+      ),
     },
     {
       title: 'Calculation',
@@ -165,7 +175,11 @@ export function SalaryTab({ employeeId: propEmployeeId, employee }) {
       dataIndex: 'value',
       key: 'value',
       width: 120,
-      render: (val, r) => (r.calculationType === 'PERCENTAGE' ? `${val}% of ${r.percentageOf || 'Basic'}` : formatMoney(val)),
+      render: (val, r) => {
+        if (r.calculationType === 'PERCENTAGE') return `${val}% of ${r.percentageOf || 'Basic'}`;
+        if (r.payouts?.length > 0) return `${formatMoney(r.annualAmount)} a year`;
+        return formatMoney(val);
+      },
     },
     {
       title: 'Monthly Amount',
@@ -173,7 +187,13 @@ export function SalaryTab({ employeeId: propEmployeeId, employee }) {
       key: 'monthlyAmount',
       width: 140,
       align: 'right',
-      render: (amt) => (amt != null ? <MoneyText value={amt} /> : EMPTY),
+      render: (amt, r) => {
+        // W-124.1: a variable line pays only in its payout months.
+        if (r.payouts?.length > 0) {
+          return <Text type="secondary">{payoutSummary(r.payouts, formatMoney)}</Text>;
+        }
+        return amt != null ? <MoneyText value={amt} /> : EMPTY;
+      },
     },
     {
       title: 'Annual Amount',

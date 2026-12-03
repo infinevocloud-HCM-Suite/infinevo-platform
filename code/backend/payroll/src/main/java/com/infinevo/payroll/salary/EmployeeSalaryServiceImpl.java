@@ -7,6 +7,7 @@ import com.infinevo.core.org.WorkLocationResponse;
 import com.infinevo.core.org.WorkLocationService;
 import com.infinevo.payroll.component.Benefit;
 import com.infinevo.payroll.component.BenefitRepository;
+import com.infinevo.payroll.component.CalculationType;
 import com.infinevo.payroll.component.Earning;
 import com.infinevo.payroll.component.EarningRepository;
 import com.infinevo.payroll.component.Reimbursement;
@@ -433,6 +434,17 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
 
         CtcStructure saved = ctcStructureRepository.save(ctcStructure);
 
+        Map<UUID, SalarySplitCalculator.ComponentInput> earningInputById = new HashMap<>();
+        for (SalarySplitCalculator.ComponentInput input : computed.earningInputs()) {
+            earningInputById.put(input.componentId(), input);
+        }
+        Map<UUID, SalaryComponentItemRequest> earningItemById = new HashMap<>();
+        if (request.earnings() != null) {
+            for (SalaryComponentItemRequest item : request.earnings()) {
+                earningItemById.put(item.componentId(), item);
+            }
+        }
+
         List<EmployeeEarning> savedEarnings = new ArrayList<>();
         for (SalarySplitCalculator.CalculatedResult res : split.earnings()) {
             EmployeeEarning ee = new EmployeeEarning(tenantId, res.componentId(), saved, actor);
@@ -442,6 +454,13 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
             ee.setMonthlyAmount(res.monthlyAmount());
             ee.setAnnualAmount(res.annualAmount());
             ee.setEarningFrequency(res.earningFrequency());
+            SalarySplitCalculator.ComponentInput input = earningInputById.get(res.componentId());
+            SalaryComponentItemRequest item = earningItemById.get(res.componentId());
+            if (input != null && input.variable()) {
+                // Stored, so a later change to the component's setting leaves this version as saved.
+                ee.setIncludedInCtc(input.includedInCtc());
+                ee.setPayouts(payoutsToStore(input, item, res));
+            }
             ee.setEnabled(true);
             savedEarnings.add(employeeEarningRepository.save(ee));
         }
@@ -783,11 +802,29 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
         employeeService.get(employeeId);
     }
 
+    /**
+     * W-124.1: the months a variable periodic line pays: the sent plan, else the frequency's default
+     * months at annual / n. {@code null} for a line that pays monthly.
+     */
+    private static List<PayoutMonth> payoutsToStore(
+            SalarySplitCalculator.ComponentInput input,
+            SalaryComponentItemRequest item,
+            SalarySplitCalculator.CalculatedResult res) {
+        return PayoutPlans.periodic(input.variable(), input.earningFrequency())
+                .map(frequency -> item != null
+                                && item.payouts() != null
+                                && !item.payouts().isEmpty()
+                        ? PayoutPlans.validated(item.payouts(), "earnings.payouts")
+                        : PayoutPlans.defaultPlan(frequency, res.annualAmount()))
+                .orElse(null);
+    }
+
     private List<SalarySplitCalculator.ComponentInput> resolveEarningInputs(
             UUID tenantId, List<SalaryComponentItemRequest> items) {
         if (items == null) return List.of();
         List<SalarySplitCalculator.ComponentInput> list = new ArrayList<>();
-        for (SalaryComponentItemRequest item : items) {
+        for (int i = 0; i < items.size(); i++) {
+            SalaryComponentItemRequest item = items.get(i);
             Earning earning = earningRepository
                     .findByIdAndTenantIdAndDeletedFalse(item.componentId(), tenantId)
                     .orElseThrow(() -> new SalaryValidationException(
@@ -797,20 +834,53 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
                 throw new SalaryValidationException(
                         "earnings.componentId", "Earning component " + earning.getCode() + " is inactive");
             }
+            String frequency =
+                    item.earningFrequency() != null ? item.earningFrequency() : earning.getEarningFrequency();
+            String field = "earnings[" + i + "]";
+
+            // W-124.1: a variable periodic line may name its payout months; its annual is their sum.
+            BigDecimal plannedAnnual = null;
+            BigDecimal value = item.value();
+            if (item.payouts() != null && !item.payouts().isEmpty()) {
+                if (PayoutPlans.periodic(earning.isVariable(), frequency).isEmpty()) {
+                    throw new SalaryValidationException(
+                            field + ".payouts",
+                            "Payout months are only for a variable earning paid quarterly, half-yearly or yearly");
+                }
+                if (item.calculationType() != null && item.calculationType() != CalculationType.FLAT) {
+                    throw new SalaryValidationException(
+                            field + ".payouts", "An earning with payout months must be a flat amount");
+                }
+                plannedAnnual = PayoutPlans.total(PayoutPlans.validated(item.payouts(), field + ".payouts"));
+                value = plannedAnnual;
+            }
+
+            // W-124.1: the employee's in-CTC switch overrides the component's, for a variable earning only.
+            boolean includedInCtc = earning.isIncludedInCtc();
+            if (item.includedInCtc() != null && item.includedInCtc() != includedInCtc) {
+                if (!earning.isVariable()) {
+                    throw new SalaryValidationException(
+                            field + ".includedInCtc",
+                            "Only a variable earning can be moved in or out of CTC for one employee");
+                }
+                includedInCtc = item.includedInCtc();
+            }
+
             list.add(new SalarySplitCalculator.ComponentInput(
                     item.componentId(),
                     earning.getCode(),
                     earning.getName(),
                     item.calculationType(),
-                    item.value(),
+                    value,
                     item.percentageOf(),
-                    earning.isIncludedInCtc(),
+                    includedInCtc,
                     earning.getEarningType(),
-                    item.earningFrequency() != null ? item.earningFrequency() : earning.getEarningFrequency(),
+                    frequency,
                     null,
                     Boolean.TRUE.equals(item.balancing()),
                     earning.isFbpComponent(),
-                    earning.isVariable()));
+                    earning.isVariable(),
+                    plannedAnnual));
         }
         return list;
     }
@@ -927,12 +997,15 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
                             e.getMonthlyAmount(),
                             e.getAnnualAmount(),
                             e.isEnabled(),
-                            def.map(Earning::isIncludedInCtc).orElse(false),
+                            e.getIncludedInCtc() != null
+                                    ? e.getIncludedInCtc()
+                                    : def.map(Earning::isIncludedInCtc).orElse(false),
                             e.getEarningFrequency(),
                             null,
                             isFbp,
                             declaredAnnual,
-                            declaredMonthly);
+                            declaredMonthly,
+                            e.getPayouts());
                 })
                 .toList();
 

@@ -45,7 +45,40 @@ public final class SalarySplitCalculator {
             String carryForwardOption,
             boolean balancing,
             boolean fbpComponent,
-            boolean variable) {
+            boolean variable,
+            BigDecimal plannedAnnual) {
+
+        /** Without a payout plan: a FLAT value is a monthly amount (W-124.1). */
+        public ComponentInput(
+                UUID componentId,
+                String code,
+                String name,
+                CalculationType calculationType,
+                BigDecimal value,
+                PercentageOf percentageOf,
+                boolean includedInCtc,
+                String earningType,
+                String earningFrequency,
+                String carryForwardOption,
+                boolean balancing,
+                boolean fbpComponent,
+                boolean variable) {
+            this(
+                    componentId,
+                    code,
+                    name,
+                    calculationType,
+                    value,
+                    percentageOf,
+                    includedInCtc,
+                    earningType,
+                    earningFrequency,
+                    carryForwardOption,
+                    balancing,
+                    fbpComponent,
+                    variable,
+                    null);
+        }
 
         public ComponentInput(
                 UUID componentId,
@@ -88,7 +121,8 @@ public final class SalarySplitCalculator {
                     carryForwardOption,
                     balancing,
                     fbpComponent,
-                    variable);
+                    variable,
+                    plannedAnnual);
         }
     }
 
@@ -508,8 +542,16 @@ public final class SalarySplitCalculator {
         for (ComponentInput e : earnings) {
             CalculationType calcType = e.calculationType() != null ? e.calculationType() : CalculationType.FLAT;
             if (calcType == CalculationType.FLAT) {
-                BigDecimal monthly = e.value().setScale(4, ROUNDING);
-                BigDecimal annual = monthly.multiply(MONTHS_IN_YEAR).setScale(4, ROUNDING);
+                BigDecimal monthly;
+                BigDecimal annual;
+                if (e.plannedAnnual() != null) {
+                    // W-124.1: a variable line with payout months is the sum of its payouts a year.
+                    annual = e.plannedAnnual().setScale(4, ROUNDING);
+                    monthly = annual.divide(MONTHS_IN_YEAR, 4, ROUNDING);
+                } else {
+                    monthly = e.value().setScale(4, ROUNDING);
+                    annual = monthly.multiply(MONTHS_IN_YEAR).setScale(4, ROUNDING);
+                }
                 CalculatedResult res = toResult(e, monthly, annual);
                 resolvedMap.put(e, res);
             } else if (calcType == CalculationType.PERCENTAGE && e.percentageOf() == PercentageOf.CTC) {
