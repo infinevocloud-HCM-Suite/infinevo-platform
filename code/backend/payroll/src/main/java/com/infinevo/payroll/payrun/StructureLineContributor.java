@@ -2,6 +2,7 @@ package com.infinevo.payroll.payrun;
 
 import com.infinevo.payroll.component.Earning;
 import com.infinevo.payroll.component.EarningRepository;
+import com.infinevo.payroll.salary.PayoutPlans;
 import com.infinevo.payroll.salary.SalaryComponentItemResponse;
 import com.infinevo.payroll.salary.SalaryVersionResponse;
 import com.infinevo.shared.money.Money;
@@ -24,7 +25,9 @@ import org.springframework.stereotype.Component;
  * <table>
  *   <tr><th>Version line</th><th>Lines written</th></tr>
  *   <tr><td>earning, fixed</td><td>{@code EARNING}, the monthly amount, taxable as the catalogue says</td></tr>
- *   <tr><td>earning, variable</td><td>{@code EARNING} by {@link PeriodicEarningRule} — counted in gross</td></tr>
+ *   <tr><td>earning, variable with payout months</td><td>{@code EARNING}, the amount for the period's month
+ *       (W-124.1), no waiting period</td></tr>
+ *   <tr><td>earning, variable without</td><td>{@code EARNING} by {@link PeriodicEarningRule} — counted in gross</td></tr>
  *   <tr><td>earning, FBP</td><td>declared monthly, non-taxable; the unallocated remainder, taxable</td></tr>
  *   <tr><td>benefit</td><td>{@code BENEFIT}, reported, never paid</td></tr>
  *   <tr><td>reimbursement</td><td>{@code REIMBURSEMENT}; an FBP one split as an earning is</td></tr>
@@ -93,6 +96,12 @@ public class StructureLineContributor implements PayLineContributor {
         }
         if (item.isFbp()) {
             fbpSplit(lines, LineKind.EARNING, item);
+            return;
+        }
+        if (definition.isVariable() && !item.payouts().isEmpty()) {
+            // W-124.1: the line's own months and amounts, paid from the first month, no waiting period.
+            PayoutPlans.amountIn(item.payouts(), ctx.period().getMonthValue())
+                    .ifPresent(a -> add(lines, LineKind.EARNING, item, Money.of(a), definition.isTaxable()));
             return;
         }
         if (definition.isVariable()) {

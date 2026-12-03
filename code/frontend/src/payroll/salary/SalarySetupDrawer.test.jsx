@@ -177,6 +177,64 @@ describe('SalarySetupDrawer (W-75.2 §7)', () => {
     expect(content.textContent).not.toContain('QINC');
   });
 
+  it('W-124.1: a half-yearly bonus shows its months and amounts; the total splits; the in-CTC switch is sent', async () => {
+    salaryService.update.mockResolvedValue({ id: 'v1' });
+    const bonus = earning('BONUS', 'Bonus', { variable: true, earningFrequency: 'HALF_YEARLY' });
+    const initialValues = {
+      id: 'v1',
+      annualCtc: '650000',
+      effectiveFrom: '2026-04-01',
+      earnings: [
+        { componentId: 'basic', calculationType: 'PERCENTAGE', value: '50', percentageOf: 'CTC', enabled: true },
+        {
+          componentId: 'bonus',
+          calculationType: 'FLAT',
+          value: '50000',
+          annualAmount: '50000',
+          enabled: true,
+          includedInCtc: true,
+          payouts: [
+            { month: 1, amount: '25000.0000' },
+            { month: 7, amount: '25000.0000' },
+          ],
+        },
+      ],
+      benefits: [],
+      reimbursements: [],
+    };
+    renderDrawer({ mode: 'edit', initialValues }, { catalogue: [...CATALOGUE, bonus] });
+
+    const editor = await screen.findByTestId('payout-editor-1', {}, SLOW);
+    expect(within(editor).getByLabelText('Amount in Jan').value).toBe('25000.00');
+    expect(within(editor).getByLabelText('Amount in Jul').value).toBe('25000.00');
+
+    const total = within(editor).getByLabelText('Yearly total');
+    fireEvent.change(total, { target: { value: '60000' } });
+    fireEvent.blur(total);
+    await waitFor(() => expect(within(editor).getByLabelText('Amount in Jan').value).toBe('30000.00'));
+    fireEvent.change(within(editor).getByLabelText('Amount in Jul'), { target: { value: '20000' } });
+    await waitFor(() => expect(within(editor).getByLabelText('Yearly total').value).toBe('50000.00'));
+
+    fireEvent.click(screen.getByTestId('in-ctc-1'));
+    await waitFor(() => expect(screen.getByText('Outside CTC')).toBeDefined());
+
+    await waitFor(() => expect(document.getElementById('btn-salary-version-submit').disabled).toBe(false), SLOW);
+    fireEvent.click(document.getElementById('btn-salary-version-submit'));
+    await waitFor(() => expect(salaryService.update).toHaveBeenCalledTimes(1), SLOW);
+
+    const [, , payload] = salaryService.update.mock.calls[0];
+    const line = payload.earnings.find((e) => e.componentId === 'bonus');
+    expect(line).toMatchObject({
+      calculationType: 'FLAT',
+      value: 50000,
+      includedInCtc: false,
+      payouts: [
+        { month: 1, amount: '30000.00' },
+        { month: 7, amount: '20000' },
+      ],
+    });
+  });
+
   it('typing the CTC calls preview once, after the debounce, and the summary shows the take-home', async () => {
     renderDrawer();
     await waitFor(() => expect(screen.getByTestId('earning-row-2')).toBeDefined(), SLOW);

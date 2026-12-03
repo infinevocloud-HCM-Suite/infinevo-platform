@@ -31,6 +31,8 @@ import { salaryService } from './salaryService.js';
 import { statutoryProfileService } from './statutoryProfileService.js';
 import { statutoryService } from '../settings/statutoryService.js';
 import { buildDefaultRows, canBalance, pickBalancingEarning, rowFor } from './salaryDefaults.js';
+import { defaultPayouts, formPayouts, payoutSummary, payoutTotal, periodicPayout } from './payoutFrequency.js';
+import { PayoutEditor } from './PayoutEditor.jsx';
 import {
   statutoryFieldRules,
   esiCeilingWarning,
@@ -75,7 +77,45 @@ function versionRow(item) {
   };
 }
 
+/**
+ * W-124.1: an earning row for a variable periodic earning carries its payout months (default months
+ * from the frequency, sharing a saved line's yearly amount) and its in-CTC switch (the component's
+ * setting unless the saved line overrides it). Any other row carries neither.
+ */
+function withPayouts(row, component, saved) {
+  if (!periodicPayout(component)) {
+    const plain = { ...row };
+    delete plain.payouts;
+    delete plain.includedInCtc;
+    return plain;
+  }
+  const payouts = saved?.payouts?.length
+    ? formPayouts(saved.payouts)
+    : defaultPayouts(component, saved ? saved.annualAmount : component.defaultValue ?? '');
+  return {
+    ...row,
+    calculationType: 'FLAT',
+    payouts,
+    includedInCtc: saved?.includedInCtc ?? component.includedInCtc ?? true,
+  };
+}
+
+function hasPayouts(item) {
+  return Array.isArray(item?.payouts) && item.payouts.length > 0;
+}
+
 function itemPayload(item) {
+  if (hasPayouts(item)) {
+    return {
+      componentId: item.componentId,
+      calculationType: 'FLAT',
+      value: payoutTotal(item.payouts),
+      percentageOf: null,
+      enabled: item.enabled ?? true,
+      payouts: item.payouts.map((p) => ({ month: p.month, amount: p.amount })),
+      includedInCtc: item.includedInCtc ?? null,
+    };
+  }
   return {
     componentId: item.componentId,
     calculationType: item.calculationType,
@@ -116,6 +156,7 @@ function previewReady(values, balancingId) {
     item &&
     item.componentId &&
     (isBalancing ||
+      (hasPayouts(item) && item.payouts.every((p) => isDecimal(p.amount))) ||
       (isDecimal(item.value) && (item.calculationType !== 'PERCENTAGE' || Boolean(item.percentageOf))));
   return (
     (values.earnings || []).every((item, i) => complete(item, i === index)) &&
@@ -135,6 +176,7 @@ function fieldPath(key, values) {
   const row = values?.[list]?.[index];
   if (!row) return null;
   if (field === 'componentId') return [list, index, 'componentId'];
+  if (field === 'payouts' || field === 'includedInCtc') return [list, index, field];
   if (field === 'percentageOf' && row.calculationType === 'PERCENTAGE') return [list, index, 'percentageOf'];
   return [list, index, 'value'];
 }
@@ -330,7 +372,13 @@ export function SalarySetupDrawer({
     let earnings;
     let balancing;
     if (initialValues) {
-      earnings = (initialValues.earnings || []).map(versionRow);
+      earnings = (initialValues.earnings || []).map((item) =>
+        withPayouts(
+          versionRow(item),
+          earningCatalogue.find((c) => c.id === item.componentId),
+          item
+        )
+      );
       const pick = pickBalancingEarning(earningCatalogue);
       balancing = pick ? pick.id : null;
       if (pick) {
@@ -343,7 +391,12 @@ export function SalarySetupDrawer({
       }
     } else {
       const defaults = buildDefaultRows(earningCatalogue);
-      earnings = defaults.rows;
+      earnings = defaults.rows.map((row) =>
+        withPayouts(
+          row,
+          earningCatalogue.find((c) => c.id === row.componentId)
+        )
+      );
       balancing = defaults.balancingId;
     }
 
@@ -511,6 +564,8 @@ export function SalarySetupDrawer({
               const row = earningsValue?.[name] || {};
               const isBalancing = name === balancingRow;
               const isPercentage = !isBalancing && row.calculationType === 'PERCENTAGE';
+              const rowComponent = earningCatalogue.find((c) => c.id === row.componentId);
+              const rule = isBalancing ? null : periodicPayout(rowComponent);
               return (
                 <Row key={key} gutter={8} align="top" style={{ marginBottom: 12 }} data-testid={`earning-row-${name}`}>
                   <Col span={7}>
@@ -520,7 +575,18 @@ export function SalarySetupDrawer({
                       rules={[{ required: true, message: 'Select component' }]}
                       style={{ marginBottom: 0 }}
                     >
-                      <Select placeholder="Component" disabled={isBalancing}>
+                      <Select
+                        placeholder="Component"
+                        disabled={isBalancing}
+                        onChange={(id) => {
+                          const current = form.getFieldValue(['earnings', name]) || {};
+                          const comp = earningCatalogue.find((c) => c.id === id);
+                          form.setFieldValue(
+                            ['earnings', name],
+                            withPayouts({ ...current, componentId: id }, comp)
+                          );
+                        }}
+                      >
                         {earningCatalogue.map((comp) => (
                           <Select.Option key={comp.id} value={comp.id}>
                             <span>{comp.name}</span> <Text type="secondary">{componentType(comp).label}</Text>
@@ -536,13 +602,29 @@ export function SalarySetupDrawer({
                       rules={[{ required: true, message: 'Type' }]}
                       style={{ marginBottom: 0 }}
                     >
-                      <Select placeholder="Type" disabled={isBalancing}>
+                      <Select placeholder="Type" disabled={isBalancing || Boolean(rule)}>
                         <Select.Option value="FLAT">Flat</Select.Option>
                         <Select.Option value="PERCENTAGE">%</Select.Option>
                       </Select>
                     </Form.Item>
                   </Col>
-                  {isBalancing ? (
+                  {rule ? (
+                    <Col span={9}>
+                      <Space align="center" style={{ paddingTop: 4 }}>
+                        <Form.Item
+                          {...restField}
+                          name={[name, 'includedInCtc']}
+                          valuePropName="checked"
+                          style={{ marginBottom: 0 }}
+                        >
+                          <Switch size="small" aria-label="In CTC" data-testid={`in-ctc-${name}`} />
+                        </Form.Item>
+                        <Text type={row.includedInCtc === false ? 'secondary' : undefined}>
+                          {row.includedInCtc === false ? 'Outside CTC' : 'In CTC'}
+                        </Text>
+                      </Space>
+                    </Col>
+                  ) : isBalancing ? (
                     <Col span={9}>
                       <Form.Item {...restField} name={[name, 'value']} style={{ marginBottom: 0 }}>
                         <BalancingAmount amount={balancingMonthly} />
@@ -606,6 +688,13 @@ export function SalarySetupDrawer({
                       }}
                     />
                   </Col>
+                  {rule && (
+                    <Col span={22} style={{ marginTop: 6 }}>
+                      <Form.Item {...restField} name={[name, 'payouts']} style={{ marginBottom: 0 }}>
+                        <PayoutEditor label={rule.label} testId={`payout-editor-${name}`} />
+                      </Form.Item>
+                    </Col>
+                  )}
                 </Row>
               );
             })}
@@ -919,7 +1008,19 @@ export function SalarySetupDrawer({
             style={{ marginBottom: 16 }}
             columns={[
               { title: 'Component', dataIndex: 'componentName', key: 'componentName' },
-              { title: 'Monthly', dataIndex: 'monthlyAmount', key: 'monthlyAmount', render: (v) => formatMoney(v) },
+              {
+                title: 'Monthly',
+                dataIndex: 'monthlyAmount',
+                key: 'monthlyAmount',
+                render: (v, r) => {
+                  const planned = (earningsValue || []).find((row) => row?.componentId === r.componentId);
+                  return hasPayouts(planned) ? (
+                    <Text type="secondary">{payoutSummary(planned.payouts, formatMoney)}</Text>
+                  ) : (
+                    formatMoney(v)
+                  );
+                },
+              },
               { title: 'Annual', dataIndex: 'annualAmount', key: 'annualAmount', render: (v) => formatMoney(v) },
               {
                 title: 'CTC',

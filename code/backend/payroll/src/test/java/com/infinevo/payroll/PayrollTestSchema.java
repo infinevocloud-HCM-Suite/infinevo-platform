@@ -101,6 +101,9 @@ public final class PayrollTestSchema {
             if (!tableExists(conn, "payroll", "employee_earning")) {
                 executeResource(conn, "db/migration/payroll/V047__employee_earning.sql");
             }
+            if (!columnExists(conn, "payroll", "employee_earning", "payouts")) {
+                executeResource(conn, "db/migration/payroll/V300__employee_earning_payouts.sql"); // W-124.1
+            }
             if (!tableExists(conn, "payroll", "employee_benefit")) {
                 executeResource(conn, "db/migration/payroll/V048__employee_benefit.sql");
             }
