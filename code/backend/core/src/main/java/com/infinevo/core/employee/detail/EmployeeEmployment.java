@@ -1,12 +1,14 @@
 package com.infinevo.core.employee.detail;
 
 import com.infinevo.core.employee.Employee;
+import com.infinevo.core.org.EmploymentType;
 import com.infinevo.shared.audit.Audited;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -45,6 +47,12 @@ import java.util.UUID;
  * ({@code EmployeeServiceImpl.create}). All three are nullable — the rows written before D-40 have
  * none.
  *
+ * <p><strong>W-125.1 moved the type to the company's list</strong> ({@code core.employment_type},
+ * {@code V304__employment_type_master.sql}): {@link #getEmploymentType()} is a {@code @ManyToOne} on
+ * {@code employment_type_id}. The old text column {@code employment_type} is still written with the
+ * type's code on every save — the expand step, so a rollback to the six-value enum still reads every
+ * row; dropping it is a later contract ticket.
+ *
  * <p><strong>{@link Audited}</strong> for the reason {@link EmployeePersonal} gives: W-22.1 shipped
  * the capture mechanism and no production class carried the annotation, so it had captured nothing.
  */
@@ -79,9 +87,18 @@ public class EmployeeEmployment extends EmployeeDetail {
     @Column(name = "note", length = 1000)
     private String note;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "employment_type", length = 32)
+    /**
+     * W-125.1. Lazy, as every master link on {@link Employee}. Must name a type of this employee's
+     * tenant — {@link EmployeeEmploymentServiceImpl} checks, because the foreign key is checked by the
+     * table owner and row-level security does not stop a cross-tenant id.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "employment_type_id")
     private EmploymentType employmentType;
+
+    /** The type's code, kept in step with {@link #employmentType} — the expand step, see the class comment. */
+    @Column(name = "employment_type", length = 32)
+    private String employmentTypeCode;
 
     @Column(name = "probation_end_date")
     private LocalDate probationEndDate;
@@ -123,6 +140,11 @@ public class EmployeeEmployment extends EmployeeDetail {
         return employmentType;
     }
 
+    /** The code written into the old text column; the same as the type's code for every row this release writes. */
+    public String getEmploymentTypeCode() {
+        return employmentTypeCode;
+    }
+
     public LocalDate getProbationEndDate() {
         return probationEndDate;
     }
@@ -155,6 +177,7 @@ public class EmployeeEmployment extends EmployeeDetail {
         this.shiftEndTime = shiftEndTime;
         this.note = note;
         this.employmentType = employmentType;
+        this.employmentTypeCode = employmentType == null ? null : employmentType.getCode();
         this.probationEndDate = probationEndDate;
         this.noticePeriodDays = noticePeriodDays;
         stamp(actor);

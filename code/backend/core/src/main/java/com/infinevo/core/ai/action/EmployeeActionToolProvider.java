@@ -18,14 +18,14 @@ import com.infinevo.core.ai.AiToolProvider;
 import com.infinevo.core.ai.AiToolResult;
 import com.infinevo.core.employee.EmployeeRequest;
 import com.infinevo.core.employee.EmployeeService;
-import com.infinevo.core.employee.detail.EmploymentType;
 import com.infinevo.core.org.DepartmentRepository;
 import com.infinevo.core.org.DesignationRepository;
+import com.infinevo.core.org.EmploymentType;
+import com.infinevo.core.org.EmploymentTypeRepository;
 import com.infinevo.core.org.OrgMaster;
 import com.infinevo.core.org.OrgMasterRepository;
 import com.infinevo.core.org.WorkLocationRepository;
 import java.time.LocalDate;
-import java.util.Arrays;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,6 +45,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * them as a card. Nothing is written until HR presses Confirm. Department, designation and work location are given by
  * name and resolved within the tenant; the request is checked by {@link EmployeeService#checkCreate}, the checks the
  * Add employee screen runs, so a duplicate number, an email in use or a full plan is refused with no card.
+ *
+ * <p>W-125.1: the employment type is given by its name, or its code, and resolved within the company's list like a
+ * department. Not given, the company default is put on the card, so HR sees the type the employee will get.
  *
  * <p>Mobile, salary, bank, PAN, Aadhaar, status, termination, portal login and the reporting manager are never set
  * here: a call naming one is refused with a sentence saying where HR sets it.
@@ -86,6 +89,7 @@ public class EmployeeActionToolProvider implements AiToolProvider {
     private final DepartmentRepository departments;
     private final DesignationRepository designations;
     private final WorkLocationRepository locations;
+    private final EmploymentTypeRepository employmentTypes;
     private final AiActionProposals proposals;
     private final TransactionOperations tx;
     private final List<AiTool> tools;
@@ -96,6 +100,7 @@ public class EmployeeActionToolProvider implements AiToolProvider {
             DepartmentRepository departments,
             DesignationRepository designations,
             WorkLocationRepository locations,
+            EmploymentTypeRepository employmentTypes,
             AiActionProposals proposals,
             PlatformTransactionManager transactionManager) {
         this(
@@ -103,6 +108,7 @@ public class EmployeeActionToolProvider implements AiToolProvider {
                 departments,
                 designations,
                 locations,
+                employmentTypes,
                 proposals,
                 new TransactionTemplate(transactionManager));
     }
@@ -112,12 +118,14 @@ public class EmployeeActionToolProvider implements AiToolProvider {
             DepartmentRepository departments,
             DesignationRepository designations,
             WorkLocationRepository locations,
+            EmploymentTypeRepository employmentTypes,
             AiActionProposals proposals,
             TransactionOperations tx) {
         this.employeeService = Objects.requireNonNull(employeeService, "employeeService must not be null");
         this.departments = Objects.requireNonNull(departments, "departments must not be null");
         this.designations = Objects.requireNonNull(designations, "designations must not be null");
         this.locations = Objects.requireNonNull(locations, "locations must not be null");
+        this.employmentTypes = Objects.requireNonNull(employmentTypes, "employmentTypes must not be null");
         this.proposals = Objects.requireNonNull(proposals, "proposals must not be null");
         this.tx = Objects.requireNonNull(tx, "tx must not be null");
         this.tools = List.of(new ProposeTool());
@@ -153,11 +161,8 @@ public class EmployeeActionToolProvider implements AiToolProvider {
             props.put("workLocation", textProperty("Work location by its name, or its code when two share a name."));
             props.put(
                     "employmentType",
-                    enumProperty(
-                            "Employment type, if given.",
-                            Arrays.stream(EmploymentType.values())
-                                    .map(Enum::name)
-                                    .toList()));
+                    textProperty("Employment type by its name, or its code, if given. Leave it out for the"
+                            + " company's default type, which the card shows."));
             props.put("probationEndDate", dateProperty("Probation end date, YYYY-MM-DD, if given."));
             props.put(
                     "noticePeriodDays",
@@ -212,7 +217,6 @@ public class EmployeeActionToolProvider implements AiToolProvider {
                     throw new BadInput("dateOfJoining is required. Ask HR for it.");
                 }
                 String type = given(args, "employmentType");
-                EmploymentType employmentType = type == null ? null : employmentType(type);
                 Integer notice = notice(args);
                 AiProposedAction card = tx.execute(s -> {
                     EmployeeRequest request = new EmployeeRequest(
@@ -230,7 +234,7 @@ public class EmployeeActionToolProvider implements AiToolProvider {
                             resolve(departments, ctx, given(args, "department"), "department"),
                             resolve(designations, ctx, given(args, "designation"), "designation"),
                             resolve(locations, ctx, given(args, "workLocation"), "work location"),
-                            employmentType,
+                            employmentTypeId(ctx, type),
                             date(args, "probationEndDate"),
                             notice,
                             null,
@@ -275,6 +279,16 @@ public class EmployeeActionToolProvider implements AiToolProvider {
     /** An active master of the tenant by name, ignoring case; none or several is refused with the valid names. */
     private static <T extends OrgMaster> UUID resolve(
             OrgMasterRepository<T> repo, AiToolContext ctx, String name, String what) {
+        return resolve(repo, ctx, name, what, false);
+    }
+
+    /**
+     * @param loose also match when only spaces, hyphens and underscores differ — W-125.1: HR says "fixed term" or
+     *     "part time" for the seeded Fixed-term and Part-time (codes FIXED_TERM, PART_TIME). Tried only after an exact
+     *     name and an exact code found nothing.
+     */
+    private static <T extends OrgMaster> UUID resolve(
+            OrgMasterRepository<T> repo, AiToolContext ctx, String name, String what, boolean loose) {
         if (name == null) {
             return null;
         }
@@ -290,6 +304,17 @@ public class EmployeeActionToolProvider implements AiToolProvider {
                     .filter(m -> m.getCode() != null
                             && m.getCode().trim().toLowerCase(Locale.ROOT).equals(wanted))
                     .toList();
+        }
+        if (matches.isEmpty() && loose) {
+            String folded = fold(name);
+            matches = active.stream()
+                    .filter(m -> folded.equals(fold(m.getName())))
+                    .toList();
+            if (matches.isEmpty()) {
+                matches = active.stream()
+                        .filter(m -> folded.equals(fold(m.getCode())))
+                        .toList();
+            }
         }
         if (matches.size() == 1) {
             return matches.get(0).getId();
@@ -308,6 +333,11 @@ public class EmployeeActionToolProvider implements AiToolProvider {
         throw new BadInput("No " + what + " is named '" + name.trim() + "'; " + valid + ".");
     }
 
+    /** Lower case, with every run of spaces, hyphens and underscores made one space. */
+    private static String fold(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT).replaceAll("[\\s_-]+", " ");
+    }
+
     /** What the model reads: the card, and that HR must confirm. No ids (W-114.4 rule 1). */
     private static JsonNode answer(AiProposedAction card) {
         ObjectNode out = NODES.objectNode();
@@ -321,17 +351,15 @@ public class EmployeeActionToolProvider implements AiToolProvider {
         return out;
     }
 
-    private static EmploymentType employmentType(String value) {
-        try {
-            return EmploymentType.valueOf(value.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new BadInput("employmentType must be one of "
-                    + String.join(
-                            ", ",
-                            Arrays.stream(EmploymentType.values())
-                                    .map(Enum::name)
-                                    .toList()));
+    /** The type named, resolved like a department; not named, the company default, so the card shows it. */
+    private UUID employmentTypeId(AiToolContext ctx, String name) {
+        if (name != null) {
+            return resolve(employmentTypes, ctx, name, "employment type", true);
         }
+        return employmentTypes
+                .findByTenantIdAndDefaultTypeTrue(ctx.tenantId())
+                .map(EmploymentType::getId)
+                .orElse(null);
     }
 
     private static Integer notice(JsonNode args) {

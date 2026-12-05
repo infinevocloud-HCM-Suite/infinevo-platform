@@ -8,6 +8,8 @@ import com.infinevo.core.org.Department;
 import com.infinevo.core.org.DepartmentRepository;
 import com.infinevo.core.org.Designation;
 import com.infinevo.core.org.DesignationRepository;
+import com.infinevo.core.org.EmploymentType;
+import com.infinevo.core.org.EmploymentTypeRepository;
 import com.infinevo.core.org.OrgMaster;
 import com.infinevo.core.org.OrgMasterRepository;
 import com.infinevo.core.org.WorkLocation;
@@ -80,6 +82,9 @@ public class EmployeeServiceImpl implements EmployeeService {
     private final UserProfileSyncService userProfileSyncService;
     private final EmployeeEmploymentService employmentService;
 
+    /** W-125.1: the company's employment types — the default a new employee gets, and the check on a given one. */
+    private final EmploymentTypeRepository employmentTypeRepository;
+
     /** W-84.2: the plan's employee limit, checked on create and on a reactivation from {@code TERMINATED}. */
     private final EmployeeLimitGuard limitGuard;
 
@@ -94,6 +99,7 @@ public class EmployeeServiceImpl implements EmployeeService {
             UserAccountRepository userAccountRepository,
             UserProfileSyncService userProfileSyncService,
             EmployeeEmploymentService employmentService,
+            EmploymentTypeRepository employmentTypeRepository,
             EmployeeLimitGuard limitGuard) {
         this(
                 employeeRepository,
@@ -103,6 +109,7 @@ public class EmployeeServiceImpl implements EmployeeService {
                 userAccountRepository,
                 userProfileSyncService,
                 employmentService,
+                employmentTypeRepository,
                 limitGuard,
                 null);
     }
@@ -116,6 +123,7 @@ public class EmployeeServiceImpl implements EmployeeService {
             UserAccountRepository userAccountRepository,
             UserProfileSyncService userProfileSyncService,
             EmployeeEmploymentService employmentService,
+            EmploymentTypeRepository employmentTypeRepository,
             EmployeeLimitGuard limitGuard,
             @Autowired(required = false) ApplicationEventPublisher publisher) {
         this.employeeRepository = Objects.requireNonNull(employeeRepository, "employeeRepository must not be null");
@@ -130,6 +138,8 @@ public class EmployeeServiceImpl implements EmployeeService {
         this.userProfileSyncService =
                 Objects.requireNonNull(userProfileSyncService, "userProfileSyncService must not be null");
         this.employmentService = Objects.requireNonNull(employmentService, "employmentService must not be null");
+        this.employmentTypeRepository =
+                Objects.requireNonNull(employmentTypeRepository, "employmentTypeRepository must not be null");
         this.limitGuard = Objects.requireNonNull(limitGuard, "limitGuard must not be null");
         this.publisher = publisher;
     }
@@ -145,12 +155,13 @@ public class EmployeeServiceImpl implements EmployeeService {
     public EmployeeResponse create(EmployeeRequest request, boolean startOnboarding) {
         UUID tenantId = TenantContext.require();
         Fields fields = checkBeforeCreate(tenantId, request);
+        UUID employmentTypeId = employmentTypeFor(tenantId, request);
 
         Employee employee = new Employee(tenantId, currentActor());
         fields.applyTo(employee, currentActor());
         assign(employee, request, tenantId);
         Employee saved = save(employee, fields.employeeNumber());
-        writeEmploymentTerms(saved.getId(), request);
+        writeEmploymentTerms(saved.getId(), request, employmentTypeId);
         if (publisher != null && startOnboarding) {
             // W-102: the new joiner's onboarding checklist, in this transaction.
             publisher.publishEvent(new EmployeeCreatedEvent(tenantId, saved.getId(), currentActor()));
@@ -170,6 +181,7 @@ public class EmployeeServiceImpl implements EmployeeService {
      */
     private Fields checkBeforeCreate(UUID tenantId, EmployeeRequest request) {
         Fields fields = validate(request, null);
+        employmentTypeFor(tenantId, request);
 
         if (employeeRepository.existsByTenantIdAndEmployeeNumber(tenantId, fields.employeeNumber())) {
             throw new DuplicateEmployeeNumberException(fields.employeeNumber());
@@ -191,18 +203,47 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     /**
+     * W-125.1: the type a new employee gets — the one asked for, checked to be an active type of this
+     * tenant, or the company default when none was asked for. Null only when the company has no
+     * default, which the seed and the default rules do not allow.
+     *
+     * <p>Checked here as well as by the Employment section so the refusal is this service's own
+     * {@link ValidationException} naming {@code employmentTypeId}, and so {@link #checkCreate} — the
+     * AI helper's check before its card — refuses it too.
+     */
+    private UUID employmentTypeFor(UUID tenantId, EmployeeRequest request) {
+        UUID asked = request.employmentTypeId();
+        if (asked == null) {
+            return employmentTypeRepository
+                    .findByTenantIdAndDefaultTypeTrue(tenantId)
+                    .map(EmploymentType::getId)
+                    .orElse(null);
+        }
+        Optional<EmploymentType> found = employmentTypeRepository.findByIdAndTenantId(asked, tenantId);
+        if (found.isEmpty()) {
+            // The same message whether the id does not exist or is another tenant's — see resolve().
+            throw new ValidationException(
+                    Map.of("employmentTypeId", "No employment type " + asked + " in this tenant"));
+        }
+        if (!found.get().isActive()) {
+            throw new ValidationException(Map.of(
+                    "employmentTypeId",
+                    "The employment type " + found.get().getCode() + " is inactive and cannot be assigned"));
+        }
+        return asked;
+    }
+
+    /**
      * D-40: the Add Employee form's employment type, probation end and notice period go to the
      * Employment section, in this transaction — so a create that fails there leaves no employee
      * behind, and one that succeeds has its section from the start.
      *
-     * <p>Nothing is written when all three are absent. A section row of nothing but nulls would turn
-     * the section's "not filled yet" {@code 404} into an empty {@code 200} for every employee created
-     * without them, which is every employee every other caller creates.
+     * <p>W-125.1: the type is never absent now — a create without one gets the company default — so
+     * every new employee has an Employment row from the start. Before, nothing was written when all
+     * three were absent; that holds now only for a company with no default type.
      */
-    private void writeEmploymentTerms(UUID employeeId, EmployeeRequest request) {
-        if (request.employmentType() == null
-                && request.probationEndDate() == null
-                && request.noticePeriodDays() == null) {
+    private void writeEmploymentTerms(UUID employeeId, EmployeeRequest request, UUID employmentTypeId) {
+        if (employmentTypeId == null && request.probationEndDate() == null && request.noticePeriodDays() == null) {
             return;
         }
         employmentService.put(
@@ -214,7 +255,7 @@ public class EmployeeServiceImpl implements EmployeeService {
                         null,
                         null,
                         null,
-                        request.employmentType(),
+                        employmentTypeId,
                         request.probationEndDate(),
                         request.noticePeriodDays()));
     }

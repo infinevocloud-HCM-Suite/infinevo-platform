@@ -167,6 +167,14 @@ public final class NavigationCatalogue {
                                     "/api/v1/work-locations",
                                     null,
                                     "core.org.manage"),
+                            // W-125.1: the company's employment types, with nature and default
+                            new ItemDefinition(
+                                    "core.org.employment_types",
+                                    "nav.employment_types",
+                                    "/org/employment-types",
+                                    "/api/v1/employment-types",
+                                    null,
+                                    "core.org.manage"),
                             new ItemDefinition(
                                     "core.roles", "nav.roles", "/roles", "/api/v1/roles", null, "core.role.read"))),
             new ItemDefinition(

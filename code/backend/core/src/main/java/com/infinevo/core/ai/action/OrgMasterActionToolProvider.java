@@ -1,5 +1,6 @@
 package com.infinevo.core.ai.action;
 
+import static com.infinevo.core.ai.AiToolInputs.enumProperty;
 import static com.infinevo.core.ai.AiToolInputs.rejectUnknown;
 import static com.infinevo.core.ai.AiToolInputs.schema;
 
@@ -16,7 +17,10 @@ import com.infinevo.core.ai.AiToolProvider;
 import com.infinevo.core.ai.AiToolResult;
 import com.infinevo.core.org.DepartmentService;
 import com.infinevo.core.org.DesignationService;
+import com.infinevo.core.org.EmploymentNature;
+import com.infinevo.core.org.EmploymentTypeService;
 import com.infinevo.core.org.WorkLocationService;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -32,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * W-114.28 steps 1-3: {@code core.propose_department}, {@code core.propose_designation} and
- * {@code core.propose_work_location}. Each checks the code is not taken (inactive ones included - the index is over
+ * {@code core.propose_work_location}, and W-125.1's {@code core.propose_employment_type} (with a nature). Each checks the code is not taken (inactive ones included - the index is over
  * every row) and that the name is not already in use, then proposes; nothing is written until Confirm. All need
  * {@code core.org.manage}, the screens' create action.
  */
@@ -57,12 +61,14 @@ public class OrgMasterActionToolProvider implements AiToolProvider {
             DepartmentService departments,
             DesignationService designations,
             WorkLocationService locations,
+            EmploymentTypeService employmentTypes,
             AiActionProposals proposals,
             PlatformTransactionManager transactionManager) {
         this(
                 () -> departments.list(false).stream().map(d -> new Existing(d.code(), d.name())),
                 () -> designations.list(false).stream().map(d -> new Existing(d.code(), d.name())),
                 () -> locations.list(false).stream().map(d -> new Existing(d.code(), d.name())),
+                () -> employmentTypes.list(false).stream().map(d -> new Existing(d.code(), d.name())),
                 proposals,
                 new TransactionTemplate(transactionManager));
     }
@@ -71,6 +77,7 @@ public class OrgMasterActionToolProvider implements AiToolProvider {
             Supplier<Stream<Existing>> departments,
             Supplier<Stream<Existing>> designations,
             Supplier<Stream<Existing>> locations,
+            Supplier<Stream<Existing>> employmentTypes,
             AiActionProposals proposals,
             TransactionOperations tx) {
         this.proposals = Objects.requireNonNull(proposals, "proposals must not be null");
@@ -81,18 +88,28 @@ public class OrgMasterActionToolProvider implements AiToolProvider {
                         "department",
                         OrgMasterExecutors.Department.ACTION_CODE,
                         departments,
+                        false,
                         false),
                 new ProposeTool(
                         "core.propose_designation",
                         "designation",
                         OrgMasterExecutors.Designation.ACTION_CODE,
                         designations,
+                        false,
                         false),
                 new ProposeTool(
                         "core.propose_work_location",
                         "work location",
                         OrgMasterExecutors.Location.ACTION_CODE,
                         locations,
+                        true,
+                        false),
+                new ProposeTool(
+                        "core.propose_employment_type",
+                        "employment type",
+                        OrgMasterExecutors.EmploymentType.ACTION_CODE,
+                        employmentTypes,
+                        false,
                         true));
     }
 
@@ -112,14 +129,22 @@ public class OrgMasterActionToolProvider implements AiToolProvider {
         private final String actionCode;
         private final Supplier<Stream<Existing>> existing;
         private final boolean address;
+        private final boolean nature;
         private final ObjectNode inputSchema;
 
-        ProposeTool(String name, String kind, String actionCode, Supplier<Stream<Existing>> existing, boolean address) {
+        ProposeTool(
+                String name,
+                String kind,
+                String actionCode,
+                Supplier<Stream<Existing>> existing,
+                boolean address,
+                boolean nature) {
             this.name = name;
             this.kind = kind;
             this.actionCode = actionCode;
             this.existing = existing;
             this.address = address;
+            this.nature = nature;
             Map<String, ObjectNode> props = new LinkedHashMap<>();
             props.put("code", textProperty(MAX_CODE, "A short code, unique in the company, for example FIN."));
             props.put("name", textProperty(MAX_TEXT, "The " + kind + "'s name."));
@@ -129,6 +154,17 @@ public class OrgMasterActionToolProvider implements AiToolProvider {
                 props.put("state", textProperty(100, "State, if given."));
                 props.put("stateCode", textProperty(8, "The state's two-digit GST code, if given."));
                 props.put("zipCode", textProperty(16, "PIN code, if given."));
+            }
+            if (nature) {
+                props.put(
+                        "nature",
+                        enumProperty(
+                                "What the type is: EMPLOYEE (on the payroll, paid a salary), APPRENTICE (paid a"
+                                        + " stipend), NON_EMPLOYEE (a consultant or contractor, not on the payroll),"
+                                        + " NON_EXEC_DIRECTOR (a director who is not an employee). Ask if not clear.",
+                                Arrays.stream(EmploymentNature.values())
+                                        .map(Enum::name)
+                                        .toList()));
             }
             this.inputSchema = schema(props, "code", "name");
         }
@@ -200,6 +236,14 @@ public class OrgMasterActionToolProvider implements AiToolProvider {
                             }
                         }
                     }
+                    if (nature) {
+                        String n = given(args, "nature");
+                        payload.put(
+                                OrgMasterCreateExecutor.NATURE,
+                                n == null
+                                        ? EmploymentNature.EMPLOYEE.name()
+                                        : natureOf(n).name());
+                    }
                     return proposals.propose(ctx, actionCode, payload);
                 });
                 return AiToolResult.success(answer(Objects.requireNonNull(card, "card")));
@@ -225,6 +269,21 @@ public class OrgMasterActionToolProvider implements AiToolProvider {
         }
         out.put("note", "Nothing has been added yet. The user must press Confirm on the card.");
         return out;
+    }
+
+    /** One of the four natures by name, ignoring case; anything else is refused with the four. */
+    static EmploymentNature natureOf(String value) {
+        try {
+            return EmploymentNature.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new BadInput("nature must be one of "
+                    + String.join(
+                            ", ",
+                            Arrays.stream(EmploymentNature.values())
+                                    .map(Enum::name)
+                                    .toList())
+                    + ".");
+        }
     }
 
     /** A text value, or {@code null} when absent or blank. */

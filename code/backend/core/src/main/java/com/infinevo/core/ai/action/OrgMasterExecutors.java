@@ -4,6 +4,7 @@ import static com.infinevo.core.ai.action.OrgMasterCreateExecutor.ADDRESS;
 import static com.infinevo.core.ai.action.OrgMasterCreateExecutor.CITY;
 import static com.infinevo.core.ai.action.OrgMasterCreateExecutor.CODE;
 import static com.infinevo.core.ai.action.OrgMasterCreateExecutor.NAME;
+import static com.infinevo.core.ai.action.OrgMasterCreateExecutor.NATURE;
 import static com.infinevo.core.ai.action.OrgMasterCreateExecutor.STATE;
 import static com.infinevo.core.ai.action.OrgMasterCreateExecutor.STATE_CODE;
 import static com.infinevo.core.ai.action.OrgMasterCreateExecutor.ZIP;
@@ -16,6 +17,10 @@ import com.infinevo.core.org.DepartmentService;
 import com.infinevo.core.org.DesignationRequest;
 import com.infinevo.core.org.DesignationResponse;
 import com.infinevo.core.org.DesignationService;
+import com.infinevo.core.org.EmploymentNature;
+import com.infinevo.core.org.EmploymentTypeRequest;
+import com.infinevo.core.org.EmploymentTypeResponse;
+import com.infinevo.core.org.EmploymentTypeService;
 import com.infinevo.core.org.WorkLocationRequest;
 import com.infinevo.core.org.WorkLocationResponse;
 import com.infinevo.core.org.WorkLocationService;
@@ -23,7 +28,7 @@ import java.util.List;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
 
-/** The three org master executors of W-114.28 steps 1-3, one bean each. */
+/** The org master executors: three of W-114.28 steps 1-3 and the employment type of W-125.1, one bean each. */
 final class OrgMasterExecutors {
 
     private OrgMasterExecutors() {}
@@ -148,6 +153,52 @@ final class OrgMasterExecutors {
                     text(p, ZIP),
                     "IN",
                     false,
+                    true));
+            return new Created(r.id().toString(), r.code());
+        }
+    }
+
+    /** W-125.1: adds an employment type with its nature; never the default, which only the screen moves. */
+    @Component
+    static class EmploymentType extends OrgMasterCreateExecutor {
+
+        static final String ACTION_CODE = "core.org.employment_type.create";
+
+        private final EmploymentTypeService service;
+
+        EmploymentType(EmploymentTypeService service) {
+            this.service = Objects.requireNonNull(service, "service must not be null");
+        }
+
+        @Override
+        public String actionCode() {
+            return ACTION_CODE;
+        }
+
+        @Override
+        String kind() {
+            return "employment type";
+        }
+
+        @Override
+        String screen() {
+            return "/org/employment-types";
+        }
+
+        @Override
+        List<String> names() {
+            return service.list(false).stream()
+                    .map(EmploymentTypeResponse::name)
+                    .toList();
+        }
+
+        @Override
+        Created create(JsonNode p) {
+            String nature = text(p, NATURE);
+            EmploymentTypeResponse r = service.create(new EmploymentTypeRequest(
+                    text(p, CODE),
+                    text(p, NAME),
+                    nature == null ? EmploymentNature.EMPLOYEE : EmploymentNature.valueOf(nature),
                     true));
             return new Created(r.id().toString(), r.code());
         }

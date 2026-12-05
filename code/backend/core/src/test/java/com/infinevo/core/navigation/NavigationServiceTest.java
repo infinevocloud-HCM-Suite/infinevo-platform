@@ -284,7 +284,12 @@ class NavigationServiceTest {
                         "core.tenants");
         assertThat(childKeys("core.people")).containsExactly("core.employee", "core.users");
         assertThat(childKeys("core.org"))
-                .containsExactly("core.org.departments", "core.org.designations", "core.org.locations", "core.roles");
+                .containsExactly(
+                        "core.org.departments",
+                        "core.org.designations",
+                        "core.org.locations",
+                        "core.org.employment_types",
+                        "core.roles");
         assertThat(childKeys("core.wfh"))
                 .containsExactly("core.wfh.policies", "core.wfh.allocations", "core.wfh.requests", "core.wfh.import");
         assertThat(childKeys("core.settings"))
@@ -353,7 +358,16 @@ class NavigationServiceTest {
                 .orElseThrow();
         assertThat(orgItem.children())
                 .extracting(NavigationItemResponse::key)
-                .contains("core.org.departments", "core.org.designations", "core.org.locations");
+                .contains(
+                        "core.org.departments",
+                        "core.org.designations",
+                        "core.org.locations",
+                        "core.org.employment_types");
+        // W-125.1: the employment types screen opens on /org/employment-types.
+        assertThat(orgItem.children())
+                .filteredOn(i -> "core.org.employment_types".equals(i.key()))
+                .singleElement()
+                .satisfies(i -> assertThat(i.path()).isEqualTo("/org/employment-types"));
     }
 
     // ── D-35: home path

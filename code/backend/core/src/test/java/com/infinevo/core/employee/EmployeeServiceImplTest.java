@@ -15,9 +15,10 @@ import static org.mockito.Mockito.when;
 import com.infinevo.core.employee.detail.EmployeeEmploymentRequest;
 import com.infinevo.core.employee.detail.EmployeeEmploymentResponse;
 import com.infinevo.core.employee.detail.EmployeeEmploymentService;
-import com.infinevo.core.employee.detail.EmploymentType;
 import com.infinevo.core.org.DepartmentRepository;
 import com.infinevo.core.org.DesignationRepository;
+import com.infinevo.core.org.EmploymentType;
+import com.infinevo.core.org.EmploymentTypeRepository;
 import com.infinevo.core.org.WorkLocationRepository;
 import com.infinevo.shared.identity.UserAccount;
 import com.infinevo.shared.identity.UserAccountRepository;
@@ -64,6 +65,9 @@ class EmployeeServiceImplTest {
     private UserAccountRepository userAccountRepository;
     private UserProfileSyncService userProfileSyncService;
     private EmployeeEmploymentService employmentService;
+    private EmploymentTypeRepository employmentTypeRepository;
+    private EmploymentType permanent;
+    private EmploymentType contract;
     private EmployeeLimitGuard limitGuard;
     private EmployeeServiceImpl service;
 
@@ -79,6 +83,16 @@ class EmployeeServiceImplTest {
         employmentService = mock(EmployeeEmploymentService.class);
         limitGuard = mock(EmployeeLimitGuard.class);
         when(employmentService.find(any(UUID.class))).thenReturn(Optional.empty());
+        // W-125.1: tenant A's list holds PERMANENT (the default) and CONTRACT.
+        employmentTypeRepository = mock(EmploymentTypeRepository.class);
+        permanent = employmentType("PERMANENT", true, true);
+        contract = employmentType("CONTRACT", false, true);
+        when(employmentTypeRepository.findByTenantIdAndDefaultTypeTrue(TENANT_A))
+                .thenReturn(Optional.of(permanent));
+        for (EmploymentType t : List.of(permanent, contract)) {
+            when(employmentTypeRepository.findByIdAndTenantId(t.getId(), TENANT_A))
+                    .thenReturn(Optional.of(t));
+        }
         service = new EmployeeServiceImpl(
                 repository,
                 departmentRepository,
@@ -87,6 +101,7 @@ class EmployeeServiceImplTest {
                 userAccountRepository,
                 userProfileSyncService,
                 employmentService,
+                employmentTypeRepository,
                 limitGuard);
 
         when(repository.saveAndFlush(any(Employee.class))).thenAnswer(inv -> put(inv.getArgument(0)));
@@ -129,6 +144,16 @@ class EmployeeServiceImplTest {
     @AfterEach
     void unbind() {
         TenantContext.clear();
+    }
+
+    private static EmploymentType employmentType(String code, boolean isDefault, boolean active) {
+        EmploymentType t = mock(EmploymentType.class);
+        UUID id = UUID.randomUUID();
+        when(t.getId()).thenReturn(id);
+        when(t.getCode()).thenReturn(code);
+        when(t.isDefaultType()).thenReturn(isDefault);
+        when(t.isActive()).thenReturn(active);
+        return t;
     }
 
     /** Stands in for the database default on {@code id}; Hibernate assigns it in the real thing. */
@@ -526,6 +551,7 @@ class EmployeeServiceImplTest {
                 userAccountRepository,
                 userProfileSyncService,
                 employmentService,
+                employmentTypeRepository,
                 limitGuard,
                 publisher);
         UUID id = service.create(request("E-1")).id();
@@ -562,6 +588,7 @@ class EmployeeServiceImplTest {
                 userAccountRepository,
                 userProfileSyncService,
                 employmentService,
+                employmentTypeRepository,
                 limitGuard,
                 publisher);
         UUID id = service.create(request("E-1")).id();
@@ -688,12 +715,12 @@ class EmployeeServiceImplTest {
     @Test
     @DisplayName("D-40: create writes the three terms to the Employment section, and only those")
     void createWritesTheEmploymentSection() {
-        UUID id = service.create(withTerms("E-1", EmploymentType.CONTRACT, JOINED.plusMonths(6), 30))
+        UUID id = service.create(withTerms("E-1", contract.getId(), JOINED.plusMonths(6), 30))
                 .id();
 
         ArgumentCaptor<EmployeeEmploymentRequest> sent = ArgumentCaptor.forClass(EmployeeEmploymentRequest.class);
         verify(employmentService).put(eq(id), sent.capture());
-        assertThat(sent.getValue().employmentType()).isEqualTo(EmploymentType.CONTRACT);
+        assertThat(sent.getValue().employmentTypeId()).isEqualTo(contract.getId());
         assertThat(sent.getValue().probationEndDate()).isEqualTo(JOINED.plusMonths(6));
         assertThat(sent.getValue().noticePeriodDays()).isEqualTo(30);
         assertThat(sent.getValue().timeZone()).isNull();
@@ -701,11 +728,55 @@ class EmployeeServiceImplTest {
     }
 
     @Test
-    @DisplayName("D-40: a create without any term writes no Employment section")
-    void createWithoutTermsWritesNoSection() {
+    @DisplayName("W-125.1: a create without a type stores the company default, so every new employee has a section")
+    void createWithoutTypeStoresTheDefault() {
+        UUID id = service.create(request("E-1")).id();
+
+        ArgumentCaptor<EmployeeEmploymentRequest> sent = ArgumentCaptor.forClass(EmployeeEmploymentRequest.class);
+        verify(employmentService).put(eq(id), sent.capture());
+        assertThat(sent.getValue().employmentTypeId()).isEqualTo(permanent.getId());
+        assertThat(sent.getValue().probationEndDate()).isNull();
+        assertThat(sent.getValue().noticePeriodDays()).isNull();
+    }
+
+    @Test
+    @DisplayName("W-125.1: a company with no default and no term given still writes no section")
+    void noDefaultAndNoTermsWritesNoSection() {
+        when(employmentTypeRepository.findByTenantIdAndDefaultTypeTrue(TENANT_A))
+                .thenReturn(Optional.empty());
+
         service.create(request("E-1"));
 
         verify(employmentService, never()).put(any(UUID.class), any(EmployeeEmploymentRequest.class));
+    }
+
+    @Test
+    @DisplayName("W-125.1: another tenant's type id is a 400 naming employmentTypeId; nothing is saved")
+    void otherTenantsTypeIsRefused() {
+        EmploymentType theirs = employmentType("PERMANENT", true, true);
+        UUID otherTenantsType = theirs.getId();
+        when(employmentTypeRepository.findByIdAndTenantId(otherTenantsType, TENANT_B))
+                .thenReturn(Optional.of(theirs));
+
+        assertThat(fieldErrors(() -> service.create(withTerms("E-1", otherTenantsType, null, null))))
+                .containsEntry("employmentTypeId", "No employment type " + otherTenantsType + " in this tenant");
+        assertThat(store).isEmpty();
+        verify(employmentService, never()).put(any(UUID.class), any(EmployeeEmploymentRequest.class));
+        // The AI helper's check before its card refuses it the same way.
+        assertThat(fieldErrors(() -> service.checkCreate(withTerms("E-1", otherTenantsType, null, null))))
+                .containsKey("employmentTypeId");
+    }
+
+    @Test
+    @DisplayName("W-125.1: an inactive type cannot be given to a new employee")
+    void inactiveTypeIsRefused() {
+        EmploymentType retired = employmentType("PROBATION", false, false);
+        when(employmentTypeRepository.findByIdAndTenantId(retired.getId(), TENANT_A))
+                .thenReturn(Optional.of(retired));
+
+        assertThat(fieldErrors(() -> service.create(withTerms("E-1", retired.getId(), null, null))))
+                .containsEntry("employmentTypeId", "The employment type PROBATION is inactive and cannot be assigned");
+        assertThat(store).isEmpty();
     }
 
     @Test
@@ -725,7 +796,9 @@ class EmployeeServiceImplTest {
     void termsAreIgnoredOnUpdate() {
         UUID id = service.create(request("E-1")).id();
 
-        service.update(id, withTerms("E-1", EmploymentType.INTERN, JOINED.minusDays(5), 999));
+        // The create wrote the section once, with the default; the update writes nothing more.
+        org.mockito.Mockito.clearInvocations(employmentService);
+        service.update(id, withTerms("E-1", contract.getId(), JOINED.minusDays(5), 999));
 
         verify(employmentService, never()).put(any(UUID.class), any(EmployeeEmploymentRequest.class));
     }
@@ -747,7 +820,7 @@ class EmployeeServiceImplTest {
     }
 
     private static EmployeeRequest withTerms(
-            String employeeNumber, EmploymentType type, LocalDate probationEnd, Integer noticePeriodDays) {
+            String employeeNumber, UUID type, LocalDate probationEnd, Integer noticePeriodDays) {
         return new EmployeeRequest(
                 employeeNumber,
                 "Asha",
@@ -778,6 +851,9 @@ class EmployeeServiceImplTest {
                 UUID.randomUUID(),
                 TENANT_A,
                 employeeId,
+                null,
+                null,
+                null,
                 null,
                 null,
                 null,

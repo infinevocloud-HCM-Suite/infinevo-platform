@@ -264,6 +264,8 @@ public final class AuthzTestSchema {
                     if (!tableExists(conn, "core", "letter_template")) {
                         executeResource(conn, "db/migration/core/V302__letter_templates.sql");
                     }
+                    // W-125.1: a created employee gets an Employment row with the company's default type.
+                    com.infinevo.core.employee.EmployeeTestSchema.applyEmploymentTypes(conn);
                 }
 
             } catch (Exception e) {

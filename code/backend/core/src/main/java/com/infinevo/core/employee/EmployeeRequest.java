@@ -1,7 +1,6 @@
 package com.infinevo.core.employee;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
-import com.infinevo.core.employee.detail.EmploymentType;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -33,7 +32,9 @@ import java.util.UUID;
  * @param workLocationId the work location to assign, same rules
  * @param gender one of {@link Gender} — D-40. {@code "Female"} and {@code "F"} are read as
  *     {@code FEMALE} and stored as the name; anything outside the vocabulary is a field error
- * @param employmentType D-40, <strong>create only</strong>. With the next two it is written to the
+ * @param employmentTypeId W-125.1 (was D-40's {@code employmentType}), <strong>create only</strong>: an
+ *     active type from the company's list. Null means the company default, so every new employee has
+ *     a type. With the next two it is written to the
  *     Employment section ({@code core.employee_employment}) in the create transaction. On update all
  *     three are ignored: after creation they are the section's, edited through
  *     {@code PUT /api/v1/employees/{id}/employment}, so a client that replaces the root record without
@@ -56,7 +57,7 @@ public record EmployeeRequest(
         UUID departmentId,
         UUID designationId,
         UUID workLocationId,
-        EmploymentType employmentType,
+        UUID employmentTypeId,
         LocalDate probationEndDate,
         Integer noticePeriodDays,
         String terminationReason,
@@ -85,7 +86,7 @@ public record EmployeeRequest(
             UUID departmentId,
             UUID designationId,
             UUID workLocationId,
-            EmploymentType employmentType,
+            UUID employmentTypeId,
             LocalDate probationEndDate,
             Integer noticePeriodDays) {
         this(
@@ -103,7 +104,7 @@ public record EmployeeRequest(
                 departmentId,
                 designationId,
                 workLocationId,
-                employmentType,
+                employmentTypeId,
                 probationEndDate,
                 noticePeriodDays,
                 null,

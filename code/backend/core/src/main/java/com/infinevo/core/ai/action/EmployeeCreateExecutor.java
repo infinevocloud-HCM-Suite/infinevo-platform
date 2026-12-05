@@ -8,9 +8,10 @@ import com.infinevo.core.ai.AiToolContext;
 import com.infinevo.core.employee.EmployeeRequest;
 import com.infinevo.core.employee.EmployeeResponse;
 import com.infinevo.core.employee.EmployeeService;
-import com.infinevo.core.employee.detail.EmploymentType;
 import com.infinevo.core.org.DepartmentRepository;
 import com.infinevo.core.org.DesignationRepository;
+import com.infinevo.core.org.EmploymentType;
+import com.infinevo.core.org.EmploymentTypeRepository;
 import com.infinevo.core.org.OrgMaster;
 import com.infinevo.core.org.OrgMasterRepository;
 import com.infinevo.core.org.WorkLocationRepository;
@@ -30,6 +31,10 @@ import org.springframework.stereotype.Component;
  * <p>The request is built from the stored payload with mobile, status, termination and portal fields always
  * {@code null}: they are never set from chat. The card is built from the payload, the org masters named by their
  * stored ids, and a line saying what is not set here.
+ *
+ * <p>W-125.1: the payload holds {@code employmentTypeId}, and the card names the type. A pending intent stored before
+ * W-125.1 holds the old six-value code under {@code employmentType}; it is read by code within the company's list, so
+ * it still confirms.
  */
 @Component
 public class EmployeeCreateExecutor implements AiActionExecutor {
@@ -46,7 +51,11 @@ public class EmployeeCreateExecutor implements AiActionExecutor {
     static final String DEPARTMENT_ID = "departmentId";
     static final String DESIGNATION_ID = "designationId";
     static final String LOCATION_ID = "workLocationId";
-    static final String EMPLOYMENT_TYPE = "employmentType";
+    static final String EMPLOYMENT_TYPE_ID = "employmentTypeId";
+
+    /** The code a payload written before W-125.1 holds. Read, never written. */
+    static final String LEGACY_EMPLOYMENT_TYPE = "employmentType";
+
     static final String PROBATION_END = "probationEndDate";
     static final String NOTICE_DAYS = "noticePeriodDays";
 
@@ -60,16 +69,19 @@ public class EmployeeCreateExecutor implements AiActionExecutor {
     private final DepartmentRepository departments;
     private final DesignationRepository designations;
     private final WorkLocationRepository locations;
+    private final EmploymentTypeRepository employmentTypes;
 
     EmployeeCreateExecutor(
             EmployeeService employeeService,
             DepartmentRepository departments,
             DesignationRepository designations,
-            WorkLocationRepository locations) {
+            WorkLocationRepository locations,
+            EmploymentTypeRepository employmentTypes) {
         this.employeeService = Objects.requireNonNull(employeeService, "employeeService must not be null");
         this.departments = Objects.requireNonNull(departments, "departments must not be null");
         this.designations = Objects.requireNonNull(designations, "designations must not be null");
         this.locations = Objects.requireNonNull(locations, "locations must not be null");
+        this.employmentTypes = Objects.requireNonNull(employmentTypes, "employmentTypes must not be null");
     }
 
     @Override
@@ -90,7 +102,11 @@ public class EmployeeCreateExecutor implements AiActionExecutor {
 
     /** The request the screen would send, with every field chat may not set left null. */
     static EmployeeRequest request(JsonNode p) {
-        String type = text(p, EMPLOYMENT_TYPE);
+        return request(p, uuid(p, EMPLOYMENT_TYPE_ID));
+    }
+
+    /** {@link #request(JsonNode)} with the type given — the one an old payload's code resolved to. */
+    static EmployeeRequest request(JsonNode p, UUID employmentTypeId) {
         String notice = text(p, NOTICE_DAYS);
         return new EmployeeRequest(
                 text(p, NUMBER),
@@ -107,7 +123,7 @@ public class EmployeeCreateExecutor implements AiActionExecutor {
                 uuid(p, DEPARTMENT_ID),
                 uuid(p, DESIGNATION_ID),
                 uuid(p, LOCATION_ID),
-                type == null ? null : EmploymentType.valueOf(type),
+                employmentTypeId,
                 date(p, PROBATION_END),
                 notice == null ? null : Integer.valueOf(notice),
                 null,
@@ -135,8 +151,8 @@ public class EmployeeCreateExecutor implements AiActionExecutor {
                 r.workLocationId() == null ? null : r.workLocationId().toString());
         put(
                 p,
-                EMPLOYMENT_TYPE,
-                r.employmentType() == null ? null : r.employmentType().name());
+                EMPLOYMENT_TYPE_ID,
+                r.employmentTypeId() == null ? null : r.employmentTypeId().toString());
         put(
                 p,
                 PROBATION_END,
@@ -161,7 +177,7 @@ public class EmployeeCreateExecutor implements AiActionExecutor {
         fields.add(field("Department", name(departments, ctx, uuid(payload, DEPARTMENT_ID))));
         fields.add(field("Designation", name(designations, ctx, uuid(payload, DESIGNATION_ID))));
         fields.add(field("Work location", name(locations, ctx, uuid(payload, LOCATION_ID))));
-        fields.add(field("Employment type", text(payload, EMPLOYMENT_TYPE)));
+        fields.add(field("Employment type", employmentTypeName(ctx, payload)));
         fields.add(field("Probation end date", text(payload, PROBATION_END)));
         fields.add(field("Notice period (days)", text(payload, NOTICE_DAYS)));
         fields.add(new AiActionField("Not set here", NOT_SET_HERE));
@@ -176,7 +192,7 @@ public class EmployeeCreateExecutor implements AiActionExecutor {
     public JsonNode execute(AiToolContext ctx, JsonNode payload) {
         EmployeeResponse created;
         try {
-            created = employeeService.create(request(payload));
+            created = employeeService.create(request(payload, employmentTypeId(ctx, payload)));
         } catch (EmployeeService.ValidationException e) {
             throw new IllegalArgumentException(reasons(e));
         } catch (EmployeeService.DuplicateEmployeeNumberException | EmployeeService.EmployeeLimitReachedException e) {
@@ -195,6 +211,41 @@ public class EmployeeCreateExecutor implements AiActionExecutor {
             return "The employee details were not valid.";
         }
         return String.join("; ", new TreeMap<>(e.fieldErrors()).values());
+    }
+
+    /**
+     * The type id the payload names: {@code employmentTypeId}, or for an intent stored before W-125.1 the type whose
+     * code is the old {@code employmentType}. An old code the company no longer has is refused with a sentence.
+     */
+    private UUID employmentTypeId(AiToolContext ctx, JsonNode payload) {
+        UUID id = uuid(payload, EMPLOYMENT_TYPE_ID);
+        String code = text(payload, LEGACY_EMPLOYMENT_TYPE);
+        if (id != null || code == null) {
+            return id;
+        }
+        return employmentTypes
+                .findByTenantIdAndCode(ctx.tenantId(), code.trim())
+                .map(EmploymentType::getId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "The employment type " + code + " is not in this company's list. Propose the employee again."));
+    }
+
+    /** The card's line: the type's name, or for an old payload its stored code. */
+    private String employmentTypeName(AiToolContext ctx, JsonNode payload) {
+        UUID id = uuid(payload, EMPLOYMENT_TYPE_ID);
+        if (id == null) {
+            String code = text(payload, LEGACY_EMPLOYMENT_TYPE);
+            return code == null
+                    ? null
+                    : employmentTypes
+                            .findByTenantIdAndCode(ctx.tenantId(), code.trim())
+                            .map(OrgMaster::getName)
+                            .orElse(code);
+        }
+        return employmentTypes
+                .findByIdAndTenantId(id, ctx.tenantId())
+                .map(t -> t.isDefaultType() ? t.getName() + " (company default)" : t.getName())
+                .orElse(null);
     }
 
     private static <T extends OrgMaster> String name(OrgMasterRepository<T> repo, AiToolContext ctx, UUID id) {

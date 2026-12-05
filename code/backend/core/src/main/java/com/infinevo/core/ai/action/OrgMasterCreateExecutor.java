@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.infinevo.core.ai.AiActionField;
 import com.infinevo.core.ai.AiToolContext;
+import com.infinevo.core.org.EmploymentNature;
+import com.infinevo.core.org.EmploymentTypeService;
 import com.infinevo.core.org.OrgMasterService;
 import com.infinevo.core.org.WorkLocationService;
 import java.util.ArrayList;
@@ -12,7 +14,8 @@ import java.util.List;
 import java.util.TreeMap;
 
 /**
- * Adds a department, designation or work location the AI helper proposed (W-114.28 steps 1-3). Confirm calls the
+ * Adds a department, designation, work location (W-114.28 steps 1-3) or employment type (W-125.1) the AI helper
+ * proposed. Confirm calls the
  * {@code create} the screen's endpoint calls ({@code org/DepartmentController.java:40-46} and its two siblings), so a
  * code taken in the meantime is refused with the service's words. One subclass per list, each a bean with its own
  * action code; all three need {@code core.org.manage}, the endpoints' action.
@@ -26,6 +29,7 @@ abstract class OrgMasterCreateExecutor implements AiActionExecutor {
     static final String STATE = "state";
     static final String STATE_CODE = "stateCode";
     static final String ZIP = "zipCode";
+    static final String NATURE = "nature";
     static final String NONE = "(none)";
 
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
@@ -60,6 +64,13 @@ abstract class OrgMasterCreateExecutor implements AiActionExecutor {
         List<AiActionField> fields = new ArrayList<>();
         fields.add(field("Code", text(payload, CODE)));
         fields.add(field("Name", text(payload, NAME)));
+        if (payload != null && payload.has(NATURE)) {
+            // W-125.1: the nature in words, never the bare enum name.
+            String nature = text(payload, NATURE);
+            fields.add(field(
+                    "Nature",
+                    nature == null ? null : EmploymentNature.valueOf(nature).inWords()));
+        }
         for (String[] f : new String[][] {
             {"Address", ADDRESS}, {"City", CITY}, {"State", STATE}, {"State code", STATE_CODE}, {"PIN code", ZIP}
         }) {
@@ -83,7 +94,9 @@ abstract class OrgMasterCreateExecutor implements AiActionExecutor {
             created = create(payload);
         } catch (OrgMasterService.ValidationException e) {
             throw new IllegalArgumentException(reasons(e));
-        } catch (OrgMasterService.DuplicateCodeException | WorkLocationService.FilingAddressAlreadySetException e) {
+        } catch (OrgMasterService.DuplicateCodeException
+                | WorkLocationService.FilingAddressAlreadySetException
+                | EmploymentTypeService.DefaultTypeException e) {
             throw new IllegalStateException(e.getMessage());
         }
         ObjectNode result = NODES.objectNode();

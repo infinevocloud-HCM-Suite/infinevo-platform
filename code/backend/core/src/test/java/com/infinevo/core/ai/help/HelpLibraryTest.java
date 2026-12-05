@@ -32,11 +32,11 @@ class HelpLibraryTest {
             "");
 
     @Test
-    @DisplayName("the shipped library loads: 60 articles, each id its file name, six sub-routes")
+    @DisplayName("the shipped library loads: 61 articles, each id its file name, six sub-routes")
     void loadsShippedArticles() {
         HelpLibrary library = new HelpLibrary();
 
-        assertThat(library.all()).hasSize(60);
+        assertThat(library.all()).hasSize(61);
         assertThat(library.all()).extracting(HelpArticle::id).contains("leave-types", "apply-leave", "run-payroll");
         assertThat(library.subRoutes())
                 .containsOnlyKeys(
@@ -60,7 +60,9 @@ class HelpLibraryTest {
                         "/payroll/settings/professional-tax",
                         // W-103.6: the record-an-exit form and the Resignation tab.
                         "/hrms/exits/new",
-                        "/me/exit");
+                        "/me/exit",
+                        // W-125.1: the new employment type form.
+                        "/org/employment-types/new");
         assertThat(library.all()).allSatisfy(a -> {
             assertThat(a.body().length()).isLessThanOrEqualTo(HelpLibrary.MAX_BODY);
             assertThat(a.roles()).isNotEmpty();

@@ -15,6 +15,9 @@ import com.infinevo.core.employee.Employee;
 import com.infinevo.core.employee.EmployeeRepository;
 import com.infinevo.core.employee.EmployeeResponse;
 import com.infinevo.core.employee.EmployeeService;
+import com.infinevo.core.org.EmploymentNature;
+import com.infinevo.core.org.EmploymentType;
+import com.infinevo.core.org.EmploymentTypeRepository;
 import com.infinevo.shared.authz.PermissionDeniedException;
 import com.infinevo.shared.authz.PermissionService;
 import com.infinevo.shared.tenant.TenantContext;
@@ -67,6 +70,11 @@ class EmployeeDetailServiceTest {
     private List<EmployeePersonal> personalStore;
     private List<EmployeeIdentification> identificationStore;
     private List<EmployeeBank> bankStore;
+    private List<EmployeeEmployment> employmentStore;
+
+    private EmploymentTypeRepository employmentTypes;
+    private EmploymentType permanent;
+    private EmploymentType contract;
 
     @BeforeEach
     void setUp() {
@@ -128,8 +136,16 @@ class EmployeeDetailServiceTest {
                                     && !employeeId.equals(row.getEmployee().getId()));
                 });
         identificationService = new EmployeeIdentificationServiceImpl(idRepo, employees);
+        // W-125.1: tenant A's list holds PERMANENT and CONTRACT; tenant B's PERMANENT is another row.
+        employmentTypes = mock(EmploymentTypeRepository.class);
+        permanent = employmentType("PERMANENT", "Permanent", EmploymentNature.EMPLOYEE, true);
+        contract = employmentType("CONTRACT", "Contract", EmploymentNature.EMPLOYEE, true);
+        for (EmploymentType t : List.of(permanent, contract)) {
+            when(employmentTypes.findByIdAndTenantId(t.getId(), TENANT_A)).thenReturn(Optional.of(t));
+        }
+        employmentStore = new ArrayList<>();
         employmentService = new EmployeeEmploymentServiceImpl(
-                store(EmployeeEmploymentRepository.class, new ArrayList<>()), employees);
+                store(EmployeeEmploymentRepository.class, employmentStore), employees, employmentTypes);
         bankService = new EmployeeBankServiceImpl(store(EmployeeBankRepository.class, bankStore), employees);
 
         TenantContext.set(TENANT_A);
@@ -170,6 +186,18 @@ class EmployeeDetailServiceTest {
                             .findFirst();
                 });
         return repository;
+    }
+
+    /** A persisted employment type of the company's list. */
+    private static EmploymentType employmentType(String code, String name, EmploymentNature nature, boolean active) {
+        EmploymentType t = mock(EmploymentType.class);
+        UUID id = UUID.randomUUID();
+        when(t.getId()).thenReturn(id);
+        when(t.getCode()).thenReturn(code);
+        when(t.getName()).thenReturn(name);
+        when(t.getNature()).thenReturn(nature);
+        when(t.isActive()).thenReturn(active);
+        return t;
     }
 
     /** A persisted employee, as the tenant-scoped finder would return one. */
@@ -662,8 +690,8 @@ class EmployeeDetailServiceTest {
                     .containsEntry("probationEndDate", "probationEndDate cannot precede dateOfJoining");
 
             EmployeeEmploymentResponse saved =
-                    employmentService.put(EMPLOYEE_A, withTerms(EmploymentType.PERMANENT, joined.plusMonths(6), 60));
-            assertThat(saved.employmentType()).isEqualTo(EmploymentType.PERMANENT);
+                    employmentService.put(EMPLOYEE_A, withTerms(permanent.getId(), joined.plusMonths(6), 60));
+            assertThat(saved.employmentTypeId()).isEqualTo(permanent.getId());
             assertThat(saved.probationEndDate()).isEqualTo(joined.plusMonths(6));
             assertThat(saved.noticePeriodDays()).isEqualTo(60);
         }
@@ -671,12 +699,13 @@ class EmployeeDetailServiceTest {
         @Test
         @DisplayName("D-40: the six-field request still compiles and clears the three terms — PUT replaces")
         void legacyShapeClearsTheTerms() {
-            employmentService.put(EMPLOYEE_A, withTerms(EmploymentType.CONTRACT, null, 30));
+            employmentService.put(EMPLOYEE_A, withTerms(contract.getId(), null, 30));
 
             EmployeeEmploymentResponse replaced =
                     employmentService.put(EMPLOYEE_A, employmentRequest(LocalTime.of(9, 0), LocalTime.of(18, 0)));
 
-            assertThat(replaced.employmentType()).isNull();
+            assertThat(replaced.employmentTypeId()).isNull();
+            assertThat(replaced.employmentTypeCode()).isNull();
             assertThat(replaced.noticePeriodDays()).isNull();
         }
 
@@ -684,7 +713,54 @@ class EmployeeDetailServiceTest {
             return new EmployeeEmploymentRequest(null, null, zone, null, null, null);
         }
 
-        private EmployeeEmploymentRequest withTerms(EmploymentType type, LocalDate probationEnd, Integer notice) {
+        @Test
+        @DisplayName("W-125.1: the type is stored by id, its code goes to the old column, the response names it")
+        void typeIsStoredByIdAndCode() {
+            EmployeeEmploymentResponse saved =
+                    employmentService.put(EMPLOYEE_A, withTerms(contract.getId(), null, null));
+
+            assertThat(saved.employmentTypeId()).isEqualTo(contract.getId());
+            assertThat(saved.employmentTypeCode()).isEqualTo("CONTRACT");
+            assertThat(saved.employmentTypeName()).isEqualTo("Contract");
+            assertThat(saved.employmentTypeNature()).isEqualTo(EmploymentNature.EMPLOYEE);
+            assertThat(employmentStore).singleElement().satisfies(row -> {
+                assertThat(row.getEmploymentType()).isSameAs(contract);
+                assertThat(row.getEmploymentTypeCode()).isEqualTo("CONTRACT");
+            });
+        }
+
+        @Test
+        @DisplayName("W-125.1: another tenant's type id is a 400 naming employmentTypeId; nothing is written")
+        void otherTenantsTypeIsRefused() {
+            UUID tenantBType = UUID.randomUUID();
+            EmploymentType theirs = employmentType("PERMANENT", "Permanent", EmploymentNature.EMPLOYEE, true);
+            when(employmentTypes.findByIdAndTenantId(tenantBType, TENANT_B)).thenReturn(Optional.of(theirs));
+
+            assertThat(fieldErrors(() -> employmentService.put(EMPLOYEE_A, withTerms(tenantBType, null, null))))
+                    .containsEntry("employmentTypeId", "No employment type " + tenantBType + " in this tenant");
+            assertThat(employmentStore).isEmpty();
+        }
+
+        @Test
+        @DisplayName("W-125.1: an inactive type cannot be newly assigned, but the employee who holds it keeps it")
+        void inactiveTypeOnlyForItsHolder() {
+            EmploymentType retired = employmentType("PROBATION", "Probation", EmploymentNature.EMPLOYEE, true);
+            when(employmentTypes.findByIdAndTenantId(retired.getId(), TENANT_A)).thenReturn(Optional.of(retired));
+            employmentService.put(EMPLOYEE_A, withTerms(retired.getId(), null, null));
+            when(retired.isActive()).thenReturn(false);
+
+            // EMPLOYEE_A holds it: an edit of the rest of the section still saves.
+            assertThat(employmentService
+                            .put(EMPLOYEE_A, withTerms(retired.getId(), null, 45))
+                            .noticePeriodDays())
+                    .isEqualTo(45);
+            // EMPLOYEE_C does not: refused.
+            assertThat(fieldErrors(() -> employmentService.put(EMPLOYEE_C, withTerms(retired.getId(), null, null))))
+                    .containsEntry(
+                            "employmentTypeId", "The employment type PROBATION is inactive and cannot be assigned");
+        }
+
+        private EmployeeEmploymentRequest withTerms(UUID type, LocalDate probationEnd, Integer notice) {
             return new EmployeeEmploymentRequest(null, null, null, null, null, null, type, probationEnd, notice);
         }
     }

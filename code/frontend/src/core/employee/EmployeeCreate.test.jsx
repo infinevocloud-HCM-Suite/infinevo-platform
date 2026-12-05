@@ -13,6 +13,7 @@ import {
 import employeeReducer from './employeeSlice.js';
 import { employeeService } from './employeeService.js';
 import { orgMasterService } from './orgMasterService.js';
+import { employmentTypeService } from '../org/employmentTypeService.js';
 import { roleService } from '../approvals/roleService.js';
 import { employeeInvitationService } from '../invitation/employeeInvitationService.js';
 import * as useCanModule from '@shell/screens';
@@ -38,6 +39,16 @@ vi.mock('./orgMasterService.js', () => ({
     all: vi.fn(),
   },
 }));
+
+vi.mock('../org/employmentTypeService.js', async () => {
+  const actual = await vi.importActual('../org/employmentTypeService.js');
+  return {
+    ...actual,
+    employmentTypeService: {
+      list: vi.fn(),
+    },
+  };
+});
 
 vi.mock('../approvals/roleService.js', () => ({
   roleService: {
@@ -73,6 +84,13 @@ const MASTERS = {
     workLocations: [{ id: 'loc-1', name: 'Pune' }],
   },
 };
+
+/** The company's active types as GET /v1/employment-types?activeOnly=true returns them (W-125.1). */
+const EMPLOYMENT_TYPES = [
+  { id: 'et-permanent', code: 'PERMANENT', name: 'Permanent', nature: 'EMPLOYEE', defaultType: true, active: true },
+  { id: 'et-contract', code: 'CONTRACT', name: 'Contract', nature: 'EMPLOYEE', defaultType: false, active: true },
+  { id: 'et-consultant', code: 'CONSULTANT', name: 'Consultant', nature: 'NON_EMPLOYEE', defaultType: false, active: true },
+];
 
 function renderWithStore(ui) {
   const store = configureStore({
@@ -134,7 +152,7 @@ const VALID = {
   designationId: 'des-1',
   workLocationId: 'loc-1',
   portalEnabled: true,
-  employmentType: null,
+  employmentTypeId: null,
   probationEndDate: null,
   noticePeriodDays: null,
 };
@@ -143,6 +161,7 @@ describe('EmployeeCreate component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     orgMasterService.all.mockResolvedValue(MASTERS);
+    employmentTypeService.list.mockResolvedValue(EMPLOYMENT_TYPES);
     roleService.list.mockResolvedValue(ROLES);
     vi.spyOn(useCanModule, 'useCan').mockImplementation((code) => code === 'core.role.assign');
   });
@@ -204,7 +223,7 @@ describe('EmployeeCreate component', () => {
     expect(employeeService.create).not.toHaveBeenCalled();
   });
 
-  it('offers the four gender values and the six employment types in More', async () => {
+  it('offers the four gender values in More', async () => {
     renderWithStore(<EmployeeCreate />);
     fireEvent.click(screen.getByText('More'));
     await waitFor(() => expect(document.getElementById('select-gender')).toBeTruthy());
@@ -216,6 +235,38 @@ describe('EmployeeCreate component', () => {
       );
       expect(titles).toEqual(['Male', 'Female', 'Other', 'Prefer not to say']);
     });
+  });
+
+  it('W-125.1: loads the active employment types and preselects the company default, Permanent', async () => {
+    renderWithStore(<EmployeeCreate />);
+    await waitFor(() => expect(employmentTypeService.list).toHaveBeenCalledWith(true));
+
+    fireEvent.click(screen.getByText('More'));
+    await waitFor(() => expect(screen.getByTitle('Permanent')).toBeDefined());
+
+    fireEvent.mouseDown(document.getElementById('select-employmentType'));
+    await waitFor(() => {
+      const titles = Array.from(document.querySelectorAll('.ant-select-item-option')).map((el) =>
+        el.getAttribute('title')
+      );
+      expect(titles).toEqual(['Permanent', 'Contract', 'Consultant']);
+    });
+  });
+
+  it('W-125.1: sends the default type id when HR leaves the type alone', async () => {
+    employeeService.create.mockResolvedValueOnce({ id: 'new-emp-102', employeeNumber: 'EMP001' });
+    renderWithStore(<EmployeeCreate />);
+    await waitFor(() => expect(employmentTypeService.list).toHaveBeenCalled());
+    fillRequired();
+
+    fireEvent.click(screen.getByRole('button', { name: /create employee/i }));
+
+    await waitFor(() =>
+      expect(employeeService.create).toHaveBeenCalledWith(
+        expect.objectContaining({ employmentTypeId: 'et-permanent' })
+      )
+    );
+    expect(employeeService.create.mock.calls[0][0]).not.toHaveProperty('employmentType');
   });
 
   it('submits the required fields plus the More fields and navigates to the new employee', async () => {
@@ -259,7 +310,7 @@ describe('EmployeeCreate component', () => {
           departmentId: 'dep-1',
           designationId: 'des-1',
           workLocationId: 'loc-1',
-          employmentType: 'CONTRACT',
+          employmentTypeId: 'et-contract',
           noticePeriodDays: 30,
           probationEndDate: null,
           gender: null,
@@ -544,7 +595,7 @@ describe('toCreatePayload', () => {
       middleName: '   ',
       mobile: ' 98765 ',
       gender: 'UNDISCLOSED',
-      employmentType: 'PERMANENT',
+      employmentTypeId: 'et-permanent',
       probationEndDate: '2026-10-01',
       noticePeriodDays: 60,
     });
@@ -563,7 +614,7 @@ describe('toCreatePayload', () => {
       designationId: 'des-1',
       workLocationId: 'loc-1',
       portalEnabled: true,
-      employmentType: 'PERMANENT',
+      employmentTypeId: 'et-permanent',
       probationEndDate: '2026-10-01',
       noticePeriodDays: 60,
     });
@@ -571,7 +622,7 @@ describe('toCreatePayload', () => {
 
   it('sends null for the terms when More was left empty', () => {
     const payload = toCreatePayload(VALID);
-    expect(payload.employmentType).toBeNull();
+    expect(payload.employmentTypeId).toBeNull();
     expect(payload.probationEndDate).toBeNull();
     expect(payload.noticePeriodDays).toBeNull();
   });

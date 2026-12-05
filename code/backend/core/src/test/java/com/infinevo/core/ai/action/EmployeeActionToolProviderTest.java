@@ -23,6 +23,8 @@ import com.infinevo.core.employee.EmployeeService;
 import com.infinevo.core.org.Department;
 import com.infinevo.core.org.DepartmentRepository;
 import com.infinevo.core.org.DesignationRepository;
+import com.infinevo.core.org.EmploymentType;
+import com.infinevo.core.org.EmploymentTypeRepository;
 import com.infinevo.core.org.WorkLocationRepository;
 import com.infinevo.shared.audit.AuditWriter;
 import com.infinevo.shared.authz.PermissionService;
@@ -61,6 +63,11 @@ class EmployeeActionToolProviderTest {
 
     private EmployeeService employeeService;
     private DepartmentRepository departments;
+    private EmploymentTypeRepository employmentTypes;
+    private EmploymentType permanent;
+    private EmploymentType fixedTerm;
+    private EmploymentType contract;
+    private EmployeeCreateExecutor executor;
     private AiTool tool;
     private AiToolContext ctx;
     private AiChatTurn turn;
@@ -77,6 +84,18 @@ class EmployeeActionToolProviderTest {
         Department hr = department("HR", "Human Resources");
         when(departments.findByTenantIdAndActiveTrueOrderByCodeAsc(tenantId)).thenReturn(List.of(finance, hr));
         when(departments.findByIdAndTenantId(finance.getId(), tenantId)).thenReturn(Optional.of(finance));
+        // W-125.1: three of the company's employment types; Permanent is the default.
+        employmentTypes = mock(EmploymentTypeRepository.class);
+        permanent = employmentType("PERMANENT", "Permanent", true);
+        fixedTerm = employmentType("FIXED_TERM", "Fixed-term", false);
+        contract = employmentType("CONTRACT", "Contract", false);
+        when(employmentTypes.findByTenantIdAndActiveTrueOrderByCodeAsc(tenantId))
+                .thenReturn(List.of(contract, fixedTerm, permanent));
+        when(employmentTypes.findByTenantIdAndDefaultTypeTrue(tenantId)).thenReturn(Optional.of(permanent));
+        for (EmploymentType t : List.of(permanent, fixedTerm, contract)) {
+            when(employmentTypes.findByIdAndTenantId(t.getId(), tenantId)).thenReturn(Optional.of(t));
+            when(employmentTypes.findByTenantIdAndCode(tenantId, t.getCode())).thenReturn(Optional.of(t));
+        }
 
         AiActionIntentRepository intents = mock(AiActionIntentRepository.class);
         when(intents.save(any(AiActionIntent.class))).thenAnswer(inv -> {
@@ -89,7 +108,9 @@ class EmployeeActionToolProviderTest {
         });
         AiActionServiceImpl actions = new AiActionServiceImpl(
                 intents,
-                List.of(new EmployeeCreateExecutor(employeeService, departments, designations, locations)),
+                List.of(
+                        executor = new EmployeeCreateExecutor(
+                                employeeService, departments, designations, locations, employmentTypes)),
                 mock(AiAccessGate.class),
                 mock(PermissionService.class),
                 mock(EntitlementService.class),
@@ -102,6 +123,7 @@ class EmployeeActionToolProviderTest {
                         departments,
                         designations,
                         locations,
+                        employmentTypes,
                         actions,
                         TransactionOperations.withoutTransaction())
                 .tools()
@@ -123,6 +145,17 @@ class EmployeeActionToolProviderTest {
         when(d.getCode()).thenReturn(code);
         when(d.getName()).thenReturn(name);
         return d;
+    }
+
+    private EmploymentType employmentType(String code, String name, boolean isDefault) {
+        EmploymentType t = mock(EmploymentType.class);
+        UUID id = UUID.randomUUID();
+        when(t.getId()).thenReturn(id);
+        when(t.getCode()).thenReturn(code);
+        when(t.getName()).thenReturn(name);
+        when(t.isDefaultType()).thenReturn(isDefault);
+        when(t.isActive()).thenReturn(true);
+        return t;
     }
 
     private AiToolResult run(String input) throws Exception {
@@ -263,5 +296,79 @@ class EmployeeActionToolProviderTest {
         assertThat(rebuilt.status()).isNull();
         assertThat(rebuilt.portalEnabled()).isNull();
         assertThat(rebuilt.employeeNumber()).isEqualTo("E-207");
+    }
+
+    @Test
+    @DisplayName("W-125.1: \"Fixed term\" resolves by name to Fixed-term; the payload holds its id; the card names it")
+    void employmentType_byName() throws Exception {
+        AiToolResult result = run("{" + PRIYA + ",\"employmentType\":\"Fixed term\"}");
+
+        assertThat(result.ok()).isTrue();
+        assertThat(UUID_TEXT.matcher(result.data().toString()).find()).isFalse();
+        assertThat(result.data().toString()).contains("Fixed-term");
+        assertThat(stored.get(0).getPayload().path("employmentTypeId").asText())
+                .isEqualTo(fixedTerm.getId().toString());
+        assertThat(stored.get(0).getPayload().has("employmentType")).isFalse();
+
+        // By its code too.
+        nextMessage();
+        assertThat(run("{\"employeeNumber\":\"E-208\",\"firstName\":\"Ravi\",\"dateOfJoining\":\"2026-12-01\","
+                                + "\"employmentType\":\"contract\"}")
+                        .ok())
+                .isTrue();
+        assertThat(stored.get(1).getPayload().path("employmentTypeId").asText())
+                .isEqualTo(contract.getId().toString());
+    }
+
+    @Test
+    @DisplayName("W-125.1: an unknown type lists the company's names; no intent")
+    void employmentType_unknown() throws Exception {
+        AiToolResult result = run("{" + PRIYA + ",\"employmentType\":\"Freelancer\"}");
+
+        assertThat(result.ok()).isFalse();
+        assertThat(result.error()).contains("Freelancer").contains("Permanent").contains("Fixed-term");
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    @DisplayName("W-125.1: no type given: the company default goes in the payload and on the card")
+    void employmentType_defaultOnTheCard() throws Exception {
+        AiToolResult result = run("{" + PRIYA + "}");
+
+        assertThat(result.ok()).isTrue();
+        assertThat(result.data().toString()).contains("Permanent (company default)");
+        assertThat(stored.get(0).getPayload().path("employmentTypeId").asText())
+                .isEqualTo(permanent.getId().toString());
+        ArgumentCaptor<EmployeeRequest> checked = ArgumentCaptor.forClass(EmployeeRequest.class);
+        verify(employeeService).checkCreate(checked.capture());
+        assertThat(checked.getValue().employmentTypeId()).isEqualTo(permanent.getId());
+    }
+
+    @Test
+    @DisplayName(
+            "W-125.1: a pending intent stored before W-125.1 holds a code; its card names it and Confirm reads it by code")
+    void employmentType_oldCodePayloadStillConfirms() throws Exception {
+        JsonNode old =
+                json.readTree("{\"employeeNumber\":\"E-300\",\"firstName\":\"Old\",\"dateOfJoining\":\"2026-12-01\","
+                        + "\"employmentType\":\"CONTRACT\",\"probationEndDate\":null,\"noticePeriodDays\":null}");
+        com.infinevo.core.employee.EmployeeResponse created = mock(com.infinevo.core.employee.EmployeeResponse.class);
+        when(created.id()).thenReturn(UUID.randomUUID());
+        when(created.employeeNumber()).thenReturn("E-300");
+        when(employeeService.create(any(EmployeeRequest.class))).thenReturn(created);
+
+        assertThat(executor.describe(ctx, old).fields()).anySatisfy(field -> {
+            assertThat(field.label()).isEqualTo("Employment type");
+            assertThat(field.value()).isEqualTo("Contract");
+        });
+        executor.execute(ctx, old);
+
+        ArgumentCaptor<EmployeeRequest> sent = ArgumentCaptor.forClass(EmployeeRequest.class);
+        verify(employeeService).create(sent.capture());
+        assertThat(sent.getValue().employmentTypeId()).isEqualTo(contract.getId());
+    }
+
+    private void nextMessage() {
+        turn.close();
+        turn = AiChatTurns.open(tenantId, userId, UUID.randomUUID());
     }
 }

@@ -3,6 +3,7 @@ package com.infinevo.core.employee.detail;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.UUID;
 
 /**
  * What a client may say about an employee's working arrangement (W-13.2, spec section 4).
@@ -25,7 +26,9 @@ import java.time.LocalTime;
  * @param shiftEndTime the same, and it must be after {@code shiftStartTime} when both are given
  * @param timeZone an IANA zone id {@link java.time.ZoneId#of} knows, such as {@code Asia/Kolkata}
  *     (D-41); free text is refused
- * @param employmentType D-40, {@link EmploymentType}
+ * @param employmentTypeId W-125.1: an active type from the company's list
+ *     ({@code GET /api/v1/employment-types?activeOnly=true}); one of another company is refused as a
+ *     field error. The type the employee already holds stays allowed after it is made inactive
  * @param probationEndDate D-40; not before the employee's {@code dateOfJoining}
  * @param noticePeriodDays D-40; 0 to 365
  */
@@ -36,7 +39,7 @@ public record EmployeeEmploymentRequest(
         LocalTime shiftStartTime,
         LocalTime shiftEndTime,
         String note,
-        EmploymentType employmentType,
+        UUID employmentTypeId,
         LocalDate probationEndDate,
         Integer noticePeriodDays) {
 

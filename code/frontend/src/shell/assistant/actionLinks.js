@@ -25,6 +25,7 @@ const LINKS = {
   'core.org.department.create': listOnce('id', '/org/departments'),
   'core.org.designation.create': listOnce('id', '/org/designations'),
   'core.org.location.create': listOnce('id', '/org/work-locations'),
+  'core.org.employment_type.create': listOnce('id', '/org/employment-types'),
   'core.holiday.add': (result) =>
     result.calendarId ? '/holidays/' + encodeURIComponent(result.calendarId) : null,
   'core.user.invite': listOnce('email', '/users'),
@@ -66,6 +67,7 @@ const LABELS = {
   'core.org.department.create': 'Open departments',
   'core.org.designation.create': 'Open designations',
   'core.org.location.create': 'Open work locations',
+  'core.org.employment_type.create': 'Open employment types',
   'core.holiday.add': 'Open the holiday calendar',
   'core.user.invite': 'Open users and invitations',
   'payroll.bank_file_template.create': 'Open bank file templates',

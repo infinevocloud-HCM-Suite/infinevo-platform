@@ -93,6 +93,7 @@ class NavigationCatalogueValidatorTest {
                 "/api/v1/departments",
                 "/api/v1/designations",
                 "/api/v1/work-locations",
+                "/api/v1/employment-types",
                 "/api/v1/roles",
                 "/api/v1/audit",
                 "/api/v1/holiday-calendars",

@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { Formik, Form as FormikForm } from 'formik';
+import { Formik, Form as FormikForm, useFormikContext } from 'formik';
 import * as Yup from 'yup';
 import dayjs from 'dayjs';
 import {
@@ -26,12 +26,12 @@ import { SaveOutlined } from '@ant-design/icons';
 import { useCan } from '@shell/screens';
 import { employeeService } from './employeeService.js';
 import { orgMasterService } from './orgMasterService.js';
+import { employmentTypeService, employmentTypeOptions } from '../org/employmentTypeService.js';
 import { setMasters } from './employeeSlice.js';
 import { roleService } from '../approvals/roleService.js';
 import { employeeInvitationService } from '../invitation/employeeInvitationService.js';
 import {
   GENDER_OPTIONS,
-  EMPLOYMENT_TYPE_OPTIONS,
   NOTICE_PERIOD_MIN,
   NOTICE_PERIOD_MAX,
 } from './sectionFields.js';
@@ -50,7 +50,7 @@ export const MORE_FIELDS = [
   'middleName',
   'gender',
   'mobile',
-  'employmentType',
+  'employmentTypeId',
   'probationEndDate',
   'noticePeriodDays',
   'status',
@@ -77,7 +77,7 @@ export const employeeSchema = Yup.object().shape({
   middleName: Yup.string().nullable(),
   gender: Yup.string().nullable(),
   mobile: Yup.string().nullable(),
-  employmentType: Yup.string().nullable(),
+  employmentTypeId: Yup.string().nullable(),
   probationEndDate: Yup.string()
     .nullable()
     .test(
@@ -120,7 +120,8 @@ export function toCreatePayload(values) {
     designationId: values.designationId || null,
     workLocationId: values.workLocationId || null,
     portalEnabled: values.portalEnabled,
-    employmentType: values.employmentType || null,
+    // W-125.1: left empty, the server stores the company default.
+    employmentTypeId: values.employmentTypeId || null,
     probationEndDate: values.probationEndDate || null,
     noticePeriodDays:
       values.noticePeriodDays === '' || values.noticePeriodDays === undefined
@@ -179,6 +180,25 @@ FieldError.propTypes = {
   touched: PropTypes.object.isRequired,
 };
 
+/**
+ * W-125.1: fills the company's default employment type once the list arrives, unless HR has picked
+ * one already. Once only, so a type HR clears stays cleared (the server then stores the default).
+ */
+function DefaultEmploymentType({ defaultId }) {
+  const { values, setFieldValue } = useFormikContext();
+  const applied = useRef(false);
+  useEffect(() => {
+    if (applied.current || !defaultId) return;
+    applied.current = true;
+    if (!values.employmentTypeId) setFieldValue('employmentTypeId', defaultId, false);
+  }, [defaultId, values.employmentTypeId, setFieldValue]);
+  return null;
+}
+
+DefaultEmploymentType.propTypes = {
+  defaultId: PropTypes.string,
+};
+
 export function EmployeeCreate() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
@@ -190,6 +210,7 @@ export function EmployeeCreate() {
   const [loading, setLoading] = useState(false);
   const [openPanels, setOpenPanels] = useState([]);
   const [roles, setRoles] = useState([]);
+  const [employmentTypes, setEmploymentTypes] = useState([]);
   const [partialFailure, setPartialFailure] = useState(null);
   // W-84.2: the server's message when the plan's employee limit is reached; Save stays enabled.
   const [limitError, setLimitError] = useState(null);
@@ -200,6 +221,16 @@ export function EmployeeCreate() {
   }, [canAssignRoles]);
 
   const employeeRoleId = employeeRoleIdOf(roles);
+
+  useEffect(() => {
+    employmentTypeService
+      .list(true)
+      .then((data) => setEmploymentTypes(Array.isArray(data) ? data : []))
+      .catch(() => setEmploymentTypes([]));
+  }, []);
+
+  const defaultEmploymentTypeId =
+    employmentTypes.find((t) => t.defaultType && t.active !== false)?.id || null;
 
   useEffect(() => {
     if (!mastersLoadedAt) {
@@ -223,7 +254,7 @@ export function EmployeeCreate() {
     designationId: null,
     workLocationId: null,
     portalEnabled: true,
-    employmentType: null,
+    employmentTypeId: null,
     probationEndDate: null,
     noticePeriodDays: null,
     giveAccess: false,
@@ -383,9 +414,9 @@ export function EmployeeCreate() {
                   style={{ width: '100%' }}
                   allowClear
                   placeholder="Select employment type"
-                  value={values.employmentType}
-                  onChange={(val) => setFieldValue('employmentType', val ?? null)}
-                  options={EMPLOYMENT_TYPE_OPTIONS}
+                  value={values.employmentTypeId}
+                  onChange={(val) => setFieldValue('employmentTypeId', val ?? null)}
+                  options={employmentTypeOptions(employmentTypes)}
                 />
               </Col>
 
@@ -448,6 +479,7 @@ export function EmployeeCreate() {
 
           return (
             <FormikForm>
+              <DefaultEmploymentType defaultId={defaultEmploymentTypeId} />
               <Title level={5} style={{ marginTop: 0 }}>Required</Title>
               <Row gutter={[token.margin, token.margin]}>
                 <Col xs={24} sm={12} md={8}>

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.infinevo.core.employee.detail.EmployeeEmploymentService;
 import com.infinevo.core.org.DepartmentRepository;
 import com.infinevo.core.org.DesignationRepository;
+import com.infinevo.core.org.EmploymentTypeRepository;
 import com.infinevo.core.org.WorkLocationRepository;
 import com.infinevo.shared.identity.UserAccountRepository;
 import com.infinevo.shared.identity.UserProfileSyncService;
@@ -53,6 +54,7 @@ class EmployeeTerminateTest {
                 mock(UserAccountRepository.class),
                 mock(UserProfileSyncService.class),
                 mock(EmployeeEmploymentService.class),
+                mock(EmploymentTypeRepository.class),
                 mock(EmployeeLimitGuard.class),
                 publisher);
         employee = new Employee(TENANT, "test");

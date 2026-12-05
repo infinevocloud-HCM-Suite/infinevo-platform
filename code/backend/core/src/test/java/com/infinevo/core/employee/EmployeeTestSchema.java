@@ -122,6 +122,27 @@ public final class EmployeeTestSchema {
             }
         }
         SubscriptionTestSchema.apply();
+        try (Connection conn = migrationConnection()) {
+            applyEmploymentTypes(conn);
+        }
+    }
+
+    /**
+     * W-125.1: every employee created through {@code EmployeeServiceImpl} now gets an Employment row holding the
+     * company's default type, so a context that creates one needs {@code core.employee_employment} (V018, V154) and
+     * {@code core.employment_type} (V304). Each script is guarded on what it adds. V304 also puts a trigger on
+     * {@code core.tenant}, so every tenant inserted afterwards gets its eight types, as in production.
+     */
+    public static void applyEmploymentTypes(Connection conn) throws Exception {
+        if (!tableExists(conn, "employee_employment")) {
+            executeResource(conn, "db/migration/core/V018__employee_employment.sql");
+        }
+        if (!columnExists(conn, "employee_employment", "employment_type")) {
+            executeResource(conn, "db/migration/core/V154__employee_profile_columns.sql");
+        }
+        if (!tableExists(conn, "employment_type")) {
+            executeResource(conn, "db/migration/core/V304__employment_type_master.sql");
+        }
     }
 
     /** Seeds the two dev tenants. Idempotent. */
@@ -256,6 +277,10 @@ public final class EmployeeTestSchema {
             }
             if (tableExists(conn, "employee_onboarding_task")) {
                 stmt.execute("DELETE FROM core.employee_onboarding_task");
+            }
+            // W-125.1: every employee created through the service has an Employment row.
+            if (tableExists(conn, "employee_employment")) {
+                stmt.execute("DELETE FROM core.employee_employment");
             }
             // employee_invitation (V118) references employee without ON DELETE CASCADE — must go first
             if (tableExists(conn, "employee_invitation")) {

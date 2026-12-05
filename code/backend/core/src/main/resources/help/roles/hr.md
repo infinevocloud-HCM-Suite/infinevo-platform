@@ -13,6 +13,7 @@ title: HR
 - Keep the departments right. {screen:core.org.departments} {article:departments}
 - Keep the designations right. {screen:core.org.designations} {article:designations}
 - Keep the work locations right. {screen:core.org.locations} {article:work-locations}
+- Keep the employment types right, and which one is the default. {screen:core.org.employment_types} {article:employment-types}
 
 ## Before month end
 - Enter each employee's loss of pay days for the month. {screen:hrms.loss_of_pay} {article:loss-of-pay}

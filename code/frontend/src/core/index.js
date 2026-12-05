@@ -30,6 +30,12 @@ const WorkLocations = lazy(() =>
 const WorkLocationForm = lazy(() =>
   import('./org/WorkLocationForm.jsx').then((m) => ({ default: m.WorkLocationForm }))
 );
+const EmploymentTypes = lazy(() =>
+  import('./org/EmploymentTypes.jsx').then((m) => ({ default: m.EmploymentTypes }))
+);
+const EmploymentTypeForm = lazy(() =>
+  import('./org/EmploymentTypeForm.jsx').then((m) => ({ default: m.EmploymentTypeForm }))
+);
 
 const Inbox = lazy(() =>
   import('./approvals/Inbox.jsx').then((m) => ({ default: m.Inbox }))
@@ -145,6 +151,10 @@ export const routes = [
   { path: '/org/work-locations', element: React.createElement(WorkLocations) },
   { path: '/org/work-locations/new', element: React.createElement(WorkLocationForm) },
   { path: '/org/work-locations/:id/edit', element: React.createElement(WorkLocationForm) },
+  // W-125.1: the company's employment types.
+  { path: '/org/employment-types', element: React.createElement(EmploymentTypes) },
+  { path: '/org/employment-types/new', element: React.createElement(EmploymentTypeForm) },
+  { path: '/org/employment-types/:id/edit', element: React.createElement(EmploymentTypeForm) },
   { path: '/approvals', element: React.createElement(Inbox) },
   { path: '/approvals/:instanceId', element: React.createElement(InstanceDetail) },
   { path: '/approvals/delegations', element: React.createElement(Delegations) },

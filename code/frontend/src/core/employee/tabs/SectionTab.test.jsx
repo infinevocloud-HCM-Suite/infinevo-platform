@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SectionTab } from './SectionTab.jsx';
 import { employeeService } from '../employeeService.js';
+import { employmentTypeService } from '../../org/employmentTypeService.js';
 import * as useCanModule from '@shell/screens';
 
 vi.mock('../employeeService.js', () => ({
@@ -11,6 +12,23 @@ vi.mock('../employeeService.js', () => ({
   },
 }));
 
+vi.mock('../../org/employmentTypeService.js', async () => {
+  const actual = await vi.importActual('../../org/employmentTypeService.js');
+  return {
+    ...actual,
+    employmentTypeService: {
+      list: vi.fn(),
+    },
+  };
+});
+
+/** The company's types, as GET /v1/employment-types returns them (W-125.1); Probation is retired. */
+const EMPLOYMENT_TYPES = [
+  { id: 'et-permanent', code: 'PERMANENT', name: 'Permanent', nature: 'EMPLOYEE', defaultType: true, active: true },
+  { id: 'et-contract', code: 'CONTRACT', name: 'Contract', nature: 'EMPLOYEE', defaultType: false, active: true },
+  { id: 'et-probation', code: 'PROBATION', name: 'Probation', nature: 'EMPLOYEE', defaultType: false, active: false },
+];
+
 vi.mock('@shared/ui/msgHelper.js', () => ({
   successMsg: vi.fn().mockResolvedValue(true),
   errorMsg: vi.fn().mockResolvedValue(true),
@@ -19,6 +37,7 @@ vi.mock('@shared/ui/msgHelper.js', () => ({
 describe('SectionTab component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    employmentTypeService.list.mockResolvedValue(EMPLOYMENT_TYPES);
   });
 
   it('bank: Narration Text shows only for Other, and Other without it is not saved', async () => {
@@ -277,7 +296,9 @@ describe('SectionTab component', () => {
       vi.spyOn(useCanModule, 'useCan').mockReturnValue(true);
       employeeService.section.mockResolvedValueOnce({
         timeZone: 'Asia/Kolkata',
-        employmentType: 'CONTRACT',
+        employmentTypeId: 'et-contract',
+        employmentTypeCode: 'CONTRACT',
+        employmentTypeName: 'Contract',
         probationEndDate: '2026-10-01',
         noticePeriodDays: 30,
       });
@@ -301,12 +322,68 @@ describe('SectionTab component', () => {
           'emp-1',
           'employment',
           expect.objectContaining({
-            employmentType: 'CONTRACT',
+            employmentTypeId: 'et-contract',
             probationEndDate: '2026-10-01',
             noticePeriodDays: 60,
           })
         )
       );
+    });
+
+    it('W-125.1: offers the active types and moves the employee to another by id', async () => {
+      vi.spyOn(useCanModule, 'useCan').mockReturnValue(true);
+      employeeService.section.mockResolvedValueOnce({
+        employmentTypeId: 'et-permanent',
+        employmentTypeName: 'Permanent',
+      });
+      employeeService.saveSection.mockResolvedValueOnce({});
+
+      render(<SectionTab employeeId="emp-1" sectionName="employment" />);
+      await waitFor(() => expect(screen.getByTitle('Permanent')).toBeDefined());
+
+      fireEvent.mouseDown(document.getElementById('field-employmentTypeId'));
+      const option = await waitFor(() => {
+        const titles = Array.from(document.querySelectorAll('.ant-select-item-option')).map((el) =>
+          el.getAttribute('title')
+        );
+        expect(titles).toEqual(['Permanent', 'Contract']);
+        return Array.from(document.querySelectorAll('.ant-select-item-option')).find(
+          (el) => el.getAttribute('title') === 'Contract'
+        );
+      });
+      fireEvent.click(option);
+
+      fireEvent.click(screen.getByRole('button', { name: /save employment details/i }));
+      await waitFor(() =>
+        expect(employeeService.saveSection).toHaveBeenCalledWith(
+          'emp-1',
+          'employment',
+          expect.objectContaining({ employmentTypeId: 'et-contract' })
+        )
+      );
+    });
+
+    it('W-125.1: keeps an inactive type the employee holds visible', async () => {
+      vi.spyOn(useCanModule, 'useCan').mockReturnValue(true);
+      employeeService.section.mockResolvedValueOnce({
+        employmentTypeId: 'et-probation',
+        employmentTypeName: 'Probation',
+      });
+
+      render(<SectionTab employeeId="emp-1" sectionName="employment" />);
+      await waitFor(() => expect(screen.getByTitle('Probation (inactive)')).toBeDefined());
+    });
+
+    it('W-125.1: shows the held type by name when the list cannot be read', async () => {
+      vi.spyOn(useCanModule, 'useCan').mockReturnValue(false);
+      employmentTypeService.list.mockRejectedValueOnce({ status: 403 });
+      employeeService.section.mockResolvedValueOnce({
+        employmentTypeId: 'et-contract',
+        employmentTypeName: 'Contract',
+      });
+
+      render(<SectionTab employeeId="emp-1" sectionName="employment" />);
+      await waitFor(() => expect(screen.getByTitle('Contract')).toBeDefined());
     });
   });
 

@@ -2,8 +2,9 @@
  * Field metadata definitions for the 5 detail sections:
  * personal, contact, identification, employment, bank.
  *
- * Field types SectionTab renders: text, email, textarea, select, date, boolean, and
- * (D-40, D-41) number, time (HH:mm) and timezone (searchable IANA zone select).
+ * Field types SectionTab renders: text, email, textarea, select, date, boolean,
+ * (D-40, D-41) number, time (HH:mm) and timezone (searchable IANA zone select), and
+ * (W-125.1) employmentType (the company's employment types, loaded from the API).
  */
 
 /** core.employee.gender — the backend's Gender enum (D-40). */
@@ -12,16 +13,6 @@ export const GENDER_OPTIONS = [
   { value: 'FEMALE', label: 'Female' },
   { value: 'OTHER', label: 'Other' },
   { value: 'UNDISCLOSED', label: 'Prefer not to say' },
-];
-
-/** core.employee_employment.employment_type — the backend's EmploymentType enum (D-40). */
-export const EMPLOYMENT_TYPE_OPTIONS = [
-  { value: 'PERMANENT', label: 'Permanent' },
-  { value: 'CONTRACT', label: 'Contract' },
-  { value: 'PART_TIME', label: 'Part-time' },
-  { value: 'INTERN', label: 'Intern' },
-  { value: 'PROBATION', label: 'Probation' },
-  { value: 'CONSULTANT', label: 'Consultant' },
 ];
 
 /** Inclusive bounds the backend enforces on noticePeriodDays (EmploymentTerms). */
@@ -289,12 +280,9 @@ export const sectionFields = {
     title: 'Employment Details',
     permission: 'core.employee.update',
     fields: [
-      {
-        name: 'employmentType',
-        label: 'Employment Type',
-        type: 'select',
-        options: EMPLOYMENT_TYPE_OPTIONS,
-      },
+      // W-125.1: the company's own list (GET /v1/employment-types), not a fixed enum. SectionTab
+      // loads it; the type the employee holds stays shown even when it has been made inactive.
+      { name: 'employmentTypeId', label: 'Employment Type', type: 'employmentType' },
       { name: 'probationEndDate', label: 'Probation End Date', type: 'date' },
       {
         name: 'noticePeriodDays',

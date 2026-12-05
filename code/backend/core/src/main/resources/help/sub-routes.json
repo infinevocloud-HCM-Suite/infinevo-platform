@@ -78,5 +78,9 @@
   {
     "path": "/me/exit",
     "parent": "/me"
+  },
+  {
+    "path": "/org/employment-types/new",
+    "parent": "/org/employment-types"
   }
 ]

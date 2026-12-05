@@ -2,10 +2,15 @@ package com.infinevo.core.employee.detail;
 
 import com.infinevo.core.employee.Employee;
 import com.infinevo.core.employee.EmployeeRepository;
+import com.infinevo.core.org.EmploymentType;
+import com.infinevo.core.org.EmploymentTypeRepository;
+import com.infinevo.shared.tenant.TenantContext;
 import java.time.DateTimeException;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -26,6 +31,10 @@ import org.springframework.stereotype.Service;
  * {@link ZoneId#of} knows, and the two shift times must be whole minutes ({@code HH:mm}). D-40 added
  * the three employment terms, checked by {@link EmploymentTerms} — the probation date against the
  * employee's joining date, which is why that rule runs in {@link #validateAgainst}.
+ *
+ * <p>W-125.1: the type is an id from the company's list. {@link #validateAgainst} checks it names an
+ * active type <em>of the employee's tenant</em> — the foreign key cannot, because the table owner
+ * checks it with row-level security off — and the code is written into the old text column beside it.
  */
 @Service
 public class EmployeeEmploymentServiceImpl
@@ -39,8 +48,16 @@ public class EmployeeEmploymentServiceImpl
     private static final int MAX_TIME_ZONE = 64;
     private static final int MAX_NOTE = 1000;
 
-    public EmployeeEmploymentServiceImpl(EmployeeEmploymentRepository repository, EmployeeRepository employees) {
+    private final EmployeeEmploymentRepository employments;
+    private final EmploymentTypeRepository employmentTypes;
+
+    public EmployeeEmploymentServiceImpl(
+            EmployeeEmploymentRepository repository,
+            EmployeeRepository employees,
+            EmploymentTypeRepository employmentTypes) {
         super(repository, employees);
+        this.employments = repository;
+        this.employmentTypes = Objects.requireNonNull(employmentTypes, "employmentTypes must not be null");
     }
 
     @Override
@@ -82,6 +99,37 @@ public class EmployeeEmploymentServiceImpl
     @Override
     protected void validateAgainst(EmployeeEmploymentRequest request, Employee employee, Map<String, String> errors) {
         EmploymentTerms.check(errors, employee.getDateOfJoining(), request.probationEndDate(), null);
+        checkEmploymentType(request.employmentTypeId(), employee, errors);
+    }
+
+    /**
+     * W-125.1: the type must be one of this tenant's, and active — unless the employee already holds
+     * exactly that one, so a type made inactive does not block an edit of the rest of the section.
+     * Deliberately the same message whether the id does not exist or belongs to another tenant.
+     */
+    private void checkEmploymentType(UUID typeId, Employee employee, Map<String, String> errors) {
+        if (typeId == null) {
+            return;
+        }
+        UUID tenantId = TenantContext.require();
+        Optional<EmploymentType> found = employmentTypes.findByIdAndTenantId(typeId, tenantId);
+        if (found.isEmpty()) {
+            errors.put("employmentTypeId", "No employment type " + typeId + " in this tenant");
+            return;
+        }
+        if (!found.get().isActive() && !holds(tenantId, employee, typeId)) {
+            errors.put(
+                    "employmentTypeId",
+                    "The employment type " + found.get().getCode() + " is inactive and cannot be assigned");
+        }
+    }
+
+    private boolean holds(UUID tenantId, Employee employee, UUID typeId) {
+        return employments
+                .findByTenantIdAndEmployeeId(tenantId, employee.getId())
+                .map(EmployeeEmployment::getEmploymentType)
+                .map(t -> typeId.equals(t.getId()))
+                .orElse(false);
     }
 
     /**
@@ -118,7 +166,12 @@ public class EmployeeEmploymentServiceImpl
                 request.shiftStartTime(),
                 request.shiftEndTime(),
                 trimToNull(request.note()),
-                request.employmentType(),
+                // Checked by validateAgainst in this transaction; read again here inside the same tenant.
+                request.employmentTypeId() == null
+                        ? null
+                        : employmentTypes
+                                .findByIdAndTenantId(request.employmentTypeId(), entity.getTenantId())
+                                .orElseThrow(),
                 request.probationEndDate(),
                 request.noticePeriodDays(),
                 actor);

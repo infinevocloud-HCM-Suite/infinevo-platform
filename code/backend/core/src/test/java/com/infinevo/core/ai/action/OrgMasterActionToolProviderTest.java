@@ -17,6 +17,10 @@ import com.infinevo.core.org.DepartmentRequest;
 import com.infinevo.core.org.DepartmentResponse;
 import com.infinevo.core.org.DepartmentService;
 import com.infinevo.core.org.DesignationService;
+import com.infinevo.core.org.EmploymentNature;
+import com.infinevo.core.org.EmploymentTypeRequest;
+import com.infinevo.core.org.EmploymentTypeResponse;
+import com.infinevo.core.org.EmploymentTypeService;
 import com.infinevo.core.org.OrgMasterService;
 import com.infinevo.core.org.WorkLocationRequest;
 import com.infinevo.core.org.WorkLocationResponse;
@@ -33,13 +37,18 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.support.TransactionOperations;
 
-/** W-114.28 steps 1-3, Tests: the department, designation and work location tools and executors. */
+/**
+ * W-114.28 steps 1-3, Tests: the department, designation and work location tools and executors; W-125.1: the
+ * employment type tool and executor.
+ */
 class OrgMasterActionToolProviderTest {
 
     private final ObjectMapper json = new ObjectMapper();
     private final List<Existing> departments = new ArrayList<>();
     private DepartmentService departmentService;
     private WorkLocationService locationService;
+    private EmploymentTypeService employmentTypeService;
+    private final List<Existing> employmentTypes = new ArrayList<>();
     private AdminStepsFixture f;
     private Map<String, AiTool> tools;
 
@@ -48,15 +57,20 @@ class OrgMasterActionToolProviderTest {
         departmentService = mock(DepartmentService.class);
         locationService = mock(WorkLocationService.class);
         DesignationService designationService = mock(DesignationService.class);
+        employmentTypeService = mock(EmploymentTypeService.class);
         f = new AdminStepsFixture(List.of(
                 new OrgMasterExecutors.Department(departmentService),
                 new OrgMasterExecutors.Designation(designationService),
-                new OrgMasterExecutors.Location(locationService)));
+                new OrgMasterExecutors.Location(locationService),
+                new OrgMasterExecutors.EmploymentType(employmentTypeService)));
         departments.add(new Existing("FIN", "Finance"));
+        employmentTypes.add(new Existing("PERMANENT", "Permanent"));
+        employmentTypes.add(new Existing("CONSULTANT", "Consultant"));
         OrgMasterActionToolProvider provider = new OrgMasterActionToolProvider(
                 () -> departments.stream(),
                 () -> List.<Existing>of().stream(),
                 () -> List.<Existing>of().stream(),
+                () -> employmentTypes.stream(),
                 f.actions,
                 TransactionOperations.withoutTransaction());
         tools = new java.util.HashMap<>();
@@ -73,16 +87,71 @@ class OrgMasterActionToolProviderTest {
     }
 
     @Test
-    @DisplayName("three tools, each with the screens' action core.org.manage; executors need no employee record")
+    @DisplayName("four tools, each with the screens' action core.org.manage; executors need no employee record")
     void declarations() {
         assertThat(tools.keySet())
                 .containsExactlyInAnyOrder(
-                        "core.propose_department", "core.propose_designation", "core.propose_work_location");
+                        "core.propose_department",
+                        "core.propose_designation",
+                        "core.propose_work_location",
+                        "core.propose_employment_type");
         tools.values().forEach(t -> assertThat(t.requiredAction()).isEqualTo("core.org.manage"));
         OrgMasterExecutors.Department exec = new OrgMasterExecutors.Department(departmentService);
         assertThat(exec.requiredAction()).isEqualTo("core.org.manage");
         assertThat(exec.requiresEmployeeProfile()).isFalse();
         assertThat(exec.actionCode()).isEqualTo("core.org.department.create");
+        OrgMasterExecutors.EmploymentType typeExec = new OrgMasterExecutors.EmploymentType(employmentTypeService);
+        assertThat(typeExec.actionCode()).isEqualTo("core.org.employment_type.create");
+        assertThat(typeExec.requiredAction()).isEqualTo("core.org.manage");
+        assertThat(typeExec.requiresEmployeeProfile()).isFalse();
+    }
+
+    @Test
+    @DisplayName("W-125.1: an employment type carries its nature; the card says it in words; Confirm creates it")
+    void employmentType() throws Exception {
+        AiToolResult result = run(
+                "core.propose_employment_type",
+                "{\"code\":\"retainer\",\"name\":\"Retainer\",\"nature\":\"non_employee\"}");
+
+        assertThat(result.ok()).isTrue();
+        assertThat(AdminStepsFixture.UUID_TEXT.matcher(result.data().toString()).find())
+                .isFalse();
+        assertThat(result.data().toString())
+                .contains("Add employment type Retainer")
+                .contains(EmploymentNature.NON_EMPLOYEE.inWords());
+        assertThat(f.stored.get(0).getPayload().toString())
+                .isEqualTo("{\"code\":\"RETAINER\",\"name\":\"Retainer\",\"nature\":\"NON_EMPLOYEE\"}");
+        verify(employmentTypeService, never()).create(any());
+
+        EmploymentTypeResponse created = mock(EmploymentTypeResponse.class);
+        when(created.id()).thenReturn(UUID.randomUUID());
+        when(created.code()).thenReturn("RETAINER");
+        when(employmentTypeService.create(any())).thenReturn(created);
+        new OrgMasterExecutors.EmploymentType(employmentTypeService)
+                .execute(f.ctx, f.stored.get(0).getPayload());
+        ArgumentCaptor<EmploymentTypeRequest> sent = ArgumentCaptor.forClass(EmploymentTypeRequest.class);
+        verify(employmentTypeService).create(sent.capture());
+        assertThat(sent.getValue().code()).isEqualTo("RETAINER");
+        assertThat(sent.getValue().nature()).isEqualTo(EmploymentNature.NON_EMPLOYEE);
+        assertThat(sent.getValue().defaultType()).isNull();
+    }
+
+    @Test
+    @DisplayName("W-125.1: no nature means EMPLOYEE; an unknown one is refused with the four; a taken name is refused")
+    void employmentTypeInputs() throws Exception {
+        assertThat(run("core.propose_employment_type", "{\"code\":\"ft2\",\"name\":\"Fixed term 2\"}")
+                        .ok())
+                .isTrue();
+        assertThat(f.stored.get(0).getPayload().path("nature").asText()).isEqualTo("EMPLOYEE");
+        f.nextMessage();
+
+        AiToolResult unknown =
+                run("core.propose_employment_type", "{\"code\":\"X\",\"name\":\"X\",\"nature\":\"FREELANCER\"}");
+        assertThat(unknown.error()).contains("NON_EMPLOYEE").contains("NON_EXEC_DIRECTOR");
+        assertThat(run("core.propose_employment_type", "{\"code\":\"CONS2\",\"name\":\"consultant\"}")
+                        .error())
+                .contains("already exists");
+        assertThat(f.stored).hasSize(1);
     }
 
     @Test

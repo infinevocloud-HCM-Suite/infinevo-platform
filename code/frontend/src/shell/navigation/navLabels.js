@@ -15,6 +15,7 @@ export const NAV_LABELS = {
   'nav.departments': 'Departments',
   'nav.designations': 'Designations',
   'nav.employees': 'Employees',
+  'nav.employment_types': 'Employment types',
   'nav.holidays': 'Holidays',
   'nav.hrms': 'HRMS',
   'nav.hrms.attendance': 'Attendance',

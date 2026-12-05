@@ -21,6 +21,7 @@ import { useCan } from '@shell/screens';
 import { sectionFields, STATE_CODE_MAP } from '../sectionFields.js';
 import { timeZoneOptions, parseHHmm, formatHHmm } from '../timeFields.js';
 import { employeeService } from '../employeeService.js';
+import { employmentTypeService, employmentTypeOptions } from '../../org/employmentTypeService.js';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 
 const { Text } = Typography;
@@ -37,6 +38,26 @@ export function SectionTab({ employeeId, sectionName, canEdit, permissionOverrid
   const [values, setValues] = useState({});
   const [focusedField, setFocusedField] = useState(null);
   const [revealedFields, setRevealedFields] = useState({});
+  const [employmentTypes, setEmploymentTypes] = useState([]);
+  const needsEmploymentTypes = config.fields.some((f) => f.type === 'employmentType');
+
+  // W-125.1: the company's employment types. A caller who cannot read the list still sees the
+  // type on the record, by the name the section carries.
+  useEffect(() => {
+    if (!needsEmploymentTypes) return undefined;
+    let active = true;
+    employmentTypeService
+      .list(false)
+      .then((data) => {
+        if (active) setEmploymentTypes(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (active) setEmploymentTypes([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [needsEmploymentTypes]);
 
   useEffect(() => {
     let active = true;
@@ -149,6 +170,24 @@ export function SectionTab({ employeeId, sectionName, canEdit, permissionOverrid
                 allowClear
                 onChange={(v) => handleChange(field.name, v)}
                 options={field.options}
+              />
+            );
+          } else if (field.type === 'employmentType') {
+            control = (
+              <Select
+                id={`field-${field.name}`}
+                style={{ width: '100%' }}
+                disabled={!canUpdate}
+                showSearch
+                optionFilterProp="label"
+                value={val || undefined}
+                placeholder={`Select ${field.label}`}
+                onChange={(v) => handleChange(field.name, v ?? null)}
+                options={employmentTypeOptions(employmentTypes, {
+                  id: val,
+                  name: values.employmentTypeName,
+                  code: values.employmentTypeCode,
+                })}
               />
             );
           } else if (field.type === 'timezone') {

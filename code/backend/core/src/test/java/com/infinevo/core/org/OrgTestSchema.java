@@ -92,6 +92,8 @@ final class OrgTestSchema {
             if (!tableExists(conn, "reporting_line")) {
                 executeResource(conn, "db/migration/core/V028__reporting_line.sql");
             }
+            // W-125.1: the employment section and the employment type master.
+            com.infinevo.core.employee.EmployeeTestSchema.applyEmploymentTypes(conn);
         }
     }
 
@@ -142,6 +144,10 @@ final class OrgTestSchema {
             }
             if (tableExists(conn, "reporting_line")) {
                 stmt.execute("DELETE FROM core.reporting_line");
+            }
+            // W-125.1: every employee created through the service has an Employment row.
+            if (tableExists(conn, "employee_employment")) {
+                stmt.execute("DELETE FROM core.employee_employment");
             }
             // employee_invitation (V118) references employee without ON DELETE CASCADE — must go first
             if (tableExists(conn, "employee_invitation")) {

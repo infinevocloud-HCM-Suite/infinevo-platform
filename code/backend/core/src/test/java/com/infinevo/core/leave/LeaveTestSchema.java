@@ -274,6 +274,10 @@ public final class LeaveTestSchema {
             if (tableExists(conn, "employee_invitation")) {
                 stmt.execute("DELETE FROM core.employee_invitation");
             }
+            // W-125.1: every employee created through the service has an Employment row.
+            if (tableExists(conn, "employee_employment")) {
+                stmt.execute("DELETE FROM core.employee_employment");
+            }
             if (tableExists(conn, "employee")) {
                 stmt.execute("DELETE FROM core.employee");
             }
