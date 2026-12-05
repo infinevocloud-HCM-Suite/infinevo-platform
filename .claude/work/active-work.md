@@ -6,6 +6,13 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-05 — W-125.1 Employment type master on `main` (`5768b923`)
+
+- Organisation → Employment types: per-company list (six old codes + Fixed-term, Apprentice), one default (Permanent), nature employee / apprentice / non-employee / non-executive director (`core/org/EmploymentType*`, V304).
+- New employees get the default type; `EmploymentNatureQuery` is the core read port W-125.3 uses to keep non-employees out of the pay run.
+- W-125 specs `.1`–`.15` on `main` (`86c825a7`); founder answers 2026-12-05 applied (company sets consultant TDS rate with our suggestion; future-dated consultant→employee allowed; HR manages payees but not bills; no gratuity-by-type now).
+- Next: `W-125.4` (20% no-PAN floor), then `.3`, `.2`, `.5` … Next free Flyway V305 (reserved V305–V311 for W-125).
+
 ## 2026-12-03 — W-124.5 AI helper for variable pay and letters on `main` (`ead647b8`)
 
 - Explains a salary revision and the bonus months (paid, in a run, to pay); proposes one bonus month change behind Confirm (`payroll.bonus_payout.set`, no pay run touched).
