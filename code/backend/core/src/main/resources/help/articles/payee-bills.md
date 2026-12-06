@@ -6,7 +6,7 @@ roles: payroll-officer, tenant-admin
 screen: /payroll/payee-bills
 action: payroll.payee.read
 module: payroll
-keywords: payee bill, consultant bill, contractor bill, invoice, tds on bill, threshold, catch up, lower deduction certificate, no pan 20 percent, gst, opening entry, tds deductions, deposit due date, mark paid
+keywords: bill from timesheet, timesheet hours, hourly rate, daily rate, payee bill, consultant bill, contractor bill, invoice, tds on bill, threshold, catch up, lower deduction certificate, no pan 20 percent, gst, opening entry, tds deductions, deposit due date, mark paid
 ---
 Who can do this: the payroll officer or the tenant admin create, approve and pay bills. HR can see bills but not create or approve them.
 
@@ -20,6 +20,8 @@ Who can do this: the payroll officer or the tenant admin create, approve and pay
 8. A draft can be cancelled. An approved bill can be cancelled only while unpaid and if no later bill of the same payee, kind and year is approved.
 
 Opening entry: if the company paid this payee earlier in the tax year before using the app, add an opening entry with the amount paid and TDS deducted. It counts toward the thresholds.
+
+Bill from timesheet hours: for a consultant linked to a person record with an hourly or daily rate, click New bill, then From timesheet. Pick the payee and the period (last month by default). The app shows the approved hours, days worked, hours by project, hours still waiting for approval and hours already billed for the period. An hourly rate bills approved hours; a daily rate bills each day with any approved hours. Click Create to make a draft bill, then approve and pay it as above. A period that partly overlaps an earlier timesheet bill is refused; billing the same period again bills only hours approved since. To change hours, the timesheet is rejected and resubmitted, then a new bill is made.
 
 TDS deductions tab: every deduction by quarter, with the payee, PAN status, amount, rate, reason, TDS, deduction date and the date the TDS must be deposited (the 7th of the next month; 30 April for March).
 

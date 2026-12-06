@@ -30,11 +30,14 @@ class NoPayRunActionTest {
      * The only payroll actions allowed: settings steps that touch no pay run and no money (W-114.28, founder
      * 2026-11-27). Anything else, a pay run step above all, fails here.
      */
-    private static final Set<String> SETTINGS_ACTIONS =
-            Set.of("payroll.bank_file_template.create", "payroll.settlement.start", "payroll.bonus_payout.set",
-                    "payroll.tds_payee_rate.set",
-                    "payroll.payee.create",
-                    "payroll.payee_bill.draft");
+    private static final Set<String> SETTINGS_ACTIONS = Set.of(
+            "payroll.bank_file_template.create",
+            "payroll.settlement.start",
+            "payroll.bonus_payout.set",
+            "payroll.tds_payee_rate.set",
+            "payroll.payee.create",
+            "payroll.payee_bill.draft",
+            "payroll.payee_bill.from_timesheet");
 
     /** The executor classes of those steps: a payroll executor not named here fails, whatever its action code. */
     private static final Set<String> SETTINGS_EXECUTORS = Set.of(
@@ -56,7 +59,10 @@ class NoPayRunActionTest {
             "com.infinevo.payroll.ai.PayeeCreateExecutor",
             // W-125.7 (founder 2026-12-05): a DRAFT payee bill behind Confirm, its TDS previewed on the card. It takes
             // only PayeeBillDrafter (preview and create); approve, mark paid and cancel stay on the screen.
-            "com.infinevo.payroll.ai.PayeeBillDraftExecutor");
+            "com.infinevo.payroll.ai.PayeeBillDraftExecutor",
+            // W-125.9 (founder 2026-12-05): a DRAFT bill from a consultant's approved timesheet hours, behind Confirm.
+            // It takes only TimesheetBillService (preview and create); approve and pay stay on the screen.
+            "com.infinevo.payroll.ai.PayeeBillFromTimesheetExecutor");
 
     private static List<Class<?>> concrete(Class<?> type) throws ClassNotFoundException {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);

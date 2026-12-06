@@ -100,6 +100,19 @@ public class PayrollTestApp {
     public static final java.util.concurrent.atomic.AtomicInteger NATURE_READS =
             new java.util.concurrent.atomic.AtomicInteger();
 
+    /**
+     * W-125.9: approved timesheet hours by tenant and employee. The real port is hrms's, which payroll cannot see; the
+     * stand-in below answers from this map, keyed {@code tenantId + "/" + employeeId}, and empty for anyone else.
+     */
+    public static final java.util.Map<String, com.infinevo.core.timesheet.ApprovedHours> TEST_TIMESHEET_HOURS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Bean
+    public com.infinevo.core.timesheet.ApprovedTimesheetHours approvedTimesheetHours() {
+        return (tenantId, employeeId, from, to) -> TEST_TIMESHEET_HOURS.getOrDefault(
+                tenantId + "/" + employeeId, com.infinevo.core.timesheet.ApprovedHours.empty());
+    }
+
     @Bean
     public com.infinevo.core.leave.LeaveBalanceService leaveBalanceService() {
         com.infinevo.core.leave.LeaveBalanceService service =

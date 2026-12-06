@@ -114,6 +114,11 @@ public class PayeeBillToolProvider implements AiToolProvider {
 
     /** The one payee whose name matches: exactly first, else the only one containing it. */
     private PayeeResponse onePayee(String wanted) {
+        return onePayee(payees, wanted);
+    }
+
+    /** As {@link #onePayee(String)}, for W-125.9's timesheet tools. */
+    static PayeeResponse onePayee(PayeeService payees, String wanted) {
         String w = wanted.trim().toLowerCase(Locale.ROOT);
         List<PayeeResponse> all = payees.list(PayeeFilter.all());
         List<PayeeResponse> exact = all.stream()
@@ -148,7 +153,7 @@ public class PayeeBillToolProvider implements AiToolProvider {
         }
     }
 
-    private static AiToolResult moreThanOne(MoreThanOne e) {
+    static AiToolResult moreThanOne(MoreThanOne e) {
         ObjectNode out = NODES.objectNode();
         out.put("note", e.getMessage());
         ArrayNode names = out.putArray("matches");
