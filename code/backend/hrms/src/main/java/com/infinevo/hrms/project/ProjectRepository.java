@@ -25,6 +25,9 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
 
     List<Project> findAllByTenantIdAndIdInAndDeletedFalse(UUID tenantId, Collection<UUID> ids);
 
+    /** Projects by id, deleted ones included: a deleted project keeps its name on approved hours (W-125.8). */
+    List<Project> findAllByTenantIdAndIdIn(UUID tenantId, Collection<UUID> ids);
+
     /**
      * Every parameter is bound non-null. PostgreSQL types an untyped null as {@code bytea}, and
      * {@code lower(bytea)} does not exist, so an "optional" filter written as {@code :x IS NULL OR ...}
