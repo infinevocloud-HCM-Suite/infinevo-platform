@@ -54,6 +54,8 @@ const LINKS = {
     result.employeeId ? '/employees/' + encodeURIComponent(result.employeeId) : null,
   // W-125.5: the company's TDS values for the kind, on the settings screen.
   'payroll.tds_payee_rate.set': listOnce('kind', '/payroll/settings/tds-rates'),
+  // W-125.6: the outside payee the helper added, in the payees list (bank details are entered there).
+  'payroll.payee.create': listOnce('name', '/payroll/payees'),
 };
 
 /** The words of each link, kept next to its path so the card holds no action-specific text. */
@@ -85,6 +87,7 @@ const LABELS = {
   'core.letter.issue': 'Open the employee (Documents tab)',
   'core.letter.send': 'Open the employee (Documents tab)',
   'payroll.tds_payee_rate.set': 'Open TDS rates',
+  'payroll.payee.create': 'Open payees',
 };
 
 const has = (map, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key);

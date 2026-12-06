@@ -108,6 +108,12 @@ describe('actionLinks', () => {
     expect(linkLabelFor('payroll.tds_payee_rate.set')).toBe('Open TDS rates');
   });
 
+  it('W-125.6: an added payee opens the payees list', () => {
+    expect(linkFor('payroll.payee.create', { name: 'ABC Caterers' })).toBe('/payroll/payees');
+    expect(linkFor('payroll.payee.create', {})).toBeNull();
+    expect(linkLabelFor('payroll.payee.create')).toBe('Open payees');
+  });
+
   it('returns nothing for an unknown code, or a result without the id', () => {
     expect(linkFor('core.made.up', { leaveRequestId: 'lr-1' })).toBeNull();
     expect(linkFor(undefined, {})).toBeNull();

@@ -71,6 +71,9 @@ const TdsDeductorSettings = lazy(() =>
 const TdsRatesScreen = lazy(() =>
   import('./settings/TdsRatesScreen.jsx').then((m) => ({ default: m.TdsRatesScreen }))
 );
+const PayeesPage = lazy(() =>
+  import('./payees/PayeesPage.jsx').then((m) => ({ default: m.PayeesPage }))
+);
 const Form24QPage = lazy(() =>
   import('./form24q/Form24QPage.jsx').then((m) => ({ default: m.Form24QPage }))
 );
@@ -224,6 +227,8 @@ export const routes = [
     path: '/payroll/settings/tds-rates',
     element: React.createElement(SettingsLayout, null, React.createElement(TdsRatesScreen)),
   },
+  // W-125.6: consultants, contractors and directors paid outside the pay run; menu item `payroll.payees`.
+  { path: '/payroll/payees', element: React.createElement(PayeesPage) },
 ];
 
 export const reducers = {
