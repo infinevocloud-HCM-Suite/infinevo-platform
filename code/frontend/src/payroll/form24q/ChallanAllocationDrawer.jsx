@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
+import dayjs from 'dayjs';
 import { Drawer, Table, InputNumber, Button, Space, Alert, Typography, Spin, Descriptions } from 'antd';
 import { formatMoney } from '@shared/ui/format.js';
 import { form24QService } from './form24QService';
+import { FORM_140 } from './tdsForms';
 
 const { Text } = Typography;
 
-const key = (c) => `${c.payRunId}:${c.employeeId}`;
+const runKey = (c) => `${c.payRunId}:${c.employeeId}`;
+const deductionKey = (c) => c.deductionId;
 const num = (v) => Number(v || 0);
 const round2 = (v) => Math.round(v * 100) / 100;
 
@@ -18,7 +21,7 @@ export function changesByRun(candidates, amounts) {
   const down = new Map();
   const up = new Map();
   candidates.forEach((c) => {
-    const next = amounts[key(c)];
+    const next = amounts[runKey(c)];
     if (next === undefined) return;
     const was = round2(num(c.allocatedHere));
     const now = round2(num(next));
@@ -31,10 +34,31 @@ export function changesByRun(candidates, amounts) {
 }
 
 /**
+ * W-125.10: a Form 140 challan's changed deduction amounts, as one request's items — lowered first, then raised. The
+ * server checks the challan's total once all are applied.
+ */
+export function deductionChanges(candidates, amounts) {
+  const down = [];
+  const up = [];
+  candidates.forEach((c) => {
+    const next = amounts[deductionKey(c)];
+    if (next === undefined) return;
+    const was = round2(num(c.allocatedHere));
+    const now = round2(num(next));
+    if (now === was) return;
+    (now < was ? down : up).push({ deductionId: c.deductionId, amount: now });
+  });
+  return [...down, ...up];
+}
+
+/**
  * W-89: split one challan's tax across the employees whose TDS it paid — everyone with TDS on a paid run of the
  * challan's quarter. Each amount is capped by what other challans have not already covered.
+ * W-125.10: a Form 140 challan is split across the quarter's payee TDS deductions (bills) instead of pay runs.
  */
 export function ChallanAllocationDrawer({ open, challan, onClose, onSaved }) {
+  const isForm140 = String(challan?.form ?? '') === FORM_140;
+  const key = isForm140 ? deductionKey : runKey;
   const [candidates, setCandidates] = useState([]);
   const [amounts, setAmounts] = useState({});
   const [loading, setLoading] = useState(false);
@@ -48,12 +72,21 @@ export function ChallanAllocationDrawer({ open, challan, onClose, onSaved }) {
     setError(null);
     (async () => {
       try {
-        const list = await form24QService.candidates(challan.id);
+        const list = isForm140
+          ? await form24QService.deductionCandidates(challan.id)
+          : await form24QService.candidates(challan.id);
         if (cancelled) return;
         setCandidates(list);
         setAmounts(Object.fromEntries(list.map((c) => [key(c), num(c.allocatedHere)])));
       } catch (err) {
-        if (!cancelled) setError(err?.message || 'Failed to load the employees with TDS this quarter');
+        if (!cancelled) {
+          setError(
+            err?.message ||
+              (isForm140
+                ? 'Failed to load the payee TDS deductions this quarter'
+                : 'Failed to load the employees with TDS this quarter'),
+          );
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -61,12 +94,12 @@ export function ChallanAllocationDrawer({ open, challan, onClose, onSaved }) {
     return () => {
       cancelled = true;
     };
-  }, [open, challan]);
+  }, [open, challan, isForm140, key]);
 
   const allocatable = num(challan?.allocatableAmount);
   const total = useMemo(
     () => round2(candidates.reduce((sum, c) => sum + num(amounts[key(c)]), 0)),
-    [candidates, amounts],
+    [candidates, amounts, key],
   );
   const left = round2(allocatable - total);
 
@@ -91,8 +124,13 @@ export function ChallanAllocationDrawer({ open, challan, onClose, onSaved }) {
     setSaving(true);
     setError(null);
     try {
-      for (const [runId, items] of changesByRun(candidates, amounts)) {
-        await form24QService.allocate(challan.id, runId, items);
+      if (isForm140) {
+        const items = deductionChanges(candidates, amounts);
+        if (items.length > 0) await form24QService.allocateDeductions(challan.id, items);
+      } else {
+        for (const [runId, items] of changesByRun(candidates, amounts)) {
+          await form24QService.allocate(challan.id, runId, items);
+        }
       }
       onSaved?.();
       onClose();
@@ -149,11 +187,29 @@ export function ChallanAllocationDrawer({ open, challan, onClose, onSaved }) {
           rowKey={key}
           dataSource={candidates}
           pagination={{ pageSize: 20 }}
-          locale={{ emptyText: 'No employee had TDS on a paid run in this quarter' }}
+          locale={{
+            emptyText: isForm140
+              ? 'No payee bill had TDS deducted in this quarter'
+              : 'No employee had TDS on a paid run in this quarter',
+          }}
           columns={[
-            { title: 'Month', dataIndex: 'period', key: 'period', width: 90 },
-            { title: 'No.', dataIndex: 'employeeNumber', key: 'no', width: 100 },
-            { title: 'Name', dataIndex: 'employeeName', key: 'name', ellipsis: true },
+            ...(isForm140
+              ? [
+                  { title: 'Payee', dataIndex: 'payeeName', key: 'payee', ellipsis: true },
+                  { title: 'Bill no.', dataIndex: 'invoiceNumber', key: 'bill', width: 130 },
+                  {
+                    title: 'Date',
+                    dataIndex: 'deductionDate',
+                    key: 'date',
+                    width: 110,
+                    render: (d) => (d ? dayjs(d).format('DD MMM YYYY') : ''),
+                  },
+                ]
+              : [
+                  { title: 'Month', dataIndex: 'period', key: 'period', width: 90 },
+                  { title: 'No.', dataIndex: 'employeeNumber', key: 'no', width: 100 },
+                  { title: 'Name', dataIndex: 'employeeName', key: 'name', ellipsis: true },
+                ]),
             { title: 'TDS', key: 'tds', align: 'right', width: 120, render: (_, c) => formatMoney(c.tdsDeducted) },
             {
               title: 'Other challans',
@@ -168,7 +224,11 @@ export function ChallanAllocationDrawer({ open, challan, onClose, onSaved }) {
               width: 150,
               render: (_, c) => (
                 <InputNumber
-                  aria-label={`This challan for ${c.employeeNumber} ${c.period}`}
+                  aria-label={
+                    isForm140
+                      ? `This challan for ${c.payeeName} ${c.invoiceNumber}`
+                      : `This challan for ${c.employeeNumber} ${c.period}`
+                  }
                   min={0}
                   max={round2(num(c.tdsDeducted) - num(c.allocatedElsewhere))}
                   precision={2}

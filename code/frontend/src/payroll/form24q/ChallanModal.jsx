@@ -12,12 +12,19 @@ import {
   Col,
   Alert,
   Divider,
+  Typography,
   theme,
 } from 'antd';
 import { form24QService } from './form24QService';
-import { fyOptions } from '../tax/financialYear';
+import { FORM_138, FORM_OPTIONS, fyOptionsFor } from './tdsForms';
 
-export function ChallanModal({ open, onClose, onSuccess, financialYear, quarter, challan }) {
+/**
+ * Records or edits an ITNS 281 TDS challan. W-125.10: the challan belongs to the form the page's switch is on (Form 138
+ * or Form 140); an existing challan keeps its own form. The form is shown, not chosen here.
+ */
+export function ChallanModal({ open, onClose, onSuccess, financialYear, quarter, challan, form: tdsForm = FORM_138 }) {
+  const challanForm = String(challan?.form ?? tdsForm ?? FORM_138);
+  const formLabel = FORM_OPTIONS.find((o) => o.value === challanForm)?.label ?? `Form ${challanForm}`;
   const { token } = theme.useToken();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
@@ -92,6 +99,7 @@ export function ChallanModal({ open, onClose, onSuccess, financialYear, quarter,
         feePenaltyAmount: Number(values.feePenaltyAmount || 0),
         minorHead: values.minorHead,
         remarks: values.remarks?.trim() || null,
+        form: challanForm,
       };
 
       if (challan?.id) {
@@ -137,6 +145,11 @@ export function ChallanModal({ open, onClose, onSuccess, financialYear, quarter,
         />
       )}
 
+      <Typography.Paragraph data-testid="challan-form" style={{ marginBottom: 16 }}>
+        <Typography.Text type="secondary">Return: </Typography.Text>
+        <Typography.Text strong>{formLabel}</Typography.Text>
+      </Typography.Paragraph>
+
       <Form form={form} layout="vertical" preserve={false}>
         <Row gutter={16}>
           <Col span={12}>
@@ -145,7 +158,7 @@ export function ChallanModal({ open, onClose, onSuccess, financialYear, quarter,
               label="Financial Year"
               rules={[{ required: true, message: 'Please select financial year' }]}
             >
-              <Select options={fyOptions()} placeholder="Select FY" />
+              <Select options={fyOptionsFor(challanForm)} placeholder="Select FY" />
             </Form.Item>
           </Col>
           <Col span={12}>
@@ -322,4 +335,5 @@ ChallanModal.propTypes = {
   financialYear: PropTypes.string,
   quarter: PropTypes.string,
   challan: PropTypes.object,
+  form: PropTypes.oneOf(['138', '140']),
 };

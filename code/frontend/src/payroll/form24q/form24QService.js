@@ -4,20 +4,29 @@ import { fyForApi } from '../tax/financialYear';
 const CHALLANS = '/v1/payroll/compliance/challans';
 const RETURN = '/v1/payroll/compliance/24q';
 const DEDUCTOR = '/v1/payroll/settings/tax-deductor';
+const FORM_140 = '/v1/payroll/compliance/140';
 
 const data = (res) => res.data?.data;
 const enc = encodeURIComponent;
 
 /**
+ * W-125.10: the form goes to the server only when it is Form 140, so Form 138 calls stay exactly as before (the server
+ * reads no form as 138).
+ */
+const withForm = (params, form) => (form && String(form) !== '138' ? { ...params, form: String(form) } : params);
+const formParams = (form) => (form && String(form) !== '138' ? { params: { form: String(form) } } : undefined);
+
+/**
  * W-89: the quarterly TDS return on salary — challans, their allocation to employees' TDS, the quarter's
  * statement (Annexure I), the year's salary statement (Annexure II) and the Form 138 portal file.
- * Financial years go to the API as 'YYYY-YYYY'.
+ * Financial years go to the API as 'YYYY-YYYY'. W-125.10 adds Form 140 (consultants and contractors): challans,
+ * filed quarters and allocations per form, and the Form 140 statement.
  */
 export const form24QService = {
-  async listChallans(fy, quarter) {
+  async listChallans(fy, quarter, form) {
     const params = { financialYear: fyForApi(fy) };
     if (quarter) params.quarter = quarter;
-    return data(await apiClient.get(CHALLANS, { params })) ?? [];
+    return data(await apiClient.get(CHALLANS, { params: withForm(params, form) })) ?? [];
   },
 
   async createChallan(payload) {
@@ -54,18 +63,66 @@ export const form24QService = {
     );
   },
 
-  async returns(fy) {
-    return data(await apiClient.get(`${CHALLANS}/returns`, { params: { financialYear: fyForApi(fy) } })) ?? [];
+  /** W-125.10: a Form 140 challan's open payee TDS deductions of its quarter, with what is covered here and elsewhere. */
+  async deductionCandidates(challanId) {
+    return data(await apiClient.get(`${CHALLANS}/${enc(challanId)}/deduction-candidates`)) ?? [];
   },
 
-  async markFiled(fy, quarter, tokenNumber, filedOn) {
+  /** W-125.10: sets this Form 140 challan's amount for each deduction, as tax; 0 removes it. */
+  async allocateDeductions(challanId, items) {
     return data(
-      await apiClient.post(`${CHALLANS}/returns/${enc(fyForApi(fy))}/${enc(quarter)}`, { tokenNumber, filedOn }),
+      await apiClient.post(`${CHALLANS}/${enc(challanId)}/allocate-deductions`, {
+        deductionAllocations: items.map((i) => ({
+          deductionId: i.deductionId,
+          taxAmount: i.amount,
+          surchargeAmount: 0,
+          cessAmount: 0,
+        })),
+      }),
     );
   },
 
-  async reopen(fy, quarter) {
-    await apiClient.delete(`${CHALLANS}/returns/${enc(fyForApi(fy))}/${enc(quarter)}`);
+  async deductionAllocations(challanId) {
+    return data(await apiClient.get(`${CHALLANS}/${enc(challanId)}/deduction-allocations`)) ?? [];
+  },
+
+  async returns(fy, form) {
+    return (
+      data(
+        await apiClient.get(`${CHALLANS}/returns`, { params: withForm({ financialYear: fyForApi(fy) }, form) }),
+      ) ?? []
+    );
+  },
+
+  async markFiled(fy, quarter, tokenNumber, filedOn, form) {
+    const url = `${CHALLANS}/returns/${enc(fyForApi(fy))}/${enc(quarter)}`;
+    const config = formParams(form);
+    return data(
+      config
+        ? await apiClient.post(url, { tokenNumber, filedOn }, config)
+        : await apiClient.post(url, { tokenNumber, filedOn }),
+    );
+  },
+
+  async reopen(fy, quarter, form) {
+    const url = `${CHALLANS}/returns/${enc(fyForApi(fy))}/${enc(quarter)}`;
+    const config = formParams(form);
+    if (config) await apiClient.delete(url, config);
+    else await apiClient.delete(url);
+  },
+
+  /** W-125.10: the Form 140 statement of a quarter — rows, totals, problems. Tax year 2026-27 on. */
+  async getForm140Preview(fy, quarter) {
+    return data(await apiClient.get(`${FORM_140}/${enc(fyForApi(fy))}/${enc(quarter)}`));
+  },
+
+  /** W-125.10: the Form 140 statement as CSV. The portal file ('TXT') is refused until Protean publishes the layout. */
+  async exportForm140(fy, quarter, format = 'CSV') {
+    const res = await apiClient.get(`${FORM_140}/${enc(fyForApi(fy))}/${enc(quarter)}/export`, {
+      params: { format },
+      responseType: 'blob',
+    });
+    return res.data;
   },
 
   async getAnnexure1Preview(fy, quarter) {

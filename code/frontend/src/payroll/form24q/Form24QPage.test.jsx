@@ -18,6 +18,8 @@ vi.mock('./form24QService', () => ({
     deleteChallan: vi.fn(),
     candidates: vi.fn(),
     allocate: vi.fn(),
+    getForm140Preview: vi.fn(),
+    exportForm140: vi.fn(),
   },
   saveFile: vi.fn(),
 }));
@@ -126,5 +128,115 @@ describe('Form24QPage (W-89)', () => {
     // No empty column and no link to a settings screen they cannot open.
     expect(screen.queryByText('Actions')).toBeNull();
     expect(screen.queryByText('Deductor details')).toBeNull();
+  });
+
+  describe('Form 140 (W-125.10)', () => {
+    const LAYOUT = 'Protean has not yet published the Form 140 file layout; the portal file will be made when it is';
+    const preview140 = {
+      form: '140',
+      financialYear: '2026-2027',
+      quarter: 'Q3',
+      challans: [],
+      rows: [
+        {
+          deductionId: 'd1',
+          invoiceNumber: 'INV-7',
+          payeeName: 'Ravi Consulting',
+          pan: 'ABCDE1234F',
+          kindName: 'Professional fees',
+          oldSection: '194J(b)',
+          deductionDate: '2026-10-12',
+          amountPaid: '50000.00',
+          ratePercent: '10',
+          tdsDeducted: '5000.00',
+          tdsDeposited: '0',
+          reason: 'Rate for professional fees',
+          challanSerial: 0,
+        },
+      ],
+      totals: {
+        bills: 1,
+        amountPaid: '50000.00',
+        tdsDeducted: '5000.00',
+        covered: '0',
+        notCovered: '5000.00',
+        payeesWithoutPan: 0,
+        challanTotal: '0',
+      },
+      filed: false,
+      portalFileProblems: ['Allocate the remaining 5000.00 of TDS', LAYOUT],
+    };
+
+    const switchTo140 = async () => {
+      form24QService.getAnnexure1Preview.mockResolvedValue(preview([]));
+      form24QService.getForm140Preview.mockResolvedValue(preview140);
+      renderPage();
+      await waitFor(() => expect(screen.getByTestId('status-c1')).toBeDefined());
+      fireEvent.click(screen.getByText('Form 140 (consultants and contractors)'));
+      await waitFor(() => expect(screen.getByText('Ravi Consulting')).toBeDefined());
+    };
+
+    it('opens on Form 138 and calls nothing for Form 140', async () => {
+      form24QService.getAnnexure1Preview.mockResolvedValue(preview([]));
+      renderPage();
+      await waitFor(() => expect(screen.getByTestId('status-c1')).toBeDefined());
+      expect(form24QService.getForm140Preview).not.toHaveBeenCalled();
+      expect(form24QService.listChallans).toHaveBeenCalledWith(expect.any(String), quarterOf());
+      expect(form24QService.returns).toHaveBeenCalledWith(expect.any(String));
+      expect(screen.getByTestId('btn-txt')).toBeDefined();
+    });
+
+    it('the switch loads Form 140 challans, filed quarters and statement with form=140', async () => {
+      await switchTo140();
+      expect(form24QService.listChallans).toHaveBeenLastCalledWith(expect.any(String), quarterOf(), '140');
+      expect(form24QService.returns).toHaveBeenLastCalledWith(expect.any(String), '140');
+      expect(form24QService.getForm140Preview).toHaveBeenCalledWith(expect.any(String), quarterOf());
+      expect(screen.getByText('Not covered')).toBeDefined();
+      expect(screen.getByText('Payees without PAN')).toBeDefined();
+      expect(screen.getByTestId('portal-problems').textContent).toContain('Allocate the remaining 5000.00');
+      // The Form 138 buttons are gone.
+      expect(screen.queryByTestId('btn-txt')).toBeNull();
+      expect(screen.queryByTestId('btn-a2')).toBeNull();
+    });
+
+    it('keeps the portal file off with Protean\'s layout as the reason, and downloads the statement CSV', async () => {
+      form24QService.exportForm140.mockResolvedValue(new Blob(['csv']));
+      await switchTo140();
+      expect(screen.getByTestId('btn-txt-140').disabled).toBe(true);
+      expect(screen.getByTestId('portal-file-reason').textContent).toBe(LAYOUT);
+      fireEvent.click(screen.getByTestId('btn-csv-140'));
+      await waitFor(() => expect(saveFile).toHaveBeenCalled());
+      expect(form24QService.exportForm140).toHaveBeenCalledWith(expect.any(String), quarterOf(), 'CSV');
+      expect(saveFile.mock.calls[0][1]).toMatch(/^Form140_\d{4}-\d{4}_Q[1-4]_Statement\.csv$/);
+    });
+
+    it('marks a Form 140 quarter filed and reopens it with form=140', async () => {
+      form24QService.markFiled.mockResolvedValue({});
+      await switchTo140();
+      fireEvent.click(screen.getByTestId('btn-mark-filed'));
+      fireEvent.change(await screen.findByLabelText('Token number'), { target: { value: '123456789012345' } });
+      fireEvent.click(screen.getByTestId('btn-confirm-filed'));
+      await waitFor(() =>
+        expect(form24QService.markFiled).toHaveBeenCalledWith(
+          expect.any(String),
+          quarterOf(),
+          '123456789012345',
+          expect.any(String),
+          '140',
+        ),
+      );
+    });
+
+    it('a filed Form 140 quarter reopens with form=140', async () => {
+      form24QService.returns.mockImplementation(async (_fy, form) =>
+        form === '140' ? [{ quarter: quarterOf(), tokenNumber: '999999999999999', filedOn: '2026-10-30', form: '140' }] : [],
+      );
+      form24QService.reopen.mockResolvedValue();
+      await switchTo140();
+      await waitFor(() => expect(screen.getByTestId('quarter-filed').textContent).toContain('999999999999999'));
+      fireEvent.click(screen.getByTestId('btn-reopen'));
+      fireEvent.click(await screen.findByRole('button', { name: /^OK$/i }));
+      await waitFor(() => expect(form24QService.reopen).toHaveBeenCalledWith(expect.any(String), quarterOf(), '140'));
+    });
   });
 });
