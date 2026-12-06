@@ -38,6 +38,7 @@ describe('payroll module entry (W-45 §5, W-47.1a §5, W-47.1b §5, §5a, W-47.2
       '/payroll/proof-of-investment/:proofId',
       '/payroll/tax/recalc-failures',
       '/payroll/tax/form-16',
+      '/payroll/tax/form-131',
       '/payroll/form-16',
       '/payroll/settings/form-16',
       '/payroll/tax/tds-return',
@@ -74,6 +75,14 @@ describe('payroll module entry (W-45 §5, W-47.1a §5, W-47.1b §5, §5a, W-47.2
     expect(routes.find((r) => r.path === '/payroll/tax/tds-return')).toBeTruthy();
     const deductor = routes.find((r) => r.path === '/payroll/settings/tds-deductor');
     expect(deductor.element.props.children).toBeTruthy();
+  });
+
+  it('W-125.11: Form 131 is its own payroll screen next to Form 16, outside the settings layout', () => {
+    const paths = routes.map((r) => r.path);
+    expect(paths.indexOf('/payroll/tax/form-131')).toBe(paths.indexOf('/payroll/tax/form-16') + 1);
+    const form131 = routes.find((r) => r.path === '/payroll/tax/form-131');
+    expect(form131.element).toBeTruthy();
+    expect(form131.element.props.children).toBeUndefined();
   });
 
   it('W-125.6: Payees is its own payroll screen, outside the settings layout', () => {

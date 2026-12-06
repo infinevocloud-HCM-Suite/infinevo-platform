@@ -59,6 +59,9 @@ const DeclarationPage = lazy(() =>
 const Form16Page = lazy(() =>
   import('./form16/Form16Page.jsx').then((m) => ({ default: m.Form16Page }))
 );
+const Form131Page = lazy(() =>
+  import('./form131/Form131Page.jsx').then((m) => ({ default: m.Form131Page }))
+);
 const ProofQueuePage = lazy(() =>
   import('./proof/ProofQueuePage.jsx').then((m) => ({ default: m.ProofQueuePage }))
 );
@@ -207,6 +210,8 @@ export const routes = [
     element: React.createElement(Form16Page),
     mountWith: ['/payroll/runs', '/payroll/dashboard', '/payroll/settings'],
   },
+  // W-125.11: Form 131 TDS statement per payee per quarter; menu item `payroll.form_131`.
+  { path: '/payroll/tax/form-131', element: React.createElement(Form131Page) },
   {
     path: '/payroll/form-16',
     element: React.createElement(Navigate, { to: '/payroll/tax/form-16', replace: true }),
