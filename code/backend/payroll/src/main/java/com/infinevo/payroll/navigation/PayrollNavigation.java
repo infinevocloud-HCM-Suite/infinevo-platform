@@ -133,6 +133,19 @@ public class PayrollNavigation implements NavigationContributor {
             "payroll.tax.view");
 
     /**
+     * Form 131 TDS statements per payee (W-125.11 §5) - {@code Form131Controller}'s
+     * {@code GET /api/v1/payroll/compliance/131}: the current quarter's payees with TDS, behind Form 16's
+     * {@code payroll.statutory_report.read}. The screen then reads {@code /131/{fy}/{quarter}} for the quarter chosen.
+     */
+    public static final ItemDefinition FORM_131 = new ItemDefinition(
+            "payroll.form_131",
+            "nav.payroll.form_131",
+            "/payroll/tax/form-131",
+            "/api/v1/payroll/compliance/131",
+            PlatformModule.PAYROLL,
+            "payroll.statutory_report.read");
+
+    /**
      * Payroll settings (D-64) — the shell mounts {@code /payroll/settings/*} only under a path the feed names.
      * The screen's landing tab is the pay schedule, so the target is {@code PayScheduleController}'s
      * {@code GET /api/v1/payroll/pay-schedule}; the action is the one every settings save asks for.
@@ -181,6 +194,7 @@ public class PayrollNavigation implements NavigationContributor {
             PROOFS,
             TAX_RECALC_FAILURES,
             TDS_RETURN,
+            FORM_131,
             SETTINGS,
             TDS_RATES,
             COMPONENTS);

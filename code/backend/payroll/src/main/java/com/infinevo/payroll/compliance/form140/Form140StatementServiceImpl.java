@@ -314,7 +314,7 @@ public class Form140StatementServiceImpl implements Form140StatementService {
     }
 
     /** The rate's reason in words (W-125.10 §2 row 6). */
-    static String reason(PayeeTdsLedgerRow d) {
+    public static String reason(PayeeTdsLedgerRow d) {
         String rate = d.ratePercent() == null
                 ? ""
                 : d.ratePercent().stripTrailingZeros().toPlainString() + "%";

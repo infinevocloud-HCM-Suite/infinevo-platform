@@ -80,6 +80,7 @@ class PayrollNavigationTest {
                         PayrollNavigation.PROOFS,
                         PayrollNavigation.TAX_RECALC_FAILURES,
                         PayrollNavigation.TDS_RETURN,
+                        PayrollNavigation.FORM_131,
                         PayrollNavigation.SETTINGS,
                         PayrollNavigation.TDS_RATES,
                         PayrollNavigation.COMPONENTS);
@@ -187,6 +188,31 @@ class PayrollNavigationTest {
                         .value())
                 .containsExactly(item.targetEndpoint());
         assertThat(list.getAnnotation(RequiresAction.class).value()).isEqualTo(item.requiredAction());
+    }
+
+    @Test
+    @DisplayName("W-125.11: payroll.form_131 targets Form131Controller's current-quarter GET, behind Form 16's action")
+    void form131ItemMatchesTheController() {
+        ItemDefinition item = PayrollNavigation.FORM_131;
+        Class<?> controller = com.infinevo.payroll.compliance.form131.Form131Controller.class;
+        assertThat(item.key()).isEqualTo("payroll.form_131");
+        assertThat(item.labelKey()).isEqualTo("nav.payroll.form_131");
+        assertThat(item.path()).isEqualTo("/payroll/tax/form-131");
+        assertThat(item.requiredAction()).isEqualTo("payroll.statutory_report.read");
+        assertThat(item.requiredModule()).isEqualTo(PlatformModule.PAYROLL);
+        Method landing = Arrays.stream(controller.getDeclaredMethods())
+                .filter(m -> m.isAnnotationPresent(GetMapping.class)
+                        && m.getAnnotation(GetMapping.class).value().length == 0)
+                .findFirst()
+                .orElseThrow();
+        assertThat(controller.getAnnotation(RequestMapping.class).value()).containsExactly(item.targetEndpoint());
+        assertThat(landing.getAnnotation(RequiresAction.class).value()).isEqualTo(item.requiredAction());
+        // The quarter list and the statement sit behind the same action.
+        assertThat(Arrays.stream(controller.getDeclaredMethods())
+                        .filter(m -> m.isAnnotationPresent(GetMapping.class))
+                        .map(m -> m.getAnnotation(RequiresAction.class).value()))
+                .hasSize(3)
+                .containsOnly(item.requiredAction());
     }
 
     @Test
