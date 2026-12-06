@@ -6,6 +6,14 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-06 — W-125.3–.11 consultant and contractor TDS on `main` (`05ef9576`)
+
+- Salary TDS floor of 20% without a valid PAN (.4); non-employees skipped by the pay run (.3).
+- Payroll → Settings → TDS rates (.5), Payroll → Payees (.6), Payroll → Payee bills with TDS ledger (.7), bill from approved timesheet hours through the core `ApprovedTimesheetHours` port (.8, .9).
+- Form 140 on the Quarterly TDS return screen, challans per form (.10); Payroll → Tax → Form 131 (.11). Flyway V305, V305.1, V306–V308.
+- Open (low): PAN status read per row in TDS history; `decideReleased` skips the nature check; camelCase `noPanFloor`/`amountToDeduct`; "From timesheet" visible without HRMS.
+- Next: `W-125.2` (leave by type), then `.14`, `.15`, `.12`, `.13`. Flyway V309 unused; V310–V311 reserved.
+
 ## 2026-12-05 — W-125.1 Employment type master on `main` (`5768b923`)
 
 - Organisation → Employment types: per-company list (six old codes + Fixed-term, Apprentice), one default (Permanent), nature employee / apprentice / non-employee / non-executive director (`core/org/EmploymentType*`, V304).
