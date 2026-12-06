@@ -19,6 +19,9 @@ vi.mock('./payeeBillService.js', () => ({
     markPaid: vi.fn(),
     cancel: vi.fn(),
     deductions: vi.fn(),
+    timesheetHours: vi.fn(),
+    previewFromTimesheet: vi.fn(),
+    createFromTimesheet: vi.fn(),
   },
 }));
 
@@ -128,6 +131,42 @@ describe('PayeeBillsPage (W-125.7)', () => {
     fireEvent.click(screen.getByTestId('btn-new-bill'));
     fireEvent.click(await screen.findByText('Opening entry', { selector: '.ant-dropdown-menu-title-content' }));
     expect(await screen.findByTestId('btn-save-opening')).toBeDefined();
+  });
+
+  it('W-125.9: From timesheet sits between Fixed fee and the divider and opens its drawer', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText('INV-1')).toBeDefined());
+
+    fireEvent.click(screen.getByTestId('btn-new-bill'));
+    const entry = await screen.findByText('From timesheet', { selector: '.ant-dropdown-menu-title-content' });
+    const texts = Array.from(document.querySelectorAll('.ant-dropdown-menu > li')).map((li) =>
+      li.classList.contains('ant-dropdown-menu-item-divider') ? '---' : li.textContent
+    );
+    expect(texts).toEqual(['Fixed fee', 'From timesheet', '---', 'Opening entry']);
+
+    fireEvent.click(entry);
+    expect(await screen.findByText('New bill – from timesheet')).toBeDefined();
+  });
+
+  it('W-125.9: once the hours answer "Timesheets are not available" the entry is hidden', async () => {
+    payeeService.list.mockResolvedValue([
+      { id: 'p1', name: 'Meera Iyer', payee_type: 'LINKED', employee_id: 'e1', fee_basis: 'HOURLY', fee_rate: 2000, status: 'ACTIVE' },
+    ]);
+    payeeBillService.timesheetHours.mockRejectedValue({ status: 409, code: 'CONFLICT', message: 'Timesheets are not available' });
+    renderPage();
+    await waitFor(() => expect(screen.getByText('INV-1')).toBeDefined());
+
+    fireEvent.click(screen.getByTestId('btn-new-bill'));
+    fireEvent.click(await screen.findByText('From timesheet', { selector: '.ant-dropdown-menu-title-content' }));
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Payee' }));
+    fireEvent.click(await screen.findByText('Meera Iyer', { selector: '.ant-select-item-option-content' }));
+
+    expect(await screen.findByTestId('timesheets-unavailable')).toBeDefined();
+    expect(screen.queryByTestId('btn-create-timesheet-bill')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('btn-new-bill'));
+    await screen.findAllByText('Fixed fee', { selector: '.ant-dropdown-menu-title-content' });
+    expect(screen.queryByText('From timesheet', { selector: '.ant-dropdown-menu-title-content' })).toBeNull();
   });
 
   it('without payroll.payee_bill.manage there is no New bill', async () => {

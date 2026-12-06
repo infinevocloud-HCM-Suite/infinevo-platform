@@ -58,6 +58,8 @@ const LINKS = {
   'payroll.payee.create': listOnce('name', '/payroll/payees'),
   // W-125.7: the draft bill the helper saved, to approve on the payee bills screen (the helper never approves).
   'payroll.payee_bill.draft': listOnce('payee', '/payroll/payee-bills'),
+  // W-125.9: the draft bill the helper made from approved timesheet hours, on the same screen.
+  'payroll.payee_bill.from_timesheet': listOnce('payee', '/payroll/payee-bills'),
 };
 
 /** The words of each link, kept next to its path so the card holds no action-specific text. */
@@ -91,6 +93,7 @@ const LABELS = {
   'payroll.tds_payee_rate.set': 'Open TDS rates',
   'payroll.payee.create': 'Open payees',
   'payroll.payee_bill.draft': 'Open payee bills',
+  'payroll.payee_bill.from_timesheet': 'Open payee bills',
 };
 
 const has = (map, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key);

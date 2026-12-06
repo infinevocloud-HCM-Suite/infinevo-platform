@@ -10,6 +10,7 @@ import { payeeService } from '../payees/payeeService.js';
 import { payeeBillService } from './payeeBillService.js';
 import { BillStatusTag, PayeeBillDrawer } from './PayeeBillDrawer.jsx';
 import { OpeningEntryDrawer } from './OpeningEntryDrawer.jsx';
+import { TimesheetBillDrawer } from './TimesheetBillDrawer.jsx';
 import { TdsDeductionsTab } from './TdsDeductionsTab.jsx';
 import { MANAGE_ACTION, QUARTER_OPTIONS, SOURCE_LABELS, STATUS_FILTER_OPTIONS, yearOptions } from './payeeBillLabels.js';
 
@@ -18,8 +19,9 @@ const { Text } = Typography;
 /**
  * Payroll → Payee bills (W-125.7 §5): bills of consultants, contractors and directors paid outside the pay run, with
  * the TDS worked out on each, and the TDS deductions tab (the ledger by quarter). "New bill" needs
- * `payroll.payee_bill.manage`; reading needs `payroll.payee.read`, which HR holds too. The New bill menu has one source
- * now (Fixed fee); W-125.9 adds From timesheet.
+ * `payroll.payee_bill.manage`; reading needs `payroll.payee.read`, which HR holds too. The New bill menu offers Fixed
+ * fee, From timesheet (W-125.9) and Opening entry. From timesheet stays until the hours endpoint answers 409
+ * "Timesheets are not available" (a build without HRMS); after that the drawer has said so and the entry is hidden.
  */
 export function PayeeBillsPage() {
   const { token } = theme.useToken();
@@ -41,6 +43,9 @@ export function PayeeBillsPage() {
   });
   const [drawer, setDrawer] = useState({ open: false, id: null });
   const [opening, setOpening] = useState(false);
+  const [fromTimesheet, setFromTimesheet] = useState(false);
+  const [timesheetsAvailable, setTimesheetsAvailable] = useState(true);
+  const markTimesheetsUnavailable = useCallback(() => setTimesheetsAvailable(false), []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -135,11 +140,13 @@ export function PayeeBillsPage() {
   const newBillMenu = {
     items: [
       { key: 'fixed-fee', label: 'Fixed fee' },
+      ...(timesheetsAvailable ? [{ key: 'from-timesheet', label: 'From timesheet' }] : []),
       { type: 'divider' },
       { key: 'opening', label: 'Opening entry' },
     ],
     onClick: ({ key }) => {
       if (key === 'fixed-fee') setDrawer({ open: true, id: null });
+      if (key === 'from-timesheet') setFromTimesheet(true);
       if (key === 'opening') setOpening(true);
     },
   };
@@ -251,6 +258,16 @@ export function PayeeBillsPage() {
         }}
       />
       <OpeningEntryDrawer open={opening} onClose={() => setOpening(false)} onSaved={load} />
+      <TimesheetBillDrawer
+        open={fromTimesheet}
+        onClose={() => setFromTimesheet(false)}
+        onUnavailable={markTimesheetsUnavailable}
+        onCreated={(saved) => {
+          setFromTimesheet(false);
+          if (saved?.id) setDrawer({ open: true, id: saved.id });
+          load();
+        }}
+      />
     </div>
   );
 }

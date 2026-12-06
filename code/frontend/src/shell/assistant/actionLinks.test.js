@@ -120,6 +120,14 @@ describe('actionLinks', () => {
     expect(linkLabelFor('payroll.payee_bill.draft')).toBe('Open payee bills');
   });
 
+  it('W-125.9: a bill made from timesheet hours opens the payee bills screen', () => {
+    expect(linkFor('payroll.payee_bill.from_timesheet', { payee: 'Meera Iyer', status: 'Draft' })).toBe(
+      '/payroll/payee-bills'
+    );
+    expect(linkFor('payroll.payee_bill.from_timesheet', {})).toBeNull();
+    expect(linkLabelFor('payroll.payee_bill.from_timesheet')).toBe('Open payee bills');
+  });
+
   it('returns nothing for an unknown code, or a result without the id', () => {
     expect(linkFor('core.made.up', { leaveRequestId: 'lr-1' })).toBeNull();
     expect(linkFor(undefined, {})).toBeNull();

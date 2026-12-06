@@ -65,6 +65,29 @@ export const payeeBillService = {
     return data(await apiClient.post(`${BASE}/${enc(id)}/cancel`, { reason: reason || null }));
   },
 
+  /**
+   * W-125.9: approved timesheet hours of a linked payee in `[from, to]` (`YYYY-MM-DD`; both left out → last calendar
+   * month) and what a bill would come to. 409 "Timesheets are not available" when the build has no HRMS.
+   */
+  async timesheetHours(payeeId, from, to) {
+    const params = cleanParams({ from, to });
+    const res = await apiClient.get(
+      `/v1/payroll/payees/${enc(payeeId)}/timesheet-hours`,
+      Object.keys(params).length ? { params } : undefined
+    );
+    return data(res);
+  },
+
+  /** The TDS a bill from timesheet hours would get; nothing is saved. Body as `createFromTimesheet`. */
+  async previewFromTimesheet(body) {
+    return data(await apiClient.post(`${BASE}/from-timesheet/preview`, body));
+  },
+
+  /** `{ payee_id, from, to, credit_date?, invoice_number?, gst_amount?, gst_shown_separately?, description? }` → the draft bill. */
+  async createFromTimesheet(body) {
+    return data(await apiClient.post(`${BASE}/from-timesheet`, body));
+  },
+
   /** Ledger rows of a quarter, or of the whole year when `quarter` is blank. */
   async deductions(financialYear, quarter) {
     const params = cleanParams({ financial_year: financialYear, quarter });
