@@ -56,6 +56,8 @@ const LINKS = {
   'payroll.tds_payee_rate.set': listOnce('kind', '/payroll/settings/tds-rates'),
   // W-125.6: the outside payee the helper added, in the payees list (bank details are entered there).
   'payroll.payee.create': listOnce('name', '/payroll/payees'),
+  // W-125.7: the draft bill the helper saved, to approve on the payee bills screen (the helper never approves).
+  'payroll.payee_bill.draft': listOnce('payee', '/payroll/payee-bills'),
 };
 
 /** The words of each link, kept next to its path so the card holds no action-specific text. */
@@ -88,6 +90,7 @@ const LABELS = {
   'core.letter.send': 'Open the employee (Documents tab)',
   'payroll.tds_payee_rate.set': 'Open TDS rates',
   'payroll.payee.create': 'Open payees',
+  'payroll.payee_bill.draft': 'Open payee bills',
 };
 
 const has = (map, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key);

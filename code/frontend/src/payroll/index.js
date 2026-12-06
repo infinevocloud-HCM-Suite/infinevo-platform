@@ -74,6 +74,9 @@ const TdsRatesScreen = lazy(() =>
 const PayeesPage = lazy(() =>
   import('./payees/PayeesPage.jsx').then((m) => ({ default: m.PayeesPage }))
 );
+const PayeeBillsPage = lazy(() =>
+  import('./payeebills/PayeeBillsPage.jsx').then((m) => ({ default: m.PayeeBillsPage }))
+);
 const Form24QPage = lazy(() =>
   import('./form24q/Form24QPage.jsx').then((m) => ({ default: m.Form24QPage }))
 );
@@ -229,6 +232,8 @@ export const routes = [
   },
   // W-125.6: consultants, contractors and directors paid outside the pay run; menu item `payroll.payees`.
   { path: '/payroll/payees', element: React.createElement(PayeesPage) },
+  // W-125.7: payee bills with TDS and the deduction ledger; menu item `payroll.payee_bills`.
+  { path: '/payroll/payee-bills', element: React.createElement(PayeeBillsPage) },
 ];
 
 export const reducers = {

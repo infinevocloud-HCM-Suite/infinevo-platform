@@ -44,6 +44,7 @@ describe('payroll module entry (W-45 §5, W-47.1a §5, W-47.1b §5, §5a, W-47.2
       '/payroll/settings/tds-deductor',
       '/payroll/settings/tds-rates',
       '/payroll/payees',
+      '/payroll/payee-bills',
     ]);
     routes.forEach((r) => expect(r.element).toBeTruthy());
   });
@@ -80,6 +81,13 @@ describe('payroll module entry (W-45 §5, W-47.1a §5, W-47.1b §5, §5a, W-47.2
     expect(payees).toBeTruthy();
     expect(payees.element).toBeTruthy();
     expect(payees.element.props.children).toBeUndefined();
+  });
+
+  it('W-125.7: Payee bills is its own payroll screen, outside the settings layout', () => {
+    const bills = routes.find((r) => r.path === '/payroll/payee-bills');
+    expect(bills).toBeTruthy();
+    expect(bills.element).toBeTruthy();
+    expect(bills.element.props.children).toBeUndefined();
   });
 
   it('W-125.5: TDS rates is a settings page inside the settings layout', () => {

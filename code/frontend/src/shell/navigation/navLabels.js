@@ -48,6 +48,7 @@ export const NAV_LABELS = {
   'nav.payroll.components': 'Salary components',
   'nav.payroll.dashboard': 'Payroll dashboard',
   'nav.payroll.deductions': 'Deductions',
+  'nav.payroll.payee_bills': 'Payee bills',
   'nav.payroll.payees': 'Payees',
   'nav.payroll.prior_payroll': 'Prior payroll',
   'nav.payroll.proofs': 'Proof of investment',
