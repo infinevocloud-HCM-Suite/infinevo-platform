@@ -218,6 +218,14 @@ public final class PayrollTestSchema {
                 executeResource(conn, "db/migration/reference/V052__fbp_actions.sql");
             }
             executeResource(conn, "db/migration/reference/V097__reimbursement_claim_actions.sql");
+            // W-125.5: the payment kinds and their suggestions, then the company values, the history and the
+            // payroll.tds_rate.manage grants (needs reference.action, core.role and core.role_action above).
+            if (!tableExists(conn, "reference", "tds_payment_kind")) {
+                executeResource(conn, "db/migration/reference/V305__tds_payment_kinds.sql");
+            }
+            if (!tableExists(conn, "payroll", "tds_payee_rate_setting")) {
+                executeResource(conn, "db/migration/payroll/V305.1__tds_payee_rates.sql");
+            }
             if (!tableExists(conn, "core", "pay_input")) {
                 executeResource(conn, "db/migration/core/V031__pay_input.sql");
             }
@@ -417,6 +425,10 @@ public final class PayrollTestSchema {
             }
             if (tableExists(conn, "payroll", "pt_history")) {
                 st.execute("DELETE FROM payroll.pt_history");
+            }
+            if (tableExists(conn, "payroll", "tds_payee_rate_history")) {
+                st.execute("DELETE FROM payroll.tds_payee_rate_history");
+                st.execute("DELETE FROM payroll.tds_payee_rate_setting");
             }
             if (tableExists(conn, "core", "attendance")) {
                 st.execute("DELETE FROM core.attendance");

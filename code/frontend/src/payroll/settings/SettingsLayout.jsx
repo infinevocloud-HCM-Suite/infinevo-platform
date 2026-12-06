@@ -2,6 +2,7 @@ import PropTypes from 'prop-types';
 import { useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { Layout, Menu, Alert, Button, theme } from 'antd';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
+import { useCan } from '@shell/screens';
 import {
   CalendarOutlined,
   SafetyCertificateOutlined,
@@ -14,6 +15,7 @@ import {
   CompassOutlined,
   WalletOutlined,
   SolutionOutlined,
+  PercentageOutlined,
 } from '@ant-design/icons';
 
 const { Sider, Content } = Layout;
@@ -79,16 +81,37 @@ export const SETTINGS_MENU_ITEMS = [
     icon: <AuditOutlined />,
     label: 'TDS deductor',
   },
+  {
+    key: '/payroll/settings/tds-rates',
+    icon: <PercentageOutlined />,
+    label: 'TDS rates',
+  },
 ];
+
+export const TDS_RATES_KEY = '/payroll/settings/tds-rates';
+
+/**
+ * The items this user sees (W-125.5 §4): every item for a holder of `payroll.settings.manage`; only TDS rates for
+ * anyone else (HR reaches the layout through the `payroll.tds_rates` menu item).
+ */
+export function visibleSettingsItems(canManageSettings) {
+  return canManageSettings ? SETTINGS_MENU_ITEMS : SETTINGS_MENU_ITEMS.filter((item) => item.key === TDS_RATES_KEY);
+}
+
+/** The item for a path: the longest key the path is, or sits under ('/tds' must not claim '/tds-rates'). */
+export function selectedSettingsKey(items, pathname) {
+  const matches = items.filter((item) => pathname === item.key || pathname.startsWith(item.key + '/'));
+  matches.sort((a, b) => b.key.length - a.key.length);
+  return matches[0]?.key || items[0]?.key;
+}
 
 export function SettingsLayout({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { token } = theme.useToken();
+  const items = visibleSettingsItems(useCan('payroll.settings.manage'));
 
-  const selectedKey =
-    SETTINGS_MENU_ITEMS.find((item) => location.pathname.startsWith(item.key))?.key ||
-    SETTINGS_MENU_ITEMS[0].key;
+  const selectedKey = selectedSettingsKey(items, location.pathname);
 
   return (
     <div className="saas-page-container fadeSlideUp" style={{ width: '100%' }}>
@@ -121,7 +144,7 @@ export function SettingsLayout({ children }) {
           <Menu
             mode="inline"
             selectedKeys={[selectedKey]}
-            items={SETTINGS_MENU_ITEMS}
+            items={items}
             onClick={({ key }) => navigate(key)}
             style={{ height: '100%', borderRight: 0, paddingTop: token.paddingXS }}
           />

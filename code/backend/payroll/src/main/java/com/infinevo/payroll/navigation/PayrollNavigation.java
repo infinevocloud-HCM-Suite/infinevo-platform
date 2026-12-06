@@ -120,6 +120,20 @@ public class PayrollNavigation implements NavigationContributor {
             PlatformModule.PAYROLL,
             "payroll.settings.manage");
 
+    /**
+     * TDS rates for consultant and contractor payments (W-125.5 §4 "Menu") — {@code TdsPayeeRateController}'s
+     * {@code GET /api/v1/payroll/settings/tds-rates}. Its own item because {@link #SETTINGS} asks for
+     * {@code payroll.settings.manage}, which HR does not hold: this one mounts the route for whoever holds
+     * {@code payroll.tds_rate.manage}.
+     */
+    public static final ItemDefinition TDS_RATES = new ItemDefinition(
+            "payroll.tds_rates",
+            "nav.payroll.tds_rates",
+            "/payroll/settings/tds-rates",
+            "/api/v1/payroll/settings/tds-rates",
+            PlatformModule.PAYROLL,
+            "payroll.tds_rate.manage");
+
     /** Salary components (D-64) — {@code EarningController}'s {@code GET /api/v1/payroll/components/earnings}. */
     public static final ItemDefinition COMPONENTS = new ItemDefinition(
             "payroll.components",
@@ -141,6 +155,7 @@ public class PayrollNavigation implements NavigationContributor {
             TAX_RECALC_FAILURES,
             TDS_RETURN,
             SETTINGS,
+            TDS_RATES,
             COMPONENTS);
 
     /**

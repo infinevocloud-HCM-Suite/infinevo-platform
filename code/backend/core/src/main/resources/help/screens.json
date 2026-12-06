@@ -53,5 +53,6 @@
   "payroll.settings": "Payroll settings",
   "payroll.settlements": "Final settlements",
   "payroll.tax_recalc_failures": "Tax recalculation failures",
+  "payroll.tds_rates": "TDS rates for consultants and contractors",
   "payroll.tds_return": "Quarterly TDS return"
 }

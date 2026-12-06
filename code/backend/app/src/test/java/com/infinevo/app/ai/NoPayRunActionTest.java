@@ -31,7 +31,8 @@ class NoPayRunActionTest {
      * 2026-11-27). Anything else, a pay run step above all, fails here.
      */
     private static final Set<String> SETTINGS_ACTIONS =
-            Set.of("payroll.bank_file_template.create", "payroll.settlement.start", "payroll.bonus_payout.set");
+            Set.of("payroll.bank_file_template.create", "payroll.settlement.start", "payroll.bonus_payout.set",
+                    "payroll.tds_payee_rate.set");
 
     /** The executor classes of those steps: a payroll executor not named here fails, whatever its action code. */
     private static final Set<String> SETTINGS_EXECUTORS = Set.of(
@@ -44,7 +45,10 @@ class NoPayRunActionTest {
             // W-124.5 (founder 2026-12-03, "go ahead"): what one variable pay month pays, behind Confirm. It is the
             // Change button of the Variable pay card: no salary version, no pay run; a month an approved or paid run
             // holds, or a past month, is refused by BonusPayoutService. It takes that service and EmployeeService only.
-            "com.infinevo.payroll.ai.BonusPayoutSetExecutor");
+            "com.infinevo.payroll.ai.BonusPayoutSetExecutor",
+            // W-125.5 (founder 2026-12-05): one company TDS rate or threshold for consultant / contractor payments,
+            // behind Confirm, with the screen's checks and reason. A setting only: no pay run, no bill, no money.
+            "com.infinevo.payroll.ai.TdsPayeeRateSetExecutor");
 
     private static List<Class<?>> concrete(Class<?> type) throws ClassNotFoundException {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);

@@ -12,6 +12,7 @@ import com.infinevo.payroll.proof.ProofChaseController;
 import com.infinevo.payroll.reimbursement.ReimbursementClaimController;
 import com.infinevo.payroll.schedule.PayScheduleController;
 import com.infinevo.payroll.taxcalc.recalc.TaxRecalcFailureController;
+import com.infinevo.payroll.tdsrate.TdsPayeeRateController;
 import com.infinevo.shared.authz.RequiresAction;
 import com.infinevo.shared.entitlement.PlatformModule;
 import java.lang.reflect.Method;
@@ -78,6 +79,7 @@ class PayrollNavigationTest {
                         PayrollNavigation.TAX_RECALC_FAILURES,
                         PayrollNavigation.TDS_RETURN,
                         PayrollNavigation.SETTINGS,
+                        PayrollNavigation.TDS_RATES,
                         PayrollNavigation.COMPONENTS);
         assertThat(group.path()).isEqualTo(PayrollNavigation.DASHBOARD.path());
     }
@@ -235,6 +237,65 @@ class PayrollNavigationTest {
         assertThat(EarningController.class.getAnnotation(RequestMapping.class).value())
                 .containsExactly(item.targetEndpoint());
         assertThat(list.getAnnotation(RequiresAction.class).value()).isEqualTo(item.requiredAction());
+    }
+
+    @Test
+    @DisplayName(
+            "W-125.5: payroll.tds_rates opens /payroll/settings/tds-rates for a holder of payroll.tds_rate.manage, HR"
+                    + " included, and targets TdsPayeeRateController's list GET")
+    void tdsRatesItemMatchesTheController() {
+        ItemDefinition item = PayrollNavigation.TDS_RATES;
+        assertThat(item.key()).isEqualTo("payroll.tds_rates");
+        assertThat(item.labelKey()).isEqualTo("nav.payroll.tds_rates");
+        assertThat(item.path()).isEqualTo("/payroll/settings/tds-rates");
+        assertThat(item.targetEndpoint()).isEqualTo("/api/v1/payroll/settings/tds-rates");
+        assertThat(item.requiredAction()).isEqualTo("payroll.tds_rate.manage");
+        assertThat(item.requiredModule()).isEqualTo(PlatformModule.PAYROLL);
+        assertThat(PayrollNavigation.GROUP.children()).contains(item);
+        Method list = Arrays.stream(TdsPayeeRateController.class.getDeclaredMethods())
+                .filter(m -> m.isAnnotationPresent(GetMapping.class)
+                        && m.getAnnotation(GetMapping.class).value().length == 0)
+                .findFirst()
+                .orElseThrow();
+        assertThat(TdsPayeeRateController.class
+                        .getAnnotation(RequestMapping.class)
+                        .value())
+                .containsExactly(item.targetEndpoint());
+        // The list GET is opened by the item's action; settings.manage and statutory_report.read open it too.
+        RequiresAction guard = list.getAnnotation(RequiresAction.class);
+        assertThat(guard.value()).isEqualTo(item.requiredAction());
+        assertThat(guard.anyOf()).containsExactlyInAnyOrder("payroll.settings.manage", "payroll.statutory_report.read");
+        // Not the settings item's action, which HR does not hold.
+        assertThat(item.requiredAction()).isNotEqualTo(PayrollNavigation.SETTINGS.requiredAction());
+    }
+
+    @Test
+    @DisplayName("W-125.5: a holder of payroll.tds_rate.manage alone (HR) sees the Payroll group with TDS rates only")
+    void tdsRatesShownToAHolderOfTheAction() {
+        com.infinevo.shared.entitlement.EntitlementService entitlements =
+                org.mockito.Mockito.mock(com.infinevo.shared.entitlement.EntitlementService.class);
+        org.mockito.Mockito.when(entitlements.holds(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(true);
+        com.infinevo.shared.authz.PermissionService permissions =
+                org.mockito.Mockito.mock(com.infinevo.shared.authz.PermissionService.class);
+        org.mockito.Mockito.when(permissions.currentActions()).thenReturn(java.util.Set.of("payroll.tds_rate.manage"));
+        com.infinevo.core.navigation.NavigationService feed = new com.infinevo.core.navigation.NavigationService(
+                entitlements, permissions, List.of(PayrollNavigation.GROUP));
+
+        List<com.infinevo.core.navigation.NavigationItemResponse> items =
+                feed.navigation().items();
+
+        assertThat(items).hasSize(1);
+        assertThat(items.get(0).key()).isEqualTo("payroll");
+        assertThat(items.get(0).children())
+                .extracting(com.infinevo.core.navigation.NavigationItemResponse::key)
+                .containsExactly("payroll.tds_rates");
+        assertThat(items.get(0).children().get(0).path()).isEqualTo("/payroll/settings/tds-rates");
+
+        org.mockito.Mockito.when(permissions.currentActions()).thenReturn(java.util.Set.of("payroll.run.read"));
+        assertThat(feed.navigation().items().get(0).children())
+                .extracting(com.infinevo.core.navigation.NavigationItemResponse::key)
+                .doesNotContain("payroll.tds_rates");
     }
 
     /**

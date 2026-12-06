@@ -68,6 +68,9 @@ const TaxRecalcFailuresPage = lazy(() =>
 const TdsDeductorSettings = lazy(() =>
   import('./settings/TdsDeductorSettings.jsx').then((m) => ({ default: m.TdsDeductorSettings }))
 );
+const TdsRatesScreen = lazy(() =>
+  import('./settings/TdsRatesScreen.jsx').then((m) => ({ default: m.TdsRatesScreen }))
+);
 const Form24QPage = lazy(() =>
   import('./form24q/Form24QPage.jsx').then((m) => ({ default: m.Form24QPage }))
 );
@@ -215,6 +218,11 @@ export const routes = [
   {
     path: '/payroll/settings/tds-deductor',
     element: React.createElement(SettingsLayout, null, React.createElement(TdsDeductorSettings)),
+  },
+  {
+    // W-125.5: mounted by its own menu item `payroll.tds_rates`, so HR (without payroll.settings.manage) reaches it.
+    path: '/payroll/settings/tds-rates',
+    element: React.createElement(SettingsLayout, null, React.createElement(TdsRatesScreen)),
   },
 ];
 

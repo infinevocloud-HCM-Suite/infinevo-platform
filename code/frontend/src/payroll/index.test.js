@@ -42,6 +42,7 @@ describe('payroll module entry (W-45 §5, W-47.1a §5, W-47.1b §5, §5a, W-47.2
       '/payroll/settings/form-16',
       '/payroll/tax/tds-return',
       '/payroll/settings/tds-deductor',
+      '/payroll/settings/tds-rates',
     ]);
     routes.forEach((r) => expect(r.element).toBeTruthy());
   });
@@ -71,6 +72,11 @@ describe('payroll module entry (W-45 §5, W-47.1a §5, W-47.1b §5, §5a, W-47.2
     expect(routes.find((r) => r.path === '/payroll/tax/tds-return')).toBeTruthy();
     const deductor = routes.find((r) => r.path === '/payroll/settings/tds-deductor');
     expect(deductor.element.props.children).toBeTruthy();
+  });
+
+  it('W-125.5: TDS rates is a settings page inside the settings layout', () => {
+    const rates = routes.find((r) => r.path === '/payroll/settings/tds-rates');
+    expect(rates.element.props.children).toBeTruthy();
   });
 
   it('registers the payrun, tax, salary, and settings slices', () => {

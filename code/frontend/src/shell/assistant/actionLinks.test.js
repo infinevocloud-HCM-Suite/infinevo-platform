@@ -102,6 +102,12 @@ describe('actionLinks', () => {
     }
   });
 
+  it('W-125.5: a set TDS rate opens the TDS rates screen', () => {
+    expect(linkFor('payroll.tds_payee_rate.set', { kind: 'PROFESSIONAL_FEES' })).toBe('/payroll/settings/tds-rates');
+    expect(linkFor('payroll.tds_payee_rate.set', {})).toBeNull();
+    expect(linkLabelFor('payroll.tds_payee_rate.set')).toBe('Open TDS rates');
+  });
+
   it('returns nothing for an unknown code, or a result without the id', () => {
     expect(linkFor('core.made.up', { leaveRequestId: 'lr-1' })).toBeNull();
     expect(linkFor(undefined, {})).toBeNull();
