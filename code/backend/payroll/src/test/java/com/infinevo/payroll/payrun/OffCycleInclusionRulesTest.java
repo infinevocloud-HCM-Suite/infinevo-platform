@@ -12,6 +12,7 @@ import com.infinevo.core.employee.EmployeeResponse;
 import com.infinevo.core.employee.EmploymentStatus;
 import com.infinevo.core.employee.detail.EmployeeBankResponse;
 import com.infinevo.core.employee.detail.EmployeeBankService;
+import com.infinevo.core.org.EmploymentNature;
 import com.infinevo.payroll.salary.EmployeeSalaryService;
 import com.infinevo.payroll.salary.SalaryNotFoundException;
 import com.infinevo.payroll.salary.SalaryVersionResponse;
@@ -26,7 +27,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * W-30.2 §7 — who a named off-cycle run includes: bank required, salary recorded but never required,
- * a leaver inside the period in, anyone outside it a {@code 400} naming them.
+ * a leaver inside the period in, anyone outside it a {@code 400} naming them. W-125.3 — a named
+ * non-employee is skipped {@code NOT_AN_EMPLOYEE} before bank, on one nature read for the run.
  */
 class OffCycleInclusionRulesTest {
 
@@ -123,6 +125,43 @@ class OffCycleInclusionRulesTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new OffCycleInclusion(id, InclusionStatus.INCLUDED, SkipReason.NO_SALARY, null))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("W-125.3: a named consultant or non-executive director is SKIPPED NOT_AN_EMPLOYEE before bank;"
+            + " apprentice and no type are INCLUDED; one nature read")
+    void namedNonEmployeesAreSkipped() {
+        EmployeeResponse consultant = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        EmployeeResponse director = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        EmployeeResponse apprentice = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        EmployeeResponse noType = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        for (EmployeeResponse e : List.of(consultant, director)) {
+            givenSalary(e.id());
+            givenBank(e.id());
+        }
+        UUID apprenticeVersion = givenSalary(apprentice.id());
+        givenBank(apprentice.id());
+        UUID noTypeVersion = givenSalary(noType.id());
+        givenBank(noType.id());
+        RecordingNatureQuery natures = new RecordingNatureQuery()
+                .with(consultant.id(), EmploymentNature.NON_EMPLOYEE)
+                .with(director.id(), EmploymentNature.NON_EXEC_DIRECTOR)
+                .with(apprentice.id(), EmploymentNature.APPRENTICE);
+        PayRunInclusionServiceImpl withNatures =
+                new PayRunInclusionServiceImpl(salaryService, bankService, null, natures);
+
+        List<OffCycleInclusion> rows =
+                withNatures.forNamed(TENANT, List.of(consultant, director, apprentice, noType), START, END);
+
+        assertThat(rows)
+                .containsExactly(
+                        OffCycleInclusion.skipped(consultant.id(), SkipReason.NOT_AN_EMPLOYEE),
+                        OffCycleInclusion.skipped(director.id(), SkipReason.NOT_AN_EMPLOYEE),
+                        OffCycleInclusion.included(apprentice.id(), apprenticeVersion),
+                        OffCycleInclusion.included(noType.id(), noTypeVersion));
+        assertThat(natures.calls).hasSize(1);
+        verify(bankService, never()).find(consultant.id());
+        verify(bankService, never()).find(director.id());
     }
 
     private UUID givenSalary(UUID employeeId) {

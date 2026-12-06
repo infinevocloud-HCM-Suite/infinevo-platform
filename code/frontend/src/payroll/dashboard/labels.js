@@ -20,6 +20,7 @@ export const SKIP_REASON = {
   NO_BANK_DETAILS: 'No bank details',
   HELD_FOR_SETTLEMENT: 'Held for final settlement',
   SETTLED: 'Final settlement done',
+  NOT_AN_EMPLOYEE: 'Not an employee (paid by bill)',
 };
 
 export function runStatus(code) {

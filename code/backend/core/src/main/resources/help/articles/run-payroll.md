@@ -11,7 +11,7 @@ Who can do this: the payroll officer, or anyone whose role lets them run payroll
 1. Open Payroll, then Payroll runs. Pay Runs lists every run with its Status.
 2. Click New Run, choose the month under Select Pay Period and create it. It starts as DRAFT.
 3. Open the run. Check loss of pay and other inputs first, then click Lock and confirm. Locking freezes pay inputs.
-4. Click Compute and confirm. When it shows COMPUTED, check Total Gross, Total Deductions and Total Net Pay, and the employees.
+4. Click Compute and confirm. When it shows COMPUTED, check Total Gross, Total Deductions and Total Net Pay, and the employees. Consultants and non-executive directors (an employment type whose nature is non-employee or non-executive director) are skipped with "Not an employee (paid by bill)": they are paid by bill, not by the pay run.
 5. Click Approve and confirm. Approved figures can no longer be recomputed.
 6. Click Download Bank File to get the salary payment file for your bank.
 7. After the bank pays, click Pay, enter the Date paid and click Mark paid. Payslips are then ready for employees.

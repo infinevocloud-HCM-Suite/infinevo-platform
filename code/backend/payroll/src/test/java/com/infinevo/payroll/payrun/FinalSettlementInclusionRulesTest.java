@@ -12,6 +12,7 @@ import com.infinevo.core.employee.EmployeeResponse;
 import com.infinevo.core.employee.EmploymentStatus;
 import com.infinevo.core.employee.detail.EmployeeBankResponse;
 import com.infinevo.core.employee.detail.EmployeeBankService;
+import com.infinevo.core.org.EmploymentNature;
 import com.infinevo.payroll.salary.EmployeeSalaryService;
 import com.infinevo.payroll.salary.SalaryNotFoundException;
 import com.infinevo.payroll.salary.SalaryVersionResponse;
@@ -32,6 +33,8 @@ import org.springframework.beans.factory.ObjectProvider;
 /**
  * W-90.3 — the two inclusion rules the settlement adds: the regular run skips an employee whose
  * salary a {@link SalaryHold} holds, and a settlement run takes its leaver whatever the record says.
+ * W-125.3 — a non-employee is skipped {@code NOT_AN_EMPLOYEE} on a settlement run too, and before the
+ * hold on a regular run.
  */
 class FinalSettlementInclusionRulesTest {
 
@@ -175,6 +178,55 @@ class FinalSettlementInclusionRulesTest {
                 .thenThrow(new SalaryNotFoundException("none"));
         assertThat(inclusion.forSettlement(TENANT, oneDay, LAST_DAY, false).inclusionStatus())
                 .isEqualTo(InclusionStatus.INCLUDED);
+    }
+
+    @Test
+    @DisplayName("W-125.3: settlement run for a consultant or non-executive director is SKIPPED NOT_AN_EMPLOYEE,"
+            + " salary and bank never read; an apprentice is settled")
+    void settlementSkipsNonEmployees() {
+        EmployeeResponse consultant = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        EmployeeResponse director = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        EmployeeResponse apprentice = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        UUID apprenticeVersion = givenSalary(apprentice.id(), LAST_DAY);
+        givenBank(apprentice.id());
+        RecordingNatureQuery natures = new RecordingNatureQuery()
+                .with(consultant.id(), EmploymentNature.NON_EMPLOYEE)
+                .with(director.id(), EmploymentNature.NON_EXEC_DIRECTOR)
+                .with(apprentice.id(), EmploymentNature.APPRENTICE);
+        PayRunInclusionServiceImpl withNatures =
+                new PayRunInclusionServiceImpl(salaryService, bankService, null, natures);
+
+        for (boolean includesSalary : List.of(true, false)) {
+            assertThat(withNatures.forSettlement(TENANT, consultant, LAST_DAY, includesSalary))
+                    .isEqualTo(OffCycleInclusion.skipped(consultant.id(), SkipReason.NOT_AN_EMPLOYEE));
+            assertThat(withNatures.forSettlement(TENANT, director, LAST_DAY, includesSalary))
+                    .isEqualTo(OffCycleInclusion.skipped(director.id(), SkipReason.NOT_AN_EMPLOYEE));
+        }
+        assertThat(withNatures.forSettlement(TENANT, apprentice, LAST_DAY, true))
+                .isEqualTo(OffCycleInclusion.included(apprentice.id(), apprenticeVersion));
+        // One read per settlement run, for its one employee.
+        assertThat(natures.calls).hasSize(5).allSatisfy(call -> assertThat(call).hasSize(1));
+        verify(salaryService, never()).versionInForce(any(), org.mockito.ArgumentMatchers.eq(consultant.id()), any());
+        verify(bankService, never()).find(director.id());
+    }
+
+    @Test
+    @DisplayName("W-125.3: regular run: a held consultant is SKIPPED NOT_AN_EMPLOYEE, not HELD_FOR_SETTLEMENT")
+    void heldConsultantIsNotAnEmployee() {
+        EmployeeResponse consultant = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        held.add(consultant.id());
+        SalaryHold hold = (tenantId, employeeId, period) -> held.contains(employeeId);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<SalaryHold> holds = mock(ObjectProvider.class);
+        when(holds.orderedStream()).thenAnswer(invocation -> Stream.of(hold));
+        PayRunInclusionServiceImpl withNatures = new PayRunInclusionServiceImpl(
+                salaryService,
+                bankService,
+                holds,
+                new RecordingNatureQuery().with(consultant.id(), EmploymentNature.NON_EMPLOYEE));
+
+        assertThat(withNatures.decide(TENANT, APRIL, List.of(consultant), START, END))
+                .containsExactly(InclusionDecision.skipped(consultant.id(), SkipReason.NOT_AN_EMPLOYEE));
     }
 
     private UUID givenSalary(UUID employeeId, LocalDate date) {

@@ -13,6 +13,7 @@ import com.infinevo.core.employee.EmployeeResponse;
 import com.infinevo.core.employee.EmploymentStatus;
 import com.infinevo.core.employee.detail.EmployeeBankResponse;
 import com.infinevo.core.employee.detail.EmployeeBankService;
+import com.infinevo.core.org.EmploymentNature;
 import com.infinevo.payroll.salary.EmployeeSalaryService;
 import com.infinevo.payroll.salary.SalaryNotFoundException;
 import com.infinevo.payroll.salary.SalaryVersionResponse;
@@ -25,7 +26,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** W-29.1 §7 — each row of the §3 inclusion table, with the salary and bank seams mocked. */
+/**
+ * W-29.1 §7 — each row of the §3 inclusion table, with the salary and bank seams mocked. W-125.3 §7 — a
+ * non-employee is skipped right after {@code isConsidered}, on one nature read for the run.
+ */
 class PayRunInclusionRulesTest {
 
     private static final UUID TENANT = UUID.randomUUID();
@@ -166,6 +170,90 @@ class PayRunInclusionRulesTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new InclusionDecision(id, InclusionStatus.INCLUDED, SkipReason.NO_SALARY, id))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("W-125.3: consultant and non-executive director SKIPPED NOT_AN_EMPLOYEE despite salary and bank;"
+            + " apprentice and no type INCLUDED; one nature read for the considered employees only")
+    void nonEmployeesAreSkipped() {
+        EmployeeResponse consultant = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        EmployeeResponse director = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        EmployeeResponse apprentice = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        EmployeeResponse noType = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        EmployeeResponse gone = employee(EmploymentStatus.TERMINATED, LocalDate.of(2025, 1, 1), START.minusDays(1));
+        for (EmployeeResponse e : List.of(consultant, director)) {
+            givenSalary(e.id());
+            givenBank(e.id());
+        }
+        UUID apprenticeVersion = givenSalary(apprentice.id());
+        givenBank(apprentice.id());
+        UUID noTypeVersion = givenSalary(noType.id());
+        givenBank(noType.id());
+        RecordingNatureQuery natures = new RecordingNatureQuery()
+                .with(consultant.id(), EmploymentNature.NON_EMPLOYEE)
+                .with(director.id(), EmploymentNature.NON_EXEC_DIRECTOR)
+                .with(apprentice.id(), EmploymentNature.APPRENTICE)
+                .with(gone.id(), EmploymentNature.NON_EMPLOYEE);
+        PayRunInclusionServiceImpl withNatures =
+                new PayRunInclusionServiceImpl(salaryService, bankService, null, natures);
+
+        List<InclusionDecision> decisions =
+                withNatures.decide(TENANT, List.of(consultant, director, apprentice, noType, gone), START, END);
+
+        assertThat(decisions)
+                .containsExactly(
+                        InclusionDecision.skipped(consultant.id(), SkipReason.NOT_AN_EMPLOYEE),
+                        InclusionDecision.skipped(director.id(), SkipReason.NOT_AN_EMPLOYEE),
+                        InclusionDecision.included(apprentice.id(), apprenticeVersion),
+                        InclusionDecision.included(noType.id(), noTypeVersion));
+        assertThat(natures.calls)
+                .containsExactly(List.of(consultant.id(), director.id(), apprentice.id(), noType.id()));
+        verify(salaryService, never()).versionInForce(any(), eq(consultant.id()), any());
+        verify(bankService, never()).find(director.id());
+    }
+
+    @Test
+    @DisplayName("W-125.3: NOT_AN_EMPLOYEE comes before SETTLED and HELD_FOR_SETTLEMENT")
+    void notAnEmployeeComesBeforeSettledAndHeld() {
+        EmployeeResponse settledConsultant = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        EmployeeResponse heldConsultant = employee(EmploymentStatus.ACTIVE, LocalDate.of(2025, 1, 1), null);
+        RecordingNatureQuery natures = new RecordingNatureQuery()
+                .with(settledConsultant.id(), EmploymentNature.NON_EMPLOYEE)
+                .with(heldConsultant.id(), EmploymentNature.NON_EMPLOYEE);
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<SalaryHold> holds =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        SalaryHold hold = (tenantId, employeeId, period) -> employeeId.equals(heldConsultant.id());
+        when(holds.orderedStream()).thenAnswer(invocation -> java.util.stream.Stream.of(hold));
+        PayRunInclusionServiceImpl withNatures =
+                new PayRunInclusionServiceImpl(salaryService, bankService, holds, natures);
+        withNatures.setSettledExits(
+                List.of((tenant, onOrBefore) -> java.util.Map.of(settledConsultant.id(), LocalDate.of(2026, 3, 20))));
+
+        List<InclusionDecision> decisions =
+                withNatures.decide(TENANT, List.of(settledConsultant, heldConsultant), START, END);
+
+        assertThat(decisions)
+                .containsExactly(
+                        InclusionDecision.skipped(settledConsultant.id(), SkipReason.NOT_AN_EMPLOYEE),
+                        InclusionDecision.skipped(heldConsultant.id(), SkipReason.NOT_AN_EMPLOYEE));
+        assertThat(natures.calls).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("W-125.3: nobody considered is no nature read at all")
+    void noneConsideredIsNoRead() {
+        RecordingNatureQuery natures = new RecordingNatureQuery();
+        PayRunInclusionServiceImpl withNatures =
+                new PayRunInclusionServiceImpl(salaryService, bankService, null, natures);
+
+        assertThat(withNatures.decide(
+                        TENANT,
+                        List.of(employee(EmploymentStatus.SUSPENDED, LocalDate.of(2025, 1, 1), null)),
+                        START,
+                        END))
+                .isEmpty();
+        assertThat(natures.calls).isEmpty();
     }
 
     private UUID givenSalary(UUID employeeId) {

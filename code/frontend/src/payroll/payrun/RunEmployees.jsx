@@ -20,6 +20,8 @@ export function formatSkipReason(code) {
       return 'held for final settlement';
     case 'SETTLED':
       return 'final settlement done';
+    case 'NOT_AN_EMPLOYEE':
+      return 'Not an employee (paid by bill)';
     default:
       return code;
   }

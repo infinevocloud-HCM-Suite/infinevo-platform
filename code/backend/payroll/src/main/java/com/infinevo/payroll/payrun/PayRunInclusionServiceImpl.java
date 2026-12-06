@@ -3,22 +3,27 @@ package com.infinevo.payroll.payrun;
 import com.infinevo.core.employee.EmployeeResponse;
 import com.infinevo.core.employee.EmploymentStatus;
 import com.infinevo.core.employee.detail.EmployeeBankService;
+import com.infinevo.core.org.EmploymentNature;
+import com.infinevo.core.org.EmploymentNatureQuery;
 import com.infinevo.payroll.salary.EmployeeSalaryService;
 import com.infinevo.payroll.salary.SalaryNotFoundException;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
- * W-29.1 §3. Salary first, then bank: an employee with neither is {@code NO_SALARY}. The personal
+ * W-29.1 §3. Salary first, then bank: an employee with neither is {@code NO_SALARY}. W-125.3: a
+ * non-employee is skipped before any of it, on core's {@link EmploymentNatureQuery} read once per run. The personal
  * section test of the legacy filter ({@code EmployeePayRunServiceImpl.java:190}) is not ported —
  * nothing in the pay calculation reads it.
  *
@@ -33,20 +38,35 @@ public class PayRunInclusionServiceImpl implements PayRunInclusionService {
     private final EmployeeBankService bankService;
     /** W-90.3: zero beans is the normal case until the settlement module provides one. */
     private final ObjectProvider<SalaryHold> salaryHolds;
+    /**
+     * W-125.3: core's read port for the nature of each employee's employment type. {@code null} only
+     * through the unit-test constructors below, where everyone reads as {@link EmploymentNature#EMPLOYEE}.
+     */
+    private final EmploymentNatureQuery natures;
 
-    /** No {@link SalaryHold}: nobody's salary is held. */
+    /** No {@link SalaryHold} and no nature port: nobody's salary is held and everyone is an employee. */
     public PayRunInclusionServiceImpl(EmployeeSalaryService salaryService, EmployeeBankService bankService) {
-        this(salaryService, bankService, null);
+        this(salaryService, bankService, null, null);
+    }
+
+    /** No nature port: everyone is an employee (unit tests of the hold rules). */
+    public PayRunInclusionServiceImpl(
+            EmployeeSalaryService salaryService,
+            EmployeeBankService bankService,
+            ObjectProvider<SalaryHold> salaryHolds) {
+        this(salaryService, bankService, salaryHolds, null);
     }
 
     @Autowired
     public PayRunInclusionServiceImpl(
             EmployeeSalaryService salaryService,
             EmployeeBankService bankService,
-            ObjectProvider<SalaryHold> salaryHolds) {
+            ObjectProvider<SalaryHold> salaryHolds,
+            EmploymentNatureQuery natures) {
         this.salaryService = Objects.requireNonNull(salaryService, "salaryService must not be null");
         this.bankService = Objects.requireNonNull(bankService, "bankService must not be null");
         this.salaryHolds = salaryHolds;
+        this.natures = natures;
     }
 
     /** W-90: zero beans is the normal case in a unit test; the settlement module provides one. */
@@ -68,10 +88,16 @@ public class PayRunInclusionServiceImpl implements PayRunInclusionService {
         Objects.requireNonNull(period, "period must not be null");
         Objects.requireNonNull(employees, "employees must not be null");
         List<InclusionDecision> decisions = new ArrayList<>(employees.size());
-        // W-90: one read for the run, not one per employee.
+        List<EmployeeResponse> considered = employees.stream()
+                .filter(employee -> isConsidered(employee, periodStart, periodEnd))
+                .toList();
+        // W-125.3 and W-90: one read each for the run, not one per employee.
+        Map<UUID, EmploymentNature> naturesById = naturesOf(tenantId, considered);
         Map<UUID, LocalDate> settled = settledBefore(tenantId, periodStart);
-        for (EmployeeResponse employee : employees) {
-            if (!isConsidered(employee, periodStart, periodEnd)) {
+        for (EmployeeResponse employee : considered) {
+            // W-125.3: a consultant or a non-executive director is paid by bill, never by the salary run.
+            if (!paidBySalary(naturesById, employee.id())) {
+                decisions.add(InclusionDecision.skipped(employee.id(), SkipReason.NOT_AN_EMPLOYEE));
                 continue;
             }
             // W-90: the final settlement is approved or paid and the last working day is behind us. Someone
@@ -133,6 +159,10 @@ public class PayRunInclusionServiceImpl implements PayRunInclusionService {
                     "Not employed on the last working day " + lastWorkingDay + ", so no settlement run is possible",
                     List.of(employee.id()));
         }
+        // W-125.3: a non-employee has no salary to settle here; their dues are bills.
+        if (!paidBySalary(naturesOf(tenantId, List.of(employee)), employee.id())) {
+            return OffCycleInclusion.skipped(employee.id(), SkipReason.NOT_AN_EMPLOYEE);
+        }
         UUID salaryVersionId;
         try {
             salaryVersionId = salaryService
@@ -165,7 +195,13 @@ public class PayRunInclusionServiceImpl implements PayRunInclusionService {
                     outside);
         }
         List<OffCycleInclusion> inclusions = new ArrayList<>(employees.size());
+        // W-125.3: one read for the run, not one per employee.
+        Map<UUID, EmploymentNature> naturesById = naturesOf(tenantId, employees);
         for (EmployeeResponse employee : employees) {
+            if (!paidBySalary(naturesById, employee.id())) {
+                inclusions.add(OffCycleInclusion.skipped(employee.id(), SkipReason.NOT_AN_EMPLOYEE));
+                continue;
+            }
             if (bankService.find(employee.id()).isEmpty()) {
                 inclusions.add(OffCycleInclusion.skipped(employee.id(), SkipReason.NO_BANK_DETAILS));
                 continue;
@@ -181,6 +217,27 @@ public class PayRunInclusionServiceImpl implements PayRunInclusionService {
             inclusions.add(OffCycleInclusion.included(employee.id(), salaryVersionId));
         }
         return inclusions;
+    }
+
+    /**
+     * W-125.3: the nature of every employee given, in one call to core's port. Nobody given, or no port
+     * (the unit-test constructors), is no call and an empty map.
+     */
+    private Map<UUID, EmploymentNature> naturesOf(UUID tenantId, List<EmployeeResponse> employees) {
+        if (natures == null || employees.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> ids = new LinkedHashSet<>();
+        for (EmployeeResponse employee : employees) {
+            ids.add(employee.id());
+        }
+        Map<UUID, EmploymentNature> found = natures.naturesOf(tenantId, ids);
+        return found == null ? Map.of() : found;
+    }
+
+    /** W-125.3: {@code EMPLOYEE} and {@code APPRENTICE} are paid by salary; no entry reads as {@code EMPLOYEE}. */
+    private static boolean paidBySalary(Map<UUID, EmploymentNature> naturesById, UUID employeeId) {
+        return naturesById.getOrDefault(employeeId, EmploymentNature.EMPLOYEE).paidBySalary();
     }
 
     private InclusionDecision decideOne(UUID tenantId, UUID employeeId, LocalDate periodEnd) {
