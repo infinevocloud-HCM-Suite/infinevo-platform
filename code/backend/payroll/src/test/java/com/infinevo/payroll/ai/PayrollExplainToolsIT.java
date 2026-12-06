@@ -142,10 +142,13 @@ class PayrollExplainToolsIT extends AbstractIntegrationTest {
                 List.of(1, 2, 3, 4, 5), PayDayRule.LAST_DAY_OF_PERIOD, null, 25, LocalDate.of(2026, 1, 1)));
         PayRunTestSchema.Catalogue catalogue = PayRunTestSchema.insertWorkedExampleCatalogue(TENANT_A);
         employeeA = PayRunTestSchema.insertWorkedExampleEmployee(TENANT_A, "EX-01", catalogue);
+        // W-125.4: a valid PAN, so TDS spreads at the slab rate.
+        PayrollTestSchema.setPan(TENANT_A, employeeA, "ABCDE1234F");
         PayRunTestSchema.markWorkedExampleProRata(TENANT_A);
 
         // B: 40,000 Basic until June, 45,000 from July (a new salary version).
         employeeB = PayRunTestSchema.insertEmployee(TENANT_A, "EX-02", LocalDate.of(2023, 4, 1), "ACTIVE", null);
+        PayrollTestSchema.setPan(TENANT_A, employeeB, "BCDEF2345G");
         PayRunTestSchema.insertBank(TENANT_A, employeeB);
         UUID before = PayRunTestSchema.insertSalary(TENANT_A, employeeB, LocalDate.of(2025, 1, 1));
         PayRunTestSchema.insertStructureLine(

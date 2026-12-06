@@ -61,7 +61,8 @@ public interface EmployeeTdsService {
      * the month to be paid). {@code deductedSoFar} counts every computed, approved and paid run, so the share
      * is the remaining tax over the months from that month to March. When every month to March is counted,
      * months left and the share are zero and there is no next pay month. The arithmetic is {@link TdsSpread},
-     * which the pay run line uses.
+     * which the pay run line uses. W-125.4: with no valid PAN the tax spread is at least 20% of the annual
+     * taxable income ({@link NoPanFloor}), and the spread says so.
      */
     TdsSpread spread(EmployeeTds record, BigDecimal deductedSoFar);
 }

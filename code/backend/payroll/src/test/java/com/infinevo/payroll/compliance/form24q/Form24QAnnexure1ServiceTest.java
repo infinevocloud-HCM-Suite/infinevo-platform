@@ -16,6 +16,7 @@ import com.infinevo.payroll.challan.TdsChallan;
 import com.infinevo.payroll.challan.TdsChallanAllocation;
 import com.infinevo.payroll.challan.TdsChallanAllocationRepository;
 import com.infinevo.payroll.challan.TdsChallanRepository;
+import com.infinevo.payroll.challan.TdsForm;
 import com.infinevo.payroll.challan.TdsQuarter;
 import com.infinevo.payroll.challan.TdsReturn;
 import com.infinevo.payroll.challan.TdsReturnRepository;
@@ -104,11 +105,12 @@ class Form24QAnnexure1ServiceTest {
                 new Form138DeductorResolver.Resolution(form138Deductor(), List.of());
         when(deductorResolver.resolve()).thenReturn(complete);
 
-        when(challanRepository.findByTenantIdAndFinancialYearAndQuarterOrderByTenderDateAsc(
-                        eq(TENANT_ID), any(), any()))
+        when(challanRepository.findByTenantIdAndFormAndFinancialYearAndQuarterOrderByTenderDateAsc(
+                        eq(TENANT_ID), any(), any(), any()))
                 .thenAnswer(inv -> challans.stream()
-                        .filter(c -> c.getFinancialYear().equals(inv.getArgument(1)))
-                        .filter(c -> c.getQuarter().equals(inv.getArgument(2)))
+                        .filter(c -> c.getForm() == inv.getArgument(1))
+                        .filter(c -> c.getFinancialYear().equals(inv.getArgument(2)))
+                        .filter(c -> c.getQuarter().equals(inv.getArgument(3)))
                         .toList());
         when(allocationRepository.findByTenantIdAndChallanIdIn(eq(TENANT_ID), anyCollection()))
                 .thenAnswer(inv -> {
@@ -141,14 +143,16 @@ class Form24QAnnexure1ServiceTest {
                             .filter(l -> ids.contains(l.getPayrunId()))
                             .toList();
                 });
-        when(returnRepository.findByTenantIdAndFinancialYearAndQuarter(eq(TENANT_ID), any(), any()))
+        when(returnRepository.findByTenantIdAndFormAndFinancialYearAndQuarter(eq(TENANT_ID), any(), any(), any()))
                 .thenAnswer(inv -> filed.stream()
-                        .filter(r -> r.getFinancialYear().equals(inv.getArgument(1)))
-                        .filter(r -> r.getQuarter().equals(inv.getArgument(2)))
+                        .filter(r -> r.getForm() == inv.getArgument(1))
+                        .filter(r -> r.getFinancialYear().equals(inv.getArgument(2)))
+                        .filter(r -> r.getQuarter().equals(inv.getArgument(3)))
                         .findFirst());
-        when(returnRepository.findByTenantIdAndFinancialYearOrderByQuarterAsc(eq(TENANT_ID), any()))
+        when(returnRepository.findByTenantIdAndFormAndFinancialYearOrderByQuarterAsc(eq(TENANT_ID), any(), any()))
                 .thenAnswer(inv -> filed.stream()
-                        .filter(r -> r.getFinancialYear().equals(inv.getArgument(1)))
+                        .filter(r -> r.getForm() == inv.getArgument(1))
+                        .filter(r -> r.getFinancialYear().equals(inv.getArgument(2)))
                         .toList());
 
         TenantContext.set(TENANT_ID);
@@ -399,6 +403,23 @@ class Form24QAnnexure1ServiceTest {
     }
 
     @Test
+    @DisplayName("W-125.4: PanCheck - a lower-case PAN with spaces is filed upper-cased with no reason code")
+    void lowerCasePanNormalised() {
+        TdsChallan c1 = challan("Q1", "5000", LocalDate.of(2026, 6, 7));
+        PayRun may = run(YearMonth.of(2026, 5), LocalDate.of(2026, 5, 31), PayRunStatus.PAID);
+        UUID e = employee(may, "E012", "  abcde1234f ", "100000.00", "5000.00");
+        allocate(c1, may, e, "5000");
+
+        Annexure1PreviewResponse p = service.previewAnnexure1(FY, "Q1");
+
+        assertThat(p.deductees()).hasSize(1).allSatisfy(d -> {
+            assertThat(d.pan()).isEqualTo(VALID_PAN);
+            assertThat(d.reasonForNonDeduction()).isNull();
+        });
+        assertThat(p.missingPanCount()).isZero();
+    }
+
+    @Test
     @DisplayName("An employee without a valid PAN is PANNOTAVBL with reason C; under 20% TDS is a problem")
     void missingPan() {
         TdsChallan c1 = challan("Q1", "25000", LocalDate.of(2026, 6, 7));
@@ -441,6 +462,38 @@ class Form24QAnnexure1ServiceTest {
             assertThat(bh[51]).isEqualTo("N");
             assertThat(bh[8]).isEmpty();
         });
+    }
+
+    @Test
+    @DisplayName("W-125.10: a Form 140 challan of the quarter is in neither the Form 138 preview nor its file, and a"
+            + " filed Form 140 quarter does not stand in for the previous Form 138 statement")
+    void form140ChallanStaysOutOfForm138() {
+        TdsChallan c1 = challan("Q2", "5000", LocalDate.of(2026, 8, 7));
+        TdsChallan payees = challan("Q2", "9000", LocalDate.of(2026, 8, 6));
+        payees.setForm(TdsForm.F140);
+        PayRun july = run(YearMonth.of(2026, 7), LocalDate.of(2026, 7, 31), PayRunStatus.PAID);
+        UUID e = employee(july, "E001", VALID_PAN, "100000.00", "5000.00");
+        allocate(c1, july, e, "5000");
+        filed.add(new TdsReturn(
+                TENANT_ID,
+                TdsForm.F140,
+                TdsQuarter.parse(FY, "Q1"),
+                "999999999999999",
+                LocalDate.of(2026, 7, 25),
+                "x"));
+
+        Annexure1PreviewResponse p = service.previewAnnexure1(FY, "Q2");
+
+        assertThat(p.challans()).extracting(ChallanDetailRecord::challanId).containsExactly(c1.getId());
+        assertThat(p.totalChallanAmount()).isEqualByComparingTo("5000");
+        assertThat(p.portalFileProblems()).singleElement().asString().contains("Mark Q1 2026-2027 filed");
+
+        markFiled("Q1", "123456789012345");
+        byte[] file = service.exportAnnexure1(FY, "Q2", "TXT");
+        assertThat(records(file, "CD")).singleElement().satisfies(cd -> assertThat(String.join("^", cd))
+                .doesNotContain("9000"));
+        assertThat(records(file, "BH")).singleElement().satisfies(bh -> assertThat(bh[8])
+                .isEqualTo("123456789012345"));
     }
 
     @Test

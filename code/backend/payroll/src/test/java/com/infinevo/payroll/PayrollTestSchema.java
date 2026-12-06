@@ -218,6 +218,24 @@ public final class PayrollTestSchema {
                 executeResource(conn, "db/migration/reference/V052__fbp_actions.sql");
             }
             executeResource(conn, "db/migration/reference/V097__reimbursement_claim_actions.sql");
+            // W-125.5: the payment kinds and their suggestions, then the company values, the history and the
+            // payroll.tds_rate.manage grants (needs reference.action, core.role and core.role_action above).
+            if (!tableExists(conn, "reference", "tds_payment_kind")) {
+                executeResource(conn, "db/migration/reference/V305__tds_payment_kinds.sql");
+            }
+            if (!tableExists(conn, "payroll", "tds_payee_rate_setting")) {
+                executeResource(conn, "db/migration/payroll/V305.1__tds_payee_rates.sql");
+            }
+            // W-125.6: payees and their certificates, and the payroll.payee.read / manage grants (needs core.employee,
+            // reference.tds_payment_kind and the roles above).
+            if (!tableExists(conn, "payroll", "payee")) {
+                executeResource(conn, "db/migration/payroll/V306__payees.sql");
+            }
+            // W-125.7: payee bills, their lines, the TDS deduction ledger and the payroll.payee_bill.manage / approve
+            // grants (needs payroll.payee and payroll.payee_tds_certificate above).
+            if (!tableExists(conn, "payroll", "payee_bill")) {
+                executeResource(conn, "db/migration/payroll/V307__payee_bills.sql");
+            }
             if (!tableExists(conn, "core", "pay_input")) {
                 executeResource(conn, "db/migration/core/V031__pay_input.sql");
             }
@@ -418,6 +436,26 @@ public final class PayrollTestSchema {
             if (tableExists(conn, "payroll", "pt_history")) {
                 st.execute("DELETE FROM payroll.pt_history");
             }
+            // W-125.7: the ledger and the bills before the payees and certificates they reference.
+            // W-125.10: Form 140 challan allocations reference the ledger rows (V308, applied by PayRunTestSchema).
+            if (tableExists(conn, "payroll", "tds_challan_payee_allocation")) {
+                st.execute("DELETE FROM payroll.tds_challan_payee_allocation");
+            }
+            if (tableExists(conn, "payroll", "payee_bill")) {
+                st.execute("DELETE FROM payroll.payee_tds_deduction");
+                st.execute("UPDATE payroll.payee_bill SET caught_up_by_bill_id = NULL");
+                st.execute("DELETE FROM payroll.payee_bill_line");
+                st.execute("DELETE FROM payroll.payee_bill");
+            }
+            // W-125.6: before core.employee, which a linked payee references.
+            if (tableExists(conn, "payroll", "payee")) {
+                st.execute("DELETE FROM payroll.payee_tds_certificate");
+                st.execute("DELETE FROM payroll.payee");
+            }
+            if (tableExists(conn, "payroll", "tds_payee_rate_history")) {
+                st.execute("DELETE FROM payroll.tds_payee_rate_history");
+                st.execute("DELETE FROM payroll.tds_payee_rate_setting");
+            }
             if (tableExists(conn, "core", "attendance")) {
                 st.execute("DELETE FROM core.attendance");
             }
@@ -516,6 +554,31 @@ public final class PayrollTestSchema {
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return (UUID) rs.getObject(1);
+            }
+        }
+    }
+
+    /**
+     * W-125.4: a valid PAN on the employee's identification section, so salary TDS is spread at the slab
+     * rate and not at the 20% no-PAN floor. {@code null} deletes the section: the employee has no PAN.
+     */
+    public static void setPan(UUID tenantId, UUID employeeId, String pan) throws SQLException {
+        try (Connection conn = migrationConnection()) {
+            try (PreparedStatement delete = conn.prepareStatement(
+                    "DELETE FROM core.employee_identification WHERE tenant_id = ? AND employee_id = ?")) {
+                delete.setObject(1, tenantId);
+                delete.setObject(2, employeeId);
+                delete.executeUpdate();
+            }
+            if (pan == null) {
+                return;
+            }
+            try (PreparedStatement insert = conn.prepareStatement(
+                    "INSERT INTO core.employee_identification (tenant_id, employee_id, pan_number) VALUES (?, ?, ?)")) {
+                insert.setObject(1, tenantId);
+                insert.setObject(2, employeeId);
+                insert.setString(3, pan);
+                insert.executeUpdate();
             }
         }
     }

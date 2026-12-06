@@ -59,6 +59,9 @@ const DeclarationPage = lazy(() =>
 const Form16Page = lazy(() =>
   import('./form16/Form16Page.jsx').then((m) => ({ default: m.Form16Page }))
 );
+const Form131Page = lazy(() =>
+  import('./form131/Form131Page.jsx').then((m) => ({ default: m.Form131Page }))
+);
 const ProofQueuePage = lazy(() =>
   import('./proof/ProofQueuePage.jsx').then((m) => ({ default: m.ProofQueuePage }))
 );
@@ -67,6 +70,15 @@ const TaxRecalcFailuresPage = lazy(() =>
 );
 const TdsDeductorSettings = lazy(() =>
   import('./settings/TdsDeductorSettings.jsx').then((m) => ({ default: m.TdsDeductorSettings }))
+);
+const TdsRatesScreen = lazy(() =>
+  import('./settings/TdsRatesScreen.jsx').then((m) => ({ default: m.TdsRatesScreen }))
+);
+const PayeesPage = lazy(() =>
+  import('./payees/PayeesPage.jsx').then((m) => ({ default: m.PayeesPage }))
+);
+const PayeeBillsPage = lazy(() =>
+  import('./payeebills/PayeeBillsPage.jsx').then((m) => ({ default: m.PayeeBillsPage }))
 );
 const Form24QPage = lazy(() =>
   import('./form24q/Form24QPage.jsx').then((m) => ({ default: m.Form24QPage }))
@@ -198,6 +210,8 @@ export const routes = [
     element: React.createElement(Form16Page),
     mountWith: ['/payroll/runs', '/payroll/dashboard', '/payroll/settings'],
   },
+  // W-125.11: Form 131 TDS statement per payee per quarter; menu item `payroll.form_131`.
+  { path: '/payroll/tax/form-131', element: React.createElement(Form131Page) },
   {
     path: '/payroll/form-16',
     element: React.createElement(Navigate, { to: '/payroll/tax/form-16', replace: true }),
@@ -216,6 +230,15 @@ export const routes = [
     path: '/payroll/settings/tds-deductor',
     element: React.createElement(SettingsLayout, null, React.createElement(TdsDeductorSettings)),
   },
+  {
+    // W-125.5: mounted by its own menu item `payroll.tds_rates`, so HR (without payroll.settings.manage) reaches it.
+    path: '/payroll/settings/tds-rates',
+    element: React.createElement(SettingsLayout, null, React.createElement(TdsRatesScreen)),
+  },
+  // W-125.6: consultants, contractors and directors paid outside the pay run; menu item `payroll.payees`.
+  { path: '/payroll/payees', element: React.createElement(PayeesPage) },
+  // W-125.7: payee bills with TDS and the deduction ledger; menu item `payroll.payee_bills`.
+  { path: '/payroll/payee-bills', element: React.createElement(PayeeBillsPage) },
 ];
 
 export const reducers = {

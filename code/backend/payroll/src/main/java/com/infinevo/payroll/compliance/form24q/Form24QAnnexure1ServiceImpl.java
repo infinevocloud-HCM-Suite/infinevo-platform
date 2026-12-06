@@ -8,6 +8,7 @@ import com.infinevo.payroll.challan.TdsChallan;
 import com.infinevo.payroll.challan.TdsChallanAllocation;
 import com.infinevo.payroll.challan.TdsChallanAllocationRepository;
 import com.infinevo.payroll.challan.TdsChallanRepository;
+import com.infinevo.payroll.challan.TdsForm;
 import com.infinevo.payroll.challan.TdsQuarter;
 import com.infinevo.payroll.challan.TdsReturnRepository;
 import com.infinevo.payroll.payrun.EmployeePayRun;
@@ -21,6 +22,7 @@ import com.infinevo.payroll.payrun.PayRunStatus;
 import com.infinevo.payroll.taxdeclaration.FinancialYear;
 import com.infinevo.payroll.taxdeductor.TaxDeductorResponse;
 import com.infinevo.payroll.taxdeductor.TaxDeductorService;
+import com.infinevo.payroll.tds.PanCheck;
 import com.infinevo.shared.tenant.TenantContext;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -32,10 +34,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,8 +45,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class Form24QAnnexure1ServiceImpl implements Form24QAnnexure1Service {
-
-    private static final Pattern PAN_PATTERN = Pattern.compile("^[A-Z]{5}[0-9]{4}[A-Z]{1}$");
 
     private final TaxDeductorService taxDeductorService;
     private final TdsChallanRepository challanRepository;
@@ -97,9 +95,10 @@ public class Form24QAnnexure1ServiceImpl implements Form24QAnnexure1Service {
         // No deductor yet is one of the problems listed below, not an error: the page still shows the quarter.
         TaxDeductorResponse deductor = taxDeductorService.current().orElse(null);
 
-        // 2. Fetch Challans
+        // 2. Fetch Challans: Form 138's only, so a Form 140 (payee) challan never reaches the salary file (W-125.10).
         List<TdsChallan> challanEntities =
-                challanRepository.findByTenantIdAndFinancialYearAndQuarterOrderByTenderDateAsc(tenantId, fy.label(), q);
+                challanRepository.findByTenantIdAndFormAndFinancialYearAndQuarterOrderByTenderDateAsc(
+                        tenantId, TdsForm.F138, fy.label(), q);
 
         List<UUID> challanIds = challanEntities.stream().map(TdsChallan::getId).toList();
         List<TdsChallanAllocation> allocations = challanIds.isEmpty()
@@ -193,14 +192,12 @@ public class Form24QAnnexure1ServiceImpl implements Form24QAnnexure1Service {
             }
 
             // PAN lookup
-            String pan = null;
-            Optional<EmployeeIdentificationResponse> identOpt = employeeIdentificationService.find(employeeId);
-            if (identOpt.isPresent() && identOpt.get().panNumber() != null) {
-                String candidatePan = identOpt.get().panNumber().trim().toUpperCase();
-                if (PAN_PATTERN.matcher(candidatePan).matches()) {
-                    pan = candidatePan;
-                }
-            }
+            // W-125.4: the same check as the no-PAN floor on the deduction (PanCheck).
+            String pan = employeeIdentificationService
+                    .find(employeeId)
+                    .map(EmployeeIdentificationResponse::panNumber)
+                    .map(PanCheck::normalised)
+                    .orElse(null);
 
             String reasonCode = null;
             if (pan == null) {
@@ -461,7 +458,7 @@ public class Form24QAnnexure1ServiceImpl implements Form24QAnnexure1Service {
             q = "Q" + (Integer.parseInt(quarter.quarter().substring(1)) - 1);
         }
         return returnRepository
-                .findByTenantIdAndFinancialYearAndQuarter(tenantId, fy, q)
+                .findByTenantIdAndFormAndFinancialYearAndQuarter(tenantId, TdsForm.F138, fy, q)
                 .map(r -> new PreviousStatement(r.getTokenNumber(), null))
                 .orElse(new PreviousStatement(null, q + " " + fy));
     }

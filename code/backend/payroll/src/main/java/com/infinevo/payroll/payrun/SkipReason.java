@@ -15,5 +15,10 @@ public enum SkipReason {
      * The full and final settlement of the employee is approved or paid and the period starts after its
      * last working day (W-90, {@link SettledExit}): there is no salary left to pay.
      */
-    SETTLED
+    SETTLED,
+    /**
+     * The employee's employment type has the nature {@code NON_EMPLOYEE} (a consultant) or
+     * {@code NON_EXEC_DIRECTOR} (W-125.3): they are paid by bill, never by the salary run.
+     */
+    NOT_AN_EMPLOYEE
 }

@@ -16,6 +16,10 @@ import java.util.UUID;
  * {@code next_pay_month} (the month the next regular run covers, {@code YYYY-MM}; null when none is left),
  * computed by {@link TdsSpread} as the pay run line is.
  *
+ * <p>W-125.4: {@code noPanFloor} is true when the employee has no valid PAN and the 20% floor raised the tax
+ * to deduct; {@code amountToDeduct} is the tax to deduct for the year that the spread uses - the annual tax,
+ * or the floor. {@code annual_tax} stays the record's real tax.
+ *
  * <p>D-151: {@code suggestion} is what an automatic recalculation computed while the officer's figure is
  * active, for the officer to apply or clear; null when there is none, and never on the employee's own view.
  */
@@ -39,6 +43,8 @@ public record EmployeeTdsResponse(
         @JsonProperty("months_left") int monthsLeft,
         @JsonProperty("monthly_share") BigDecimal monthlyShare,
         @JsonProperty("next_pay_month") String nextPayMonth,
+        @JsonProperty("noPanFloor") boolean noPanFloor,
+        @JsonProperty("amountToDeduct") BigDecimal amountToDeduct,
         @JsonProperty("suggestion") Suggestion suggestion,
         @JsonProperty("created_at") Instant createdAt,
         @JsonProperty("created_by") String createdBy,
@@ -90,6 +96,8 @@ public record EmployeeTdsResponse(
                 monthsLeft,
                 monthlyShare,
                 nextPayMonth,
+                noPanFloor,
+                amountToDeduct,
                 null,
                 createdAt,
                 createdBy,
@@ -119,6 +127,8 @@ public record EmployeeTdsResponse(
                 spread.monthsLeft(),
                 spread.monthlyShare().toAmount(),
                 spread.nextPayMonth() != null ? spread.nextPayMonth().toString() : null,
+                spread.noPanFloor(),
+                spread.amountToDeduct(),
                 entity.isActive() ? Suggestion.of(entity) : null,
                 entity.getCreatedAt(),
                 entity.getCreatedBy(),

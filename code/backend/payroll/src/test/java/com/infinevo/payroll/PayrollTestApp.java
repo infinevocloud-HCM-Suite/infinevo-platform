@@ -89,6 +89,30 @@ public class PayrollTestApp {
 
     public static final java.util.Map<UUID, Integer> TEST_NOTICE_DAYS = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /**
+     * W-125.3: the nature of each employee's employment type, as core's {@code EmploymentNatureQuery} would
+     * answer it; no entry is {@code EMPLOYEE}. The employment tables are not in this narrower context (their
+     * query is core's own test), so the port is stood in below and counts its calls: a pay run reads once.
+     */
+    public static final java.util.Map<UUID, com.infinevo.core.org.EmploymentNature> TEST_NATURES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static final java.util.concurrent.atomic.AtomicInteger NATURE_READS =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * W-125.9: approved timesheet hours by tenant and employee. The real port is hrms's, which payroll cannot see; the
+     * stand-in below answers from this map, keyed {@code tenantId + "/" + employeeId}, and empty for anyone else.
+     */
+    public static final java.util.Map<String, com.infinevo.core.timesheet.ApprovedHours> TEST_TIMESHEET_HOURS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Bean
+    public com.infinevo.core.timesheet.ApprovedTimesheetHours approvedTimesheetHours() {
+        return (tenantId, employeeId, from, to) -> TEST_TIMESHEET_HOURS.getOrDefault(
+                tenantId + "/" + employeeId, com.infinevo.core.timesheet.ApprovedHours.empty());
+    }
+
     @Bean
     public com.infinevo.core.leave.LeaveBalanceService leaveBalanceService() {
         com.infinevo.core.leave.LeaveBalanceService service =
@@ -164,6 +188,31 @@ public class PayrollTestApp {
                             Instant.now()));
                 });
         return service;
+    }
+
+    /** W-125.3: answers from {@link #TEST_NATURES} and, like core's, refuses a tenant that is not the bound one. */
+    @Bean
+    public com.infinevo.core.org.EmploymentNatureQuery employmentNatureQuery() {
+        return new com.infinevo.core.org.EmploymentNatureQuery() {
+            @Override
+            public java.util.Map<UUID, com.infinevo.core.org.EmploymentNature> naturesOf(
+                    UUID tenantId, java.util.Collection<UUID> employeeIds) {
+                NATURE_READS.incrementAndGet();
+                if (!tenantId.equals(TenantContext.current().orElse(null))) {
+                    throw new IllegalStateException("naturesOf needs tenant " + tenantId + " bound");
+                }
+                java.util.Map<UUID, com.infinevo.core.org.EmploymentNature> natures = new java.util.LinkedHashMap<>();
+                for (UUID id : employeeIds) {
+                    natures.put(id, TEST_NATURES.getOrDefault(id, com.infinevo.core.org.EmploymentNature.EMPLOYEE));
+                }
+                return natures;
+            }
+
+            @Override
+            public com.infinevo.core.org.EmploymentNature natureOf(UUID tenantId, UUID employeeId) {
+                return naturesOf(tenantId, java.util.List.of(employeeId)).get(employeeId);
+            }
+        };
     }
 
     @Bean("taxRecalc")

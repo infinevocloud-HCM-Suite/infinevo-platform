@@ -131,6 +131,11 @@ public final class PayRunTestSchema {
             if (!PayrollTestSchema.tableExists(conn, "payroll", "tds_challan")) {
                 PayrollTestSchema.executeResource(conn, "db/migration/payroll/V225__tds_challans.sql");
             }
+            // W-125.10: the form on challans and filed returns, and Form 140 challan allocation to the payee
+            // deduction ledger. Needs V225 above and payroll.payee_tds_deduction (V307, PayrollTestSchema.apply).
+            if (!PayrollTestSchema.tableExists(conn, "payroll", "tds_challan_payee_allocation")) {
+                PayrollTestSchema.executeResource(conn, "db/migration/payroll/V308__tds_form_140.sql");
+            }
             if (PayrollTestSchema.tableExists(conn, "payroll", "tax_deductor")) {
                 try (Statement st = conn.createStatement()) {
                     st.execute("DROP TABLE payroll.tax_deductor CASCADE");
@@ -164,6 +169,9 @@ public final class PayRunTestSchema {
             if (PayrollTestSchema.tableExists(conn, "payroll", "tds_challan")) {
                 try (Statement st = conn.createStatement()) {
                     st.execute("DELETE FROM payroll.tds_challan_allocation");
+                    if (PayrollTestSchema.tableExists(conn, "payroll", "tds_challan_payee_allocation")) {
+                        st.execute("DELETE FROM payroll.tds_challan_payee_allocation");
+                    }
                     st.execute("DELETE FROM payroll.tds_challan");
                     st.execute("DELETE FROM payroll.tds_return");
                 }

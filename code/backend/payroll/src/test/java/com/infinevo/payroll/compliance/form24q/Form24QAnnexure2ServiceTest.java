@@ -279,6 +279,22 @@ class Form24QAnnexure2ServiceTest {
     }
 
     @Test
+    @DisplayName("W-125.4: PanCheck - a lower-case PAN with spaces is filed upper-cased; nine characters is PANNOTAVBL")
+    void panCheckShared() {
+        Employee lower = employee("E001", LocalDate.of(2020, 1, 1), null, "  abcde1234f ");
+        Employee short9 = employee("E002", LocalDate.of(2020, 1, 1), null, "ABCDE1234");
+        PayRun oct = run(YearMonth.of(2026, 10), PayRunStatus.PAID);
+        paid(oct, lower, "100000.00", "5000.00");
+        paid(oct, short9, "100000.00", "5000.00");
+        form16(lower);
+        form16(short9);
+
+        Annexure2PreviewResponse p = service.previewAnnexure2(FY);
+
+        assertThat(p.records()).extracting(SalaryDetailRecord::pan).containsExactly("ABCDE1234F", "PANNOTAVBL");
+    }
+
+    @Test
     @DisplayName("A Form 16 that cannot be worked out stops the statement; no made-up figures")
     void form16FailurePropagates() {
         Employee e = employee("E001", LocalDate.of(2020, 1, 1), null, "ABCDE1234F");

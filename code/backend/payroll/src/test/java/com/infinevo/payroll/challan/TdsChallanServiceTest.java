@@ -57,6 +57,7 @@ class TdsChallanServiceTest {
     private EmployeePayRunLineRepository lineRepository;
     private EmployeeRepository employeeRepository;
     private TdsReturnRepository returnRepository;
+    private TdsChallanPayeeAllocationRepository payeeAllocationRepository;
     private TdsChallanServiceImpl service;
 
     private final Map<UUID, TdsChallan> challans = new HashMap<>();
@@ -71,6 +72,7 @@ class TdsChallanServiceTest {
         lineRepository = mock(EmployeePayRunLineRepository.class);
         employeeRepository = mock(EmployeeRepository.class);
         returnRepository = mock(TdsReturnRepository.class);
+        payeeAllocationRepository = mock(TdsChallanPayeeAllocationRepository.class);
         service = new TdsChallanServiceImpl(
                 challanRepository,
                 allocationRepository,
@@ -78,7 +80,8 @@ class TdsChallanServiceTest {
                 employeePayRunRepository,
                 lineRepository,
                 employeeRepository,
-                returnRepository);
+                returnRepository,
+                payeeAllocationRepository);
 
         when(challanRepository.saveAndFlush(any(TdsChallan.class))).thenAnswer(inv -> {
             TdsChallan c = inv.getArgument(0);
@@ -96,6 +99,11 @@ class TdsChallanServiceTest {
                 .thenAnswer(inv -> find(inv.getArgument(0), inv.getArgument(1))
                         .map(c -> (TdsChallanRepository.QuarterKey) new TdsChallanRepository.QuarterKey() {
                             @Override
+                            public TdsForm getForm() {
+                                return c.getForm();
+                            }
+
+                            @Override
                             public String getFinancialYear() {
                                 return c.getFinancialYear();
                             }
@@ -105,10 +113,11 @@ class TdsChallanServiceTest {
                                 return c.getQuarter();
                             }
                         }));
-        when(challanRepository.lockQuarter(any(), any(), any())).thenAnswer(inv -> challans.values().stream()
+        when(challanRepository.lockQuarter(any(), any(), any(), any())).thenAnswer(inv -> challans.values().stream()
                 .filter(c -> c.getTenantId().equals(inv.getArgument(0))
-                        && c.getFinancialYear().equals(inv.getArgument(1))
-                        && c.getQuarter().equals(inv.getArgument(2)))
+                        && c.getForm() == inv.getArgument(1)
+                        && c.getFinancialYear().equals(inv.getArgument(2))
+                        && c.getQuarter().equals(inv.getArgument(3)))
                 .sorted(java.util.Comparator.comparing(TdsChallan::getId))
                 .toList());
 
@@ -248,7 +257,7 @@ class TdsChallanServiceTest {
     }
 
     private void markQuarterFiled(String quarter) {
-        when(returnRepository.existsByTenantIdAndFinancialYearAndQuarter(TENANT_ID, FY, quarter))
+        when(returnRepository.existsByTenantIdAndFormAndFinancialYearAndQuarter(TENANT_ID, TdsForm.F138, FY, quarter))
                 .thenReturn(true);
     }
 
@@ -601,7 +610,8 @@ class TdsChallanServiceTest {
             assertThat(full.unallocatedAmount()).isEqualByComparingTo("0");
 
             List<TdsChallan> quarterChallans = List.of(c);
-            when(challanRepository.findByTenantIdAndFinancialYearAndQuarterOrderByTenderDateAsc(TENANT_ID, FY, "Q1"))
+            when(challanRepository.findByTenantIdAndFormAndFinancialYearAndQuarterOrderByTenderDateAsc(
+                            TENANT_ID, TdsForm.F138, FY, "Q1"))
                     .thenReturn(quarterChallans);
             assertThat(service.list(FY, "q1"))
                     .singleElement()
@@ -713,7 +723,7 @@ class TdsChallanServiceTest {
         void reopenDeletesTheFiledQuarter() {
             TdsReturn filed = new TdsReturn(
                     TENANT_ID, TdsQuarter.parse(FY, "Q1"), "123456789012345", LocalDate.of(2026, 7, 20), "x");
-            when(returnRepository.findByTenantIdAndFinancialYearAndQuarter(TENANT_ID, FY, "Q1"))
+            when(returnRepository.findByTenantIdAndFormAndFinancialYearAndQuarter(TENANT_ID, TdsForm.F138, FY, "Q1"))
                     .thenReturn(Optional.of(filed));
             service.reopen(FY, "q1");
             verify(returnRepository).delete(filed);
@@ -724,12 +734,136 @@ class TdsChallanServiceTest {
     void returnsListsTheYearsFiledQuarters() {
         TdsReturn q1 =
                 new TdsReturn(TENANT_ID, TdsQuarter.parse(FY, "Q1"), "123456789012345", LocalDate.of(2026, 7, 20), "x");
-        when(returnRepository.findByTenantIdAndFinancialYearOrderByQuarterAsc(eq(TENANT_ID), anyString()))
+        when(returnRepository.findByTenantIdAndFormAndFinancialYearOrderByQuarterAsc(
+                        eq(TENANT_ID), eq(TdsForm.F138), anyString()))
                 .thenReturn(List.of(q1));
         assertThat(service.returns(FY))
                 .singleElement()
                 .extracting(TdsReturnResponse::tokenNumber)
                 .isEqualTo("123456789012345");
-        verify(returnRepository).findByTenantIdAndFinancialYearOrderByQuarterAsc(TENANT_ID, FY);
+        verify(returnRepository).findByTenantIdAndFormAndFinancialYearOrderByQuarterAsc(TENANT_ID, TdsForm.F138, FY);
+    }
+
+    // ---------------------------------------------------------------- W-125.10: per form
+
+    @Nested
+    @DisplayName("W-125.10 per form")
+    class PerForm {
+
+        @Test
+        @DisplayName("a request without a form records a Form 138 challan; form 140 records a Form 140 one")
+        void createTakesTheForm() {
+            assertThat(service.create(valid()).form()).isEqualTo(TdsForm.F138);
+            TdsChallanRequest r = valid();
+            TdsChallanRequest payees = new TdsChallanRequest(
+                    r.financialYear(),
+                    r.quarter(),
+                    r.bsrCode(),
+                    "777",
+                    r.tenderDate(),
+                    r.taxAmount(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    "200",
+                    null,
+                    "140");
+            assertThat(service.create(payees).form()).isEqualTo(TdsForm.F140);
+            assertThatThrownBy(() -> service.create(new TdsChallanRequest(
+                            r.financialYear(),
+                            r.quarter(),
+                            r.bsrCode(),
+                            "778",
+                            r.tenderDate(),
+                            r.taxAmount(),
+                            null,
+                            null,
+                            null,
+                            null,
+                            "200",
+                            null,
+                            "26Q")))
+                    .isInstanceOf(TdsChallanValidationException.class);
+        }
+
+        @Test
+        @DisplayName("a filed Form 138 quarter does not stop recording a Form 140 challan in it")
+        void filedFormIsPerForm() {
+            markQuarterFiled("Q1");
+            TdsChallanRequest r = valid();
+            assertThat(service.create(new TdsChallanRequest(
+                                    r.financialYear(),
+                                    r.quarter(),
+                                    r.bsrCode(),
+                                    r.challanSerialNo(),
+                                    r.tenderDate(),
+                                    r.taxAmount(),
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    "200",
+                                    null,
+                                    "140"))
+                            .filed())
+                    .isFalse();
+            assertThatThrownBy(() -> service.create(valid())).isInstanceOf(TdsChallanValidationException.class);
+        }
+
+        @Test
+        @DisplayName("pay-run allocation and pay-run candidates refuse a Form 140 challan")
+        void payRunRoutesRefuse140() {
+            TdsChallan c = stored("Q1", "1000.00", "0.00");
+            c.setForm(TdsForm.F140);
+            PayRun run = run(PayRunStatus.PAID, YearMonth.of(2026, 5), LocalDate.of(2026, 5, 31));
+            UUID emp = UUID.randomUUID();
+            included(run, Map.of(emp, "1000"));
+            assertThatThrownBy(() -> service.allocate(c.getId(), alloc(run, emp, "100")))
+                    .isInstanceOf(TdsChallanValidationException.class)
+                    .hasMessageContaining("Form 140 challan");
+            assertThatThrownBy(() -> service.candidates(c.getId()))
+                    .isInstanceOf(TdsChallanValidationException.class)
+                    .hasMessageContaining("Form 140 challan");
+        }
+
+        @Test
+        @DisplayName("an allocated challan cannot change form")
+        void formFixedOnceAllocated() {
+            TdsChallan c = stored("Q1", "1000.00", "0.00");
+            c.setForm(TdsForm.F140);
+            TdsChallanPayeeAllocation a = new TdsChallanPayeeAllocation(TENANT_ID, c.getId(), UUID.randomUUID(), "x");
+            a.setAmounts(new BigDecimal("100.00"), BigDecimal.ZERO, BigDecimal.ZERO, "x");
+            when(payeeAllocationRepository.findByTenantIdAndChallanId(TENANT_ID, c.getId()))
+                    .thenReturn(List.of(a));
+            TdsChallanRequest to138 = request(FY, "Q1", "0210045", "00042", "1000");
+            TdsChallanRequest asked = new TdsChallanRequest(
+                    to138.financialYear(),
+                    to138.quarter(),
+                    to138.bsrCode(),
+                    to138.challanSerialNo(),
+                    to138.tenderDate(),
+                    to138.taxAmount(),
+                    to138.surchargeAmount(),
+                    to138.cessAmount(),
+                    to138.interestAmount(),
+                    to138.feePenaltyAmount(),
+                    to138.minorHead(),
+                    to138.remarks(),
+                    "138");
+            assertThatThrownBy(() -> service.update(c.getId(), asked))
+                    .isInstanceOf(TdsChallanValidationException.class)
+                    .hasMessageContaining("stays a Form 140 challan");
+        }
+
+        @Test
+        @DisplayName("marking Form 140 filed locks only Form 140 challans and saves a Form 140 return")
+        void markFiledPerForm() {
+            TdsReturnResponse r = service.markFiled(
+                    TdsForm.F140, FY, "Q1", new TdsReturnRequest("123456789012345", LocalDate.of(2026, 7, 20)));
+            assertThat(r.form()).isEqualTo(TdsForm.F140);
+            verify(challanRepository).lockQuarter(TENANT_ID, TdsForm.F140, FY, "Q1");
+            verify(challanRepository, never()).lockQuarter(TENANT_ID, TdsForm.F138, FY, "Q1");
+        }
     }
 }

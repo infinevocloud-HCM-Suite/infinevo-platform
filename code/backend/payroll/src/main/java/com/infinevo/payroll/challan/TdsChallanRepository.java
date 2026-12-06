@@ -19,10 +19,12 @@ public interface TdsChallanRepository extends JpaRepository<TdsChallan, UUID> {
 
     Optional<TdsChallan> findByTenantIdAndId(UUID tenantId, UUID id);
 
-    List<TdsChallan> findByTenantIdAndFinancialYearAndQuarterOrderByTenderDateAsc(
-            UUID tenantId, String financialYear, String quarter);
+    /** One form's challans of a quarter (W-125.10: Form 138 never sees a Form 140 challan, nor the reverse). */
+    List<TdsChallan> findByTenantIdAndFormAndFinancialYearAndQuarterOrderByTenderDateAsc(
+            UUID tenantId, TdsForm form, String financialYear, String quarter);
 
-    List<TdsChallan> findByTenantIdAndFinancialYearOrderByTenderDateAsc(UUID tenantId, String financialYear);
+    List<TdsChallan> findByTenantIdAndFormAndFinancialYearOrderByTenderDateAsc(
+            UUID tenantId, TdsForm form, String financialYear);
 
     boolean existsByTenantIdAndBsrCodeAndChallanSerialNoAndTenderDate(
             UUID tenantId, String bsrCode, String challanSerialNo, LocalDate tenderDate);
@@ -35,20 +37,29 @@ public interface TdsChallanRepository extends JpaRepository<TdsChallan, UUID> {
     @Query("SELECT c FROM TdsChallan c WHERE c.tenantId = :tenantId AND c.id = :id")
     Optional<TdsChallan> lockByTenantIdAndId(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 
-    /** A challan's quarter, read without loading or locking the challan. */
+    /** A challan's form and quarter, read without loading or locking the challan. */
     interface QuarterKey {
+        TdsForm getForm();
+
         String getFinancialYear();
 
         String getQuarter();
     }
 
-    @Query("SELECT c.financialYear AS financialYear, c.quarter AS quarter FROM TdsChallan c"
+    @Query("SELECT c.form AS form, c.financialYear AS financialYear, c.quarter AS quarter FROM TdsChallan c"
             + " WHERE c.tenantId = :tenantId AND c.id = :id")
     Optional<QuarterKey> findQuarterKey(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 
-    /** All the quarter's challans, row-locked in id order, to serialise allocations within a quarter. */
+    /**
+     * One form's challans of the quarter, row-locked in id order, to serialise allocations within that form's quarter
+     * and make marking it filed wait for a save in progress. Form 138 and Form 140 of one quarter lock separately.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT c FROM TdsChallan c WHERE c.tenantId = :tenantId AND c.financialYear = :fy AND c.quarter = :q"
-            + " ORDER BY c.id")
-    List<TdsChallan> lockQuarter(@Param("tenantId") UUID tenantId, @Param("fy") String fy, @Param("q") String q);
+    @Query("SELECT c FROM TdsChallan c WHERE c.tenantId = :tenantId AND c.form = :form AND c.financialYear = :fy"
+            + " AND c.quarter = :q ORDER BY c.id")
+    List<TdsChallan> lockQuarter(
+            @Param("tenantId") UUID tenantId,
+            @Param("form") TdsForm form,
+            @Param("fy") String fy,
+            @Param("q") String q);
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { RunEmployees } from './RunEmployees.jsx';
+import { RunEmployees, formatSkipReason } from './RunEmployees.jsx';
 import { payrunService } from './payrunService.js';
 
 vi.mock('./payrunService.js', () => ({
@@ -134,6 +134,10 @@ describe('RunEmployees component (W-47.2 §7)', () => {
       // NO_BANK_DETAILS mapped
       expect(screen.getByText('no bank details')).toBeDefined();
     });
+  });
+
+  it('labels a non-employee skipped from the run (W-125.3)', () => {
+    expect(formatSkipReason('NOT_AN_EMPLOYEE')).toBe('Not an employee (paid by bill)');
   });
 
   it('renders unknown skip reason code raw', async () => {

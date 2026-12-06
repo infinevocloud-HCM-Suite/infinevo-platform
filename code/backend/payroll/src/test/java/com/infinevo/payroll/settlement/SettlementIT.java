@@ -1415,6 +1415,8 @@ class SettlementIT extends AbstractIntegrationTest {
     private UUID seedLeaver(String number) throws SQLException {
         UUID employee = PayRunTestSchema.insertEmployee(TENANT_A, number, JOINED, "ACTIVE", null);
         PayRunTestSchema.insertBank(TENANT_A, employee);
+        // W-125.4: a valid PAN, so the year's tax is the slab tax and not the 20% no-PAN floor.
+        PayrollTestSchema.setPan(TENANT_A, employee, "ABCDE1234F");
         UUID salary = PayRunTestSchema.insertSalary(TENANT_A, employee, LocalDate.of(2025, 4, 1));
         PayRunTestSchema.insertStructureLine("employee_earning", TENANT_A, salary, basic, "30000.0000", null);
         PayRunTestSchema.insertStructureLine("employee_earning", TENANT_A, salary, hra, "15000.0000", null);

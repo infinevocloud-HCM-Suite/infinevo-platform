@@ -1,5 +1,7 @@
 package com.infinevo.payroll.tds;
 
+import com.infinevo.core.employee.detail.EmployeeIdentificationResponse;
+import com.infinevo.core.employee.detail.EmployeeIdentificationService;
 import com.infinevo.payroll.payrun.EmployeePayRunLineRepository;
 import com.infinevo.payroll.payrun.FinalTaxSettled;
 import com.infinevo.payroll.payrun.LineKind;
@@ -40,6 +42,10 @@ import org.springframework.stereotype.Component;
  * year and deducts the balance itself ({@link FinalTaxSettled}). A regular run for the exit month or
  * later then spreads nothing: it keeps only the TDS it had already deducted when the settlement was
  * approved, which the final tax was worked out net of, and the row says why.
+ *
+ * <p>W-125.4: with no valid PAN on the employee record ({@link PanCheck}) the tax spread is at least 20% of
+ * the annual taxable income ({@link NoPanFloor}). The PAN is read once, only for an employee who gets a TDS
+ * line, and only when the annual tax is above zero. The record's annual tax is not changed.
  */
 @Component
 @Order(500)
@@ -53,13 +59,15 @@ public class TaxLineContributor implements PayLineContributor {
     private final PriorPayrollTaxQuery priorTax;
     private final StatutorySettingsService statutorySettingsService;
     private final EmployeeStatutoryProfileService employeeStatutoryProfileService;
+    private final EmployeeIdentificationService identificationService;
 
     public TaxLineContributor(
             EmployeeTdsService tdsService,
             EmployeePayRunLineRepository lineRepository,
             PriorPayrollTaxQuery priorTax,
             StatutorySettingsService statutorySettingsService,
-            EmployeeStatutoryProfileService employeeStatutoryProfileService) {
+            EmployeeStatutoryProfileService employeeStatutoryProfileService,
+            EmployeeIdentificationService identificationService) {
         this.tdsService = Objects.requireNonNull(tdsService, "tdsService must not be null");
         this.lineRepository = Objects.requireNonNull(lineRepository, "lineRepository must not be null");
         this.priorTax = Objects.requireNonNull(priorTax, "priorTax must not be null");
@@ -67,6 +75,8 @@ public class TaxLineContributor implements PayLineContributor {
                 Objects.requireNonNull(statutorySettingsService, "statutorySettingsService must not be null");
         this.employeeStatutoryProfileService = Objects.requireNonNull(
                 employeeStatutoryProfileService, "employeeStatutoryProfileService must not be null");
+        this.identificationService =
+                Objects.requireNonNull(identificationService, "identificationService must not be null");
     }
 
     static final String NOTE_FINAL_TAX_SETTLED = "Final tax was settled in the full and final settlement";
@@ -141,8 +151,13 @@ public class TaxLineContributor implements PayLineContributor {
                 .sumTaxLines(ctx.tenantId(), ctx.employee().id(), periodFrom, periodTo, ctx.payrunId())
                 .add(priorTax.total(ctx.tenantId(), ctx.employee().id(), fy));
 
+        // W-125.4: with no valid PAN, at least 20% of taxable income. Annual tax zero: nothing, no PAN read.
+        BigDecimal annualTax = record.getAnnualTax();
+        boolean panValid = annualTax.signum() <= 0 || panValid(ctx);
+        BigDecimal target = NoPanFloor.target(annualTax, record.getAnnualTaxableIncome(), panValid);
+
         // D-145: the same spread the officer's TDS card shows (TdsSpread).
-        TdsSpread spread = TdsSpread.of(record.getAnnualTax(), ytd, effectiveFrom, ctx.period(), fy);
+        TdsSpread spread = TdsSpread.of(target, target.compareTo(annualTax) > 0, ytd, effectiveFrom, ctx.period(), fy);
         if (!spread.deducts()) {
             return List.of();
         }
@@ -176,6 +191,14 @@ public class TaxLineContributor implements PayLineContributor {
             return null;
         }
         return "No TDS record for " + fy;
+    }
+
+    /** W-125.4: the PAN on the employee's identification section, checked as the Form 138 file checks it. */
+    private boolean panValid(PayRunEmployeeContext ctx) {
+        return PanCheck.valid(identificationService
+                .find(ctx.employee().id())
+                .map(EmployeeIdentificationResponse::panNumber)
+                .orElse(null));
     }
 
     /**

@@ -6,8 +6,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.infinevo.core.employee.detail.EmployeeIdentificationResponse;
+import com.infinevo.core.employee.detail.EmployeeIdentificationService;
 import com.infinevo.payroll.salary.EmployeeStatutoryProfileService;
 import com.infinevo.payroll.statutory.settings.SettingSource;
 import com.infinevo.payroll.statutory.settings.StatutorySettingsService;
@@ -33,6 +36,7 @@ import com.infinevo.payroll.tds.EmployeeTds;
 import com.infinevo.payroll.tds.EmployeeTdsService;
 import com.infinevo.shared.money.Money;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -63,6 +67,7 @@ class SettlementTaxCalculatorTest {
     private RegimeCalculator oldRegime;
     private EmployeeTdsService tdsService;
     private TaxDeclarationService declarations;
+    private EmployeeIdentificationService identification;
     private SettlementTaxCalculator calculator;
 
     @BeforeEach
@@ -74,6 +79,8 @@ class SettlementTaxCalculatorTest {
         oldRegime = mock(RegimeCalculator.class);
         tdsService = mock(EmployeeTdsService.class);
         declarations = mock(TaxDeclarationService.class);
+        identification = mock(EmployeeIdentificationService.class);
+        pan("ABCDE1234F");
         when(newRegime.regime()).thenReturn(TaxRegime.NEW);
         when(oldRegime.regime()).thenReturn(TaxRegime.OLD);
         when(settings.tds(TENANT)).thenReturn(tds(true));
@@ -91,7 +98,8 @@ class SettlementTaxCalculatorTest {
                 new RegimeCalculators(List.of(newRegime, oldRegime)),
                 tdsService,
                 declarations,
-                IsolatedRead.direct());
+                IsolatedRead.direct(),
+                identification);
     }
 
     @Test
@@ -121,8 +129,84 @@ class SettlementTaxCalculatorTest {
                 .containsEntry("settlementTaxableEarnings", new BigDecimal("50000.00"))
                 .containsEntry("incomeForYear", new BigDecimal("498387.10"))
                 .containsEntry("taxForYear", new BigDecimal("30000.00"))
+                .containsEntry("noPanFloor", false)
                 .containsEntry("deductedSoFar", new BigDecimal("12000.40"))
-                .containsEntry("balance", new BigDecimal("17999.60"));
+                .containsEntry("balance", new BigDecimal("17999.60"))
+                .doesNotContainKey("taxOnIncome");
+    }
+
+    @Test
+    @DisplayName("W-125.4: leaver with no valid PAN - the balance is against 20% of taxable income, 84,678, not the"
+            + " 30,000 tax on it; the workings say so")
+    void noPanFloorsTheTaxForYear() {
+        pan(null);
+
+        SettlementTaxCalculator.Result result =
+                calculator.compute(TENANT, EMPLOYEE, LAST_DAY, new BigDecimal("50000.00"));
+
+        // 20% of the taxable 4,23,390 = 84,678.00, less 12,000.40 already deducted = 72,677.60.
+        assertThat(result.applies()).isTrue();
+        assertThat(result.amount()).isEqualByComparingTo("72678.00");
+        assertThat(result.workings())
+                .containsEntry("taxableIncome", new BigDecimal("423390.00"))
+                .containsEntry("taxOnIncome", new BigDecimal("30000.00"))
+                .containsEntry("noPanFloor", true)
+                .containsEntry("taxForYear", new BigDecimal("84678.00"))
+                .containsEntry("balance", new BigDecimal("72677.60"));
+    }
+
+    @Test
+    @DisplayName("W-125.4: a malformed PAN counts as none; no PAN with a TDS switch off still has no tax line")
+    void malformedPanAndSwitchesStillWin() {
+        pan("ABCDE1234");
+        assertThat(calculator
+                        .compute(TENANT, EMPLOYEE, LAST_DAY, BigDecimal.ZERO)
+                        .workings())
+                .containsEntry("noPanFloor", true);
+
+        identification = mock(EmployeeIdentificationService.class);
+        calculator = new SettlementTaxCalculator(
+                settings,
+                profiles,
+                assembler,
+                new RegimeCalculators(List.of(newRegime, oldRegime)),
+                tdsService,
+                declarations,
+                IsolatedRead.direct(),
+                identification);
+        when(settings.tds(TENANT)).thenReturn(tds(false));
+        assertThat(calculator
+                        .compute(TENANT, EMPLOYEE, LAST_DAY, BigDecimal.TEN)
+                        .applies())
+                .isFalse();
+        when(settings.tds(TENANT)).thenReturn(tds(true));
+        when(profiles.isTdsApplicable(EMPLOYEE)).thenReturn(false);
+        assertThat(calculator
+                        .compute(TENANT, EMPLOYEE, LAST_DAY, BigDecimal.TEN)
+                        .applies())
+                .isFalse();
+        verifyNoInteractions(identification);
+    }
+
+    private void pan(String panNumber) {
+        when(identification.find(EMPLOYEE))
+                .thenReturn(Optional.of(new EmployeeIdentificationResponse(
+                        UUID.randomUUID(),
+                        TENANT,
+                        EMPLOYEE,
+                        null,
+                        null,
+                        panNumber,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        Instant.now(),
+                        Instant.now())));
     }
 
     @Test

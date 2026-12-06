@@ -3,6 +3,7 @@ package com.infinevo.payroll.payrun;
 import static com.infinevo.payroll.payrun.PayRunTestSchema.TENANT_A;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.infinevo.core.org.EmploymentNature;
 import com.infinevo.payroll.PayrollTestApp;
 import com.infinevo.payroll.schedule.PayDayRule;
 import com.infinevo.payroll.schedule.PayScheduleRequest;
@@ -28,7 +29,8 @@ import org.springframework.data.domain.Sort;
 /**
  * W-29.1 §7 — five employees: included; no salary; no bank; terminated last month; joined next
  * month. The rows are INCLUDED, SKIPPED NO_SALARY, SKIPPED NO_BANK_DETAILS, absent, absent, and the
- * counts on the run match them.
+ * counts on the run match them. W-125.3 §7 — a consultant with salary and bank is SKIPPED
+ * NOT_AN_EMPLOYEE, on one read of the natures for the whole run.
  */
 @SpringBootTest(classes = PayrollTestApp.class)
 class PayRunInclusionIT extends AbstractIntegrationTest {
@@ -56,6 +58,7 @@ class PayRunInclusionIT extends AbstractIntegrationTest {
     void setUp() throws SQLException {
         TenantContext.clear();
         PayRunTestSchema.clean();
+        PayrollTestApp.TEST_NATURES.clear();
         TenantContext.set(TENANT_A);
         scheduleService.upsert(new PayScheduleRequest(
                 List.of(1, 2, 3, 4, 5), PayDayRule.LAST_DAY_OF_PERIOD, null, 25, LocalDate.of(2026, 1, 1)));
@@ -63,6 +66,7 @@ class PayRunInclusionIT extends AbstractIntegrationTest {
 
     @AfterEach
     void tearDown() {
+        PayrollTestApp.TEST_NATURES.clear();
         TenantContext.clear();
     }
 
@@ -127,6 +131,29 @@ class PayRunInclusionIT extends AbstractIntegrationTest {
                         .getContent())
                 .extracting(EmployeePayRunResponse::employeeId)
                 .containsExactly(leaver);
+    }
+
+    @Test
+    @DisplayName("W-125.3: two payable employees, one a consultant -> 1 included, 1 SKIPPED NOT_AN_EMPLOYEE,"
+            + " natures read once")
+    void consultantIsSkipped() throws SQLException {
+        UUID staff = PayRunTestSchema.insertPayableEmployee(TENANT_A, "I-07");
+        UUID consultant = PayRunTestSchema.insertPayableEmployee(TENANT_A, "I-08");
+        PayrollTestApp.TEST_NATURES.put(consultant, EmploymentNature.NON_EMPLOYEE);
+        int readsBefore = PayrollTestApp.NATURE_READS.get();
+
+        PayRunResponse run = payRunService.create(APRIL);
+
+        assertThat(PayrollTestApp.NATURE_READS.get() - readsBefore).isEqualTo(1);
+        assertThat(run.includedCount()).isEqualTo(1);
+        assertThat(run.skippedCount()).isEqualTo(1);
+        List<EmployeePayRunResponse> rows = payRunService
+                .employees(run.id(), null, PageRequest.of(0, 50, Sort.by("createdAt", "id")))
+                .getContent();
+        assertThat(row(rows, staff).inclusionStatus()).isEqualTo(InclusionStatus.INCLUDED);
+        assertThat(row(rows, consultant).inclusionStatus()).isEqualTo(InclusionStatus.SKIPPED);
+        assertThat(row(rows, consultant).skipReason()).isEqualTo(SkipReason.NOT_AN_EMPLOYEE);
+        assertThat(row(rows, consultant).salaryVersionId()).isNull();
     }
 
     private static EmployeePayRunResponse row(List<EmployeePayRunResponse> rows, UUID employeeId) {

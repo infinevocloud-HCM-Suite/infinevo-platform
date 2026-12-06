@@ -121,4 +121,39 @@ class TdsSpreadTest {
         assertThat(spread.deducts()).isFalse();
         assertThat(spread.nextPayMonth()).isNull();
     }
+
+    @Test
+    @DisplayName("W-125.4: the plain spread is not floored and deducts the annual tax")
+    void plainSpreadCarriesAnnualTax() {
+        TdsSpread spread = TdsSpread.of(
+                new BigDecimal("120000.00"), BigDecimal.ZERO, YearMonth.of(2026, 4), YearMonth.of(2026, 4), FY);
+
+        assertThat(spread.noPanFloor()).isFalse();
+        assertThat(spread.amountToDeduct()).isEqualByComparingTo("120000");
+    }
+
+    @Test
+    @DisplayName("W-125.4: no PAN, 30,000 on 6,00,000: the 1,20,000 floor is spread, 15,000 deducted, October")
+    void floorTargetSpread() {
+        BigDecimal target = NoPanFloor.target(new BigDecimal("30000.0000"), new BigDecimal("600000.0000"), false);
+        TdsSpread spread = TdsSpread.of(
+                target, true, new BigDecimal("15000.0000"), YearMonth.of(2026, 4), YearMonth.of(2026, 10), FY);
+
+        assertThat(spread.noPanFloor()).isTrue();
+        assertThat(spread.amountToDeduct()).isEqualByComparingTo("120000");
+        assertThat(spread.remaining()).isEqualByComparingTo("105000");
+        assertThat(spread.monthsLeft()).isEqualTo(6);
+        assertThat(spread.monthlyShare().raw()).isEqualByComparingTo("17500.0000");
+    }
+
+    @Test
+    @DisplayName("W-125.4: year done keeps the flag and the floored amount")
+    void yearDoneFloored() {
+        TdsSpread spread = TdsSpread.yearDone(new BigDecimal("120000.0000"), true, new BigDecimal("100000.0000"));
+
+        assertThat(spread.noPanFloor()).isTrue();
+        assertThat(spread.amountToDeduct()).isEqualByComparingTo("120000");
+        assertThat(spread.remaining()).isEqualByComparingTo("20000");
+        assertThat(spread.deducts()).isFalse();
+    }
 }

@@ -12,6 +12,19 @@ import { errorMsg, successMsg } from '@shared/ui/msgHelper.js';
 
 const { Title, Text } = Typography;
 
+/** W-125.4: the 20% floor for an employee with no valid PAN (s.206AA); the server sends it on the TDS spread. */
+export const NO_PAN_FLOOR_WARNING =
+  'No valid PAN on the employee record: TDS is at least 20% of taxable income. Add the PAN to return to the normal rate.';
+
+function noPanFloor(r) {
+  return r?.noPanFloor === true || r?.no_pan_floor === true;
+}
+
+/** The annual amount the spread deducts (floored when there is no PAN); null when the server does not send it. */
+function amountToDeduct(r) {
+  return r?.amountToDeduct ?? r?.amount_to_deduct ?? null;
+}
+
 function orEmpty(value) {
   return value === undefined || value === null || String(value).trim() === '' ? EMPTY : value;
 }
@@ -191,6 +204,15 @@ export function EmployeeTdsCard({ employeeId }) {
             onClear={() => act(employeeTdsService.clearSuggestion, 'Suggested TDS figure cleared')}
           />
         )}
+        {noPanFloor(record) && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            data-testid="employee-tds-no-pan-floor"
+            message={NO_PAN_FLOOR_WARNING}
+          />
+        )}
         {record ? (
           <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} data-testid="employee-tds-figures">
             <Descriptions.Item label="Annual gross">
@@ -204,6 +226,13 @@ export function EmployeeTdsCard({ employeeId }) {
                 <MoneyText value={r.annual_tax} />
               </span>
             </Descriptions.Item>
+            {noPanFloor(r) && amountToDeduct(r) !== null && (
+              <Descriptions.Item label="Tax to deduct (20% floor, no PAN)">
+                <span data-testid="employee-tds-amount-to-deduct">
+                  <MoneyText value={amountToDeduct(r)} />
+                </span>
+              </Descriptions.Item>
+            )}
             <Descriptions.Item label="Regime">{humanize(r.regime)}</Descriptions.Item>
             <Descriptions.Item label="Effective month">{formatMonth(r.effective_from_period)}</Descriptions.Item>
             <Descriptions.Item label="Source">{humanize(r.source)}</Descriptions.Item>

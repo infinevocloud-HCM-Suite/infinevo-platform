@@ -59,7 +59,10 @@ class ReferenceSchemaIT {
             "pt_state",
             "pt_slab",
             // W-73.9 — country templates (V162__country_template_in.sql)
-            "country_template");
+            "country_template",
+            // W-125.5 — payment kinds paid outside salary and their suggested TDS (V305__tds_payment_kinds.sql)
+            "tds_payment_kind",
+            "tds_payment_kind_rule");
 
     private static String jdbcUrl;
 

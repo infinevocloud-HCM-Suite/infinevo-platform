@@ -119,6 +119,8 @@ class PriorTaxCountedIT extends AbstractIntegrationTest {
                 List.of(1, 2, 3, 4, 5), PayDayRule.LAST_DAY_OF_PERIOD, null, 25, LocalDate.of(2026, 1, 1)));
         PayRunTestSchema.Catalogue catalogue = PayRunTestSchema.insertWorkedExampleCatalogue(TENANT_A);
         employeeA = PayRunTestSchema.insertWorkedExampleEmployee(TENANT_A, "W-01", catalogue);
+        // W-125.4: a valid PAN, so TDS spreads at the slab rate.
+        PayrollTestSchema.setPan(TENANT_A, employeeA, "ABCDE1234F");
         importSixMonths(TENANT_A, "10000", "88000");
 
         tdsService.record(

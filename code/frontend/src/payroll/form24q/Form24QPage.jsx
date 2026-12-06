@@ -7,6 +7,7 @@ import {
   Col,
   Select,
   Radio,
+  Segmented,
   Button,
   Statistic,
   Alert,
@@ -34,10 +35,12 @@ import {
 import { useCan } from '@shell/screens';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { formatMoney } from '@shared/ui/format.js';
-import { currentFy, fyOptions, fyForApi } from '../tax/financialYear';
+import { currentFy, fyForApi } from '../tax/financialYear';
 import { form24QService, saveFile } from './form24QService';
 import { ChallanModal } from './ChallanModal';
 import { ChallanAllocationDrawer } from './ChallanAllocationDrawer';
+import { Form140Preview } from './Form140Preview';
+import { FORM_138, FORM_140, FORM_OPTIONS, fyFor, fyOptionsFor } from './tdsForms';
 
 const { Text } = Typography;
 
@@ -67,12 +70,16 @@ export function quarterOf(date = dayjs()) {
  * Payroll › Quarterly TDS return (W-89): record the quarter's TDS challans, allocate each to the employees whose TDS
  * it paid, check the statement, download it as CSV or as the Form 138 file for the portal, and mark the quarter
  * filed with its token number. In Q4 the year's salary statement (Annexure II) is a CSV too.
+ * W-125.10: a Form 138 / Form 140 switch. Form 140 (consultants and contractors) has its own challans, allocations to
+ * payee TDS deductions, statement preview and CSV, and its own filed quarters; its portal file waits for Protean.
  */
 export function Form24QPage() {
   const { token: themeToken } = theme.useToken();
   const canManage = useCan('payroll.tax.manage');
   const [fy, setFy] = useState(currentFy());
   const [quarter, setQuarter] = useState(quarterOf());
+  const [tdsForm, setTdsForm] = useState(FORM_138);
+  const [preview140, setPreview140] = useState(null);
   const [challans, setChallans] = useState([]);
   const [preview, setPreview] = useState(null);
   const [filed, setFiled] = useState(null);
@@ -90,6 +97,17 @@ export function Form24QPage() {
     setLoading(true);
     setError(null);
     try {
+      if (tdsForm === FORM_140) {
+        const [list, p, returns] = await Promise.all([
+          form24QService.listChallans(fy, quarter, FORM_140),
+          form24QService.getForm140Preview(fy, quarter),
+          form24QService.returns(fy, FORM_140),
+        ]);
+        setChallans(list);
+        setPreview140(p);
+        setFiled(returns.find((r) => r.quarter === quarter) || null);
+        return;
+      }
       const [list, p, returns] = await Promise.all([
         form24QService.listChallans(fy, quarter),
         form24QService.getAnnexure1Preview(fy, quarter),
@@ -101,10 +119,21 @@ export function Form24QPage() {
     } catch (err) {
       setError(err?.message || 'Failed to load the quarter');
       setPreview(null);
+      setPreview140(null);
     } finally {
       setLoading(false);
     }
-  }, [fy, quarter]);
+  }, [fy, quarter, tdsForm]);
+
+  const switchForm = (next) => {
+    setChallans([]);
+    setFiled(null);
+    setPreview140(null);
+    setFy((current) => fyFor(next, current));
+    setTdsForm(next);
+  };
+
+  const is140 = tdsForm === FORM_140;
 
   useEffect(() => {
     load();
@@ -116,6 +145,9 @@ export function Form24QPage() {
       const base = `TDS_${fyForApi(fy)}_${quarter}`;
       if (what === 'csv') saveFile(await form24QService.exportAnnexure1(fy, quarter, 'CSV'), `${base}_statement.csv`);
       if (what === 'txt') saveFile(await form24QService.exportAnnexure1(fy, quarter, 'TXT'), `${base}_Form138.txt`);
+      if (what === 'csv140') {
+        saveFile(await form24QService.exportForm140(fy, quarter, 'CSV'), `Form140_${fyForApi(fy)}_${quarter}_Statement.csv`);
+      }
       if (what === 'a2') saveFile(await form24QService.exportAnnexure2(fy), `TDS_${fyForApi(fy)}_salary_statement.csv`);
     } catch (err) {
       message.error(err?.message || 'Failed to download');
@@ -127,8 +159,12 @@ export function Form24QPage() {
   const markFiled = async () => {
     setBusy('file');
     try {
-      await form24QService.markFiled(fy, quarter, token.trim(), filedOn?.format('YYYY-MM-DD'));
-      message.success(`${quarter} marked filed`);
+      if (is140) {
+        await form24QService.markFiled(fy, quarter, token.trim(), filedOn?.format('YYYY-MM-DD'), FORM_140);
+      } else {
+        await form24QService.markFiled(fy, quarter, token.trim(), filedOn?.format('YYYY-MM-DD'));
+      }
+      message.success(is140 ? `Form 140 ${quarter} marked filed` : `${quarter} marked filed`);
       setFileOpen(false);
       setToken('');
       load();
@@ -141,8 +177,9 @@ export function Form24QPage() {
 
   const reopen = async () => {
     try {
-      await form24QService.reopen(fy, quarter);
-      message.success(`${quarter} reopened`);
+      if (is140) await form24QService.reopen(fy, quarter, FORM_140);
+      else await form24QService.reopen(fy, quarter);
+      message.success(is140 ? `Form 140 ${quarter} reopened` : `${quarter} reopened`);
       load();
     } catch (err) {
       message.error(err?.message || 'Failed to reopen the quarter');
@@ -159,14 +196,20 @@ export function Form24QPage() {
     }
   };
 
-  const problems = preview?.portalFileProblems || [];
+  const problems = (is140 ? preview140?.portalFileProblems : preview?.portalFileProblems) || [];
   const locked = !!filed;
+  // Form 140's portal file is refused until Protean publishes the layout; that problem line is the reason shown.
+  const portalReason140 = problems.find((p) => /Protean/i.test(p)) || problems[0] || null;
 
   return (
     <div style={{ padding: '0 24px 24px' }}>
       <PageHeader
         title="Quarterly TDS return"
-        subtitle="TDS on salary: challans, who they paid for, and the Form 138 file for the income-tax portal"
+        subtitle={
+          is140
+            ? 'TDS on consultants and contractors: challans, the bills they paid for, and the Form 140 statement'
+            : 'TDS on salary: challans, who they paid for, and the Form 138 file for the income-tax portal'
+        }
         actions={
           canManage && (
             <Button
@@ -187,7 +230,20 @@ export function Form24QPage() {
 
       <Card variant="borderless" style={{ marginBottom: 16 }}>
         <Space wrap size={16}>
-          <Select aria-label="Financial year" value={fy} onChange={setFy} options={fyOptions()} style={{ width: 140 }} />
+          <Segmented
+            aria-label="Return"
+            value={tdsForm}
+            onChange={switchForm}
+            options={FORM_OPTIONS}
+            data-testid="form-switch"
+          />
+          <Select
+            aria-label="Financial year"
+            value={fy}
+            onChange={setFy}
+            options={fyOptionsFor(tdsForm)}
+            style={{ width: 140 }}
+          />
           <Radio.Group
             value={quarter}
             onChange={(e) => setQuarter(e.target.value)}
@@ -223,7 +279,9 @@ export function Form24QPage() {
 
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
 
-      {preview && (
+      {is140 && preview140 && <Form140Preview preview={preview140} loading={loading} />}
+
+      {!is140 && preview && (
         <Row gutter={16} style={{ marginBottom: 16 }}>
           <Col xs={12} md={6}>
             <Card variant="borderless">
@@ -286,7 +344,7 @@ export function Form24QPage() {
                     <Button
                       size="small"
                       icon={<ApartmentOutlined />}
-                      onClick={() => setAllocating(c)}
+                      onClick={() => setAllocating(c.form ? c : { ...c, form: tdsForm })}
                       data-testid={`btn-allocate-${c.id}`}
                     >
                       Allocate
@@ -335,6 +393,28 @@ export function Form24QPage() {
             }
           />
         )}
+        {is140 ? (
+          <>
+            <Space wrap>
+              <Button
+                icon={<DownloadOutlined />}
+                loading={busy === 'csv140'}
+                onClick={() => download('csv140')}
+                data-testid="btn-csv-140"
+              >
+                Statement (CSV)
+              </Button>
+              <Button type="primary" icon={<DownloadOutlined />} disabled data-testid="btn-txt-140">
+                Form 140 file for the portal (.txt)
+              </Button>
+            </Space>
+            <Text type="secondary" style={{ display: 'block', marginTop: 12 }} data-testid="portal-file-reason">
+              {portalReason140 ||
+                'Protean has not yet published the Form 140 file layout; the portal file will be made when it is'}
+            </Text>
+          </>
+        ) : (
+        <>
         <Space wrap>
           <Button icon={<DownloadOutlined />} loading={busy === 'csv'} onClick={() => download('csv')} data-testid="btn-csv">
             Statement (CSV)
@@ -358,6 +438,8 @@ export function Form24QPage() {
         <Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
           Check the .txt file with Protean&apos;s File Validation Utility (FVU 1.2) before uploading it.
         </Text>
+        </>
+        )}
       </Card>
 
       <ChallanModal
@@ -365,6 +447,7 @@ export function Form24QPage() {
         challan={editing}
         financialYear={fy}
         quarter={quarter}
+        form={tdsForm}
         onClose={() => setModalOpen(false)}
         onSuccess={load}
       />
@@ -375,7 +458,7 @@ export function Form24QPage() {
         onSaved={load}
       />
       <Modal
-        title={`Mark ${quarter} ${fy} filed`}
+        title={is140 ? `Mark Form 140 ${quarter} ${fy} filed` : `Mark ${quarter} ${fy} filed`}
         open={fileOpen}
         onCancel={() => setFileOpen(false)}
         onOk={markFiled}

@@ -1,6 +1,8 @@
 package com.infinevo.payroll.tds;
 
 import com.infinevo.core.employee.EmployeeService;
+import com.infinevo.core.employee.detail.EmployeeIdentificationResponse;
+import com.infinevo.core.employee.detail.EmployeeIdentificationService;
 import com.infinevo.payroll.payrun.EmployeePayRunLineRepository;
 import com.infinevo.payroll.payrun.PayRunRepository;
 import com.infinevo.payroll.payrun.PayRunStatus;
@@ -54,6 +56,7 @@ public class EmployeeTdsServiceImpl implements EmployeeTdsService {
     private final EmployeeService employeeService;
     private final PriorPayrollTaxQuery priorTax;
     private final PayRunRepository payRunRepository;
+    private final EmployeeIdentificationService identificationService;
     private final Clock clock;
 
     /** The constructor Spring uses: the pay run repository finds the earliest open month (D-147). */
@@ -64,12 +67,15 @@ public class EmployeeTdsServiceImpl implements EmployeeTdsService {
             EmployeeService employeeService,
             PriorPayrollTaxQuery priorTax,
             PayRunRepository payRunRepository,
+            EmployeeIdentificationService identificationService,
             @Autowired(required = false) Clock clock) {
         this.repository = Objects.requireNonNull(repository, "repository must not be null");
         this.lineRepository = Objects.requireNonNull(lineRepository, "lineRepository must not be null");
         this.employeeService = Objects.requireNonNull(employeeService, "employeeService must not be null");
         this.priorTax = Objects.requireNonNull(priorTax, "priorTax must not be null");
         this.payRunRepository = Objects.requireNonNull(payRunRepository, "payRunRepository must not be null");
+        this.identificationService =
+                Objects.requireNonNull(identificationService, "identificationService must not be null");
         this.clock = clock != null ? clock : TaxDeclarationRules.defaultClock();
     }
 
@@ -78,13 +84,15 @@ public class EmployeeTdsServiceImpl implements EmployeeTdsService {
             EmployeePayRunLineRepository lineRepository,
             EmployeeService employeeService,
             PriorPayrollTaxQuery priorTax,
-            PayRunRepository payRunRepository) {
+            PayRunRepository payRunRepository,
+            EmployeeIdentificationService identificationService) {
         this(
                 repository,
                 lineRepository,
                 employeeService,
                 priorTax,
                 payRunRepository,
+                identificationService,
                 TaxDeclarationRules.defaultClock());
     }
 
@@ -250,16 +258,30 @@ public class EmployeeTdsServiceImpl implements EmployeeTdsService {
         YearMonth march = YearMonth.of(fy.endYear(), 3);
         YearMonth from = effectiveFrom.isAfter(fyStart) ? effectiveFrom : fyStart;
 
+        // W-125.4: the tax spread is the pay run's - at least 20% of taxable income with no valid PAN.
+        BigDecimal annualTax = record.getAnnualTax();
+        boolean panValid = annualTax.signum() <= 0 || panValid(record.getEmployeeId());
+        BigDecimal target = NoPanFloor.target(annualTax, record.getAnnualTaxableIncome(), panValid);
+        boolean floored = target.compareTo(annualTax) > 0;
+
         // The next regular run covers the first month whose run has not been computed, approved or paid:
         // a month already computed is in deductedSoFar, so it is not a month left to spread over.
         Set<String> counted = new HashSet<>(
                 payRunRepository.findCountedRegularPeriods(TenantContext.require(), from.toString(), march.toString()));
         for (YearMonth month = from; !month.isAfter(march); month = month.plusMonths(1)) {
             if (!counted.contains(month.toString())) {
-                return TdsSpread.of(record.getAnnualTax(), deductedSoFar, effectiveFrom, month, fy);
+                return TdsSpread.of(target, floored, deductedSoFar, effectiveFrom, month, fy);
             }
         }
-        return TdsSpread.yearDone(record.getAnnualTax(), deductedSoFar);
+        return TdsSpread.yearDone(target, floored, deductedSoFar);
+    }
+
+    /** W-125.4: the PAN on the employee's identification section, checked as the Form 138 file checks it. */
+    private boolean panValid(UUID employeeId) {
+        return PanCheck.valid(identificationService
+                .find(employeeId)
+                .map(EmployeeIdentificationResponse::panNumber)
+                .orElse(null));
     }
 
     private FinancialYear validateAndParseFinancialYear(String financialYear) {

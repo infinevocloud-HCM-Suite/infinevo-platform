@@ -43,6 +43,31 @@ public class PayrollNavigation implements NavigationContributor {
             PlatformModule.PAYROLL,
             "payroll.settlement.read");
 
+    /**
+     * Payees (W-125.6 §4) — {@code PayeeController}'s {@code GET /api/v1/payroll/payees}: consultants, contractors and
+     * directors paid outside the pay run. {@code payroll.payee.read}, which HR holds too.
+     */
+    public static final ItemDefinition PAYEES = new ItemDefinition(
+            "payroll.payees",
+            "nav.payroll.payees",
+            "/payroll/payees",
+            "/api/v1/payroll/payees",
+            PlatformModule.PAYROLL,
+            "payroll.payee.read");
+
+    /**
+     * Payee bills (W-125.7 §4) — {@code PayeeBillController}'s {@code GET /api/v1/payroll/payee-bills}: bills with
+     * their TDS, and the TDS deductions tab. {@code payroll.payee.read}, so HR sees bills; creating and approving ask
+     * for {@code payroll.payee_bill.manage} and {@code payroll.payee_bill.approve}, which HR does not hold.
+     */
+    public static final ItemDefinition PAYEE_BILLS = new ItemDefinition(
+            "payroll.payee_bills",
+            "nav.payroll.payee_bills",
+            "/payroll/payee-bills",
+            "/api/v1/payroll/payee-bills",
+            PlatformModule.PAYROLL,
+            "payroll.payee.read");
+
     /** Prior payroll import & history — {@code PriorPayrollController}'s {@code GET /api/v1/payroll/prior-payroll-imports} (W-38.1 §4). */
     public static final ItemDefinition PRIOR_PAYROLL = new ItemDefinition(
             "payroll.prior_payroll",
@@ -108,6 +133,19 @@ public class PayrollNavigation implements NavigationContributor {
             "payroll.tax.view");
 
     /**
+     * Form 131 TDS statements per payee (W-125.11 §5) - {@code Form131Controller}'s
+     * {@code GET /api/v1/payroll/compliance/131}: the current quarter's payees with TDS, behind Form 16's
+     * {@code payroll.statutory_report.read}. The screen then reads {@code /131/{fy}/{quarter}} for the quarter chosen.
+     */
+    public static final ItemDefinition FORM_131 = new ItemDefinition(
+            "payroll.form_131",
+            "nav.payroll.form_131",
+            "/payroll/tax/form-131",
+            "/api/v1/payroll/compliance/131",
+            PlatformModule.PAYROLL,
+            "payroll.statutory_report.read");
+
+    /**
      * Payroll settings (D-64) — the shell mounts {@code /payroll/settings/*} only under a path the feed names.
      * The screen's landing tab is the pay schedule, so the target is {@code PayScheduleController}'s
      * {@code GET /api/v1/payroll/pay-schedule}; the action is the one every settings save asks for.
@@ -119,6 +157,20 @@ public class PayrollNavigation implements NavigationContributor {
             "/api/v1/payroll/pay-schedule",
             PlatformModule.PAYROLL,
             "payroll.settings.manage");
+
+    /**
+     * TDS rates for consultant and contractor payments (W-125.5 §4 "Menu") — {@code TdsPayeeRateController}'s
+     * {@code GET /api/v1/payroll/settings/tds-rates}. Its own item because {@link #SETTINGS} asks for
+     * {@code payroll.settings.manage}, which HR does not hold: this one mounts the route for whoever holds
+     * {@code payroll.tds_rate.manage}.
+     */
+    public static final ItemDefinition TDS_RATES = new ItemDefinition(
+            "payroll.tds_rates",
+            "nav.payroll.tds_rates",
+            "/payroll/settings/tds-rates",
+            "/api/v1/payroll/settings/tds-rates",
+            PlatformModule.PAYROLL,
+            "payroll.tds_rate.manage");
 
     /** Salary components (D-64) — {@code EarningController}'s {@code GET /api/v1/payroll/components/earnings}. */
     public static final ItemDefinition COMPONENTS = new ItemDefinition(
@@ -134,13 +186,17 @@ public class PayrollNavigation implements NavigationContributor {
             DASHBOARD,
             RUNS,
             SETTLEMENTS,
+            PAYEES,
+            PAYEE_BILLS,
             PRIOR_PAYROLL,
             CLAIMS,
             DEDUCTIONS,
             PROOFS,
             TAX_RECALC_FAILURES,
             TDS_RETURN,
+            FORM_131,
             SETTINGS,
+            TDS_RATES,
             COMPONENTS);
 
     /**

@@ -12,6 +12,7 @@ import com.infinevo.payroll.proof.ProofChaseController;
 import com.infinevo.payroll.reimbursement.ReimbursementClaimController;
 import com.infinevo.payroll.schedule.PayScheduleController;
 import com.infinevo.payroll.taxcalc.recalc.TaxRecalcFailureController;
+import com.infinevo.payroll.tdsrate.TdsPayeeRateController;
 import com.infinevo.shared.authz.RequiresAction;
 import com.infinevo.shared.entitlement.PlatformModule;
 import java.lang.reflect.Method;
@@ -71,13 +72,17 @@ class PayrollNavigationTest {
                         PayrollNavigation.DASHBOARD,
                         PayrollNavigation.RUNS,
                         PayrollNavigation.SETTLEMENTS,
+                        PayrollNavigation.PAYEES,
+                        PayrollNavigation.PAYEE_BILLS,
                         PayrollNavigation.PRIOR_PAYROLL,
                         PayrollNavigation.CLAIMS,
                         PayrollNavigation.DEDUCTIONS,
                         PayrollNavigation.PROOFS,
                         PayrollNavigation.TAX_RECALC_FAILURES,
                         PayrollNavigation.TDS_RETURN,
+                        PayrollNavigation.FORM_131,
                         PayrollNavigation.SETTINGS,
+                        PayrollNavigation.TDS_RATES,
                         PayrollNavigation.COMPONENTS);
         assertThat(group.path()).isEqualTo(PayrollNavigation.DASHBOARD.path());
     }
@@ -186,6 +191,31 @@ class PayrollNavigationTest {
     }
 
     @Test
+    @DisplayName("W-125.11: payroll.form_131 targets Form131Controller's current-quarter GET, behind Form 16's action")
+    void form131ItemMatchesTheController() {
+        ItemDefinition item = PayrollNavigation.FORM_131;
+        Class<?> controller = com.infinevo.payroll.compliance.form131.Form131Controller.class;
+        assertThat(item.key()).isEqualTo("payroll.form_131");
+        assertThat(item.labelKey()).isEqualTo("nav.payroll.form_131");
+        assertThat(item.path()).isEqualTo("/payroll/tax/form-131");
+        assertThat(item.requiredAction()).isEqualTo("payroll.statutory_report.read");
+        assertThat(item.requiredModule()).isEqualTo(PlatformModule.PAYROLL);
+        Method landing = Arrays.stream(controller.getDeclaredMethods())
+                .filter(m -> m.isAnnotationPresent(GetMapping.class)
+                        && m.getAnnotation(GetMapping.class).value().length == 0)
+                .findFirst()
+                .orElseThrow();
+        assertThat(controller.getAnnotation(RequestMapping.class).value()).containsExactly(item.targetEndpoint());
+        assertThat(landing.getAnnotation(RequiresAction.class).value()).isEqualTo(item.requiredAction());
+        // The quarter list and the statement sit behind the same action.
+        assertThat(Arrays.stream(controller.getDeclaredMethods())
+                        .filter(m -> m.isAnnotationPresent(GetMapping.class))
+                        .map(m -> m.getAnnotation(RequiresAction.class).value()))
+                .hasSize(3)
+                .containsOnly(item.requiredAction());
+    }
+
+    @Test
     @DisplayName("W-90.4: payroll.settlements targets SettlementController's list GET, behind payroll.settlement.read")
     void settlementsItemMatchesTheController() {
         ItemDefinition item = PayrollNavigation.SETTLEMENTS;
@@ -234,6 +264,115 @@ class PayrollNavigationTest {
                 .orElseThrow();
         assertThat(EarningController.class.getAnnotation(RequestMapping.class).value())
                 .containsExactly(item.targetEndpoint());
+        assertThat(list.getAnnotation(RequiresAction.class).value()).isEqualTo(item.requiredAction());
+    }
+
+    @Test
+    @DisplayName(
+            "W-125.5: payroll.tds_rates opens /payroll/settings/tds-rates for a holder of payroll.tds_rate.manage, HR"
+                    + " included, and targets TdsPayeeRateController's list GET")
+    void tdsRatesItemMatchesTheController() {
+        ItemDefinition item = PayrollNavigation.TDS_RATES;
+        assertThat(item.key()).isEqualTo("payroll.tds_rates");
+        assertThat(item.labelKey()).isEqualTo("nav.payroll.tds_rates");
+        assertThat(item.path()).isEqualTo("/payroll/settings/tds-rates");
+        assertThat(item.targetEndpoint()).isEqualTo("/api/v1/payroll/settings/tds-rates");
+        assertThat(item.requiredAction()).isEqualTo("payroll.tds_rate.manage");
+        assertThat(item.requiredModule()).isEqualTo(PlatformModule.PAYROLL);
+        assertThat(PayrollNavigation.GROUP.children()).contains(item);
+        Method list = Arrays.stream(TdsPayeeRateController.class.getDeclaredMethods())
+                .filter(m -> m.isAnnotationPresent(GetMapping.class)
+                        && m.getAnnotation(GetMapping.class).value().length == 0)
+                .findFirst()
+                .orElseThrow();
+        assertThat(TdsPayeeRateController.class
+                        .getAnnotation(RequestMapping.class)
+                        .value())
+                .containsExactly(item.targetEndpoint());
+        // The list GET is opened by the item's action; settings.manage and statutory_report.read open it too.
+        RequiresAction guard = list.getAnnotation(RequiresAction.class);
+        assertThat(guard.value()).isEqualTo(item.requiredAction());
+        assertThat(guard.anyOf()).containsExactlyInAnyOrder("payroll.settings.manage", "payroll.statutory_report.read");
+        // Not the settings item's action, which HR does not hold.
+        assertThat(item.requiredAction()).isNotEqualTo(PayrollNavigation.SETTINGS.requiredAction());
+    }
+
+    @Test
+    @DisplayName("W-125.5: a holder of payroll.tds_rate.manage alone (HR) sees the Payroll group with TDS rates only")
+    void tdsRatesShownToAHolderOfTheAction() {
+        com.infinevo.shared.entitlement.EntitlementService entitlements =
+                org.mockito.Mockito.mock(com.infinevo.shared.entitlement.EntitlementService.class);
+        org.mockito.Mockito.when(entitlements.holds(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(true);
+        com.infinevo.shared.authz.PermissionService permissions =
+                org.mockito.Mockito.mock(com.infinevo.shared.authz.PermissionService.class);
+        org.mockito.Mockito.when(permissions.currentActions()).thenReturn(java.util.Set.of("payroll.tds_rate.manage"));
+        com.infinevo.core.navigation.NavigationService feed = new com.infinevo.core.navigation.NavigationService(
+                entitlements, permissions, List.of(PayrollNavigation.GROUP));
+
+        List<com.infinevo.core.navigation.NavigationItemResponse> items =
+                feed.navigation().items();
+
+        assertThat(items).hasSize(1);
+        assertThat(items.get(0).key()).isEqualTo("payroll");
+        assertThat(items.get(0).children())
+                .extracting(com.infinevo.core.navigation.NavigationItemResponse::key)
+                .containsExactly("payroll.tds_rates");
+        assertThat(items.get(0).children().get(0).path()).isEqualTo("/payroll/settings/tds-rates");
+
+        org.mockito.Mockito.when(permissions.currentActions()).thenReturn(java.util.Set.of("payroll.run.read"));
+        assertThat(feed.navigation().items().get(0).children())
+                .extracting(com.infinevo.core.navigation.NavigationItemResponse::key)
+                .doesNotContain("payroll.tds_rates");
+    }
+
+    @Test
+    @DisplayName(
+            "W-125.6: payroll.payees opens /payroll/payees for a holder of payroll.payee.read, HR included, and targets"
+                    + " PayeeController's list GET behind the same action")
+    void payeesItemMatchesTheController() {
+        ItemDefinition item = PayrollNavigation.PAYEES;
+        assertThat(item.key()).isEqualTo("payroll.payees");
+        assertThat(item.labelKey()).isEqualTo("nav.payroll.payees");
+        assertThat(item.path()).isEqualTo("/payroll/payees");
+        assertThat(item.targetEndpoint()).isEqualTo("/api/v1/payroll/payees");
+        assertThat(item.requiredAction()).isEqualTo("payroll.payee.read");
+        assertThat(item.requiredModule()).isEqualTo(PlatformModule.PAYROLL);
+        assertThat(PayrollNavigation.GROUP.children()).contains(item);
+        assertThat(com.infinevo.payroll.payee.PayeeController.class
+                        .getAnnotation(RequestMapping.class)
+                        .value())
+                .containsExactly(item.targetEndpoint());
+        Method list = Arrays.stream(com.infinevo.payroll.payee.PayeeController.class.getDeclaredMethods())
+                .filter(m -> m.isAnnotationPresent(GetMapping.class)
+                        && m.getAnnotation(GetMapping.class).value().length == 0)
+                .findFirst()
+                .orElseThrow();
+        assertThat(list.getAnnotation(RequiresAction.class).value()).isEqualTo(item.requiredAction());
+    }
+
+    @Test
+    @DisplayName(
+            "W-125.7: payroll.payee_bills opens /payroll/payee-bills for a holder of payroll.payee.read, HR included,"
+                    + " and targets PayeeBillController's list GET behind the same action")
+    void payeeBillsItemMatchesTheController() {
+        ItemDefinition item = PayrollNavigation.PAYEE_BILLS;
+        assertThat(item.key()).isEqualTo("payroll.payee_bills");
+        assertThat(item.labelKey()).isEqualTo("nav.payroll.payee_bills");
+        assertThat(item.path()).isEqualTo("/payroll/payee-bills");
+        assertThat(item.targetEndpoint()).isEqualTo("/api/v1/payroll/payee-bills");
+        assertThat(item.requiredAction()).isEqualTo("payroll.payee.read");
+        assertThat(item.requiredModule()).isEqualTo(PlatformModule.PAYROLL);
+        assertThat(PayrollNavigation.GROUP.children()).contains(item);
+        assertThat(com.infinevo.payroll.payee.bill.PayeeBillController.class
+                        .getAnnotation(RequestMapping.class)
+                        .value())
+                .containsExactly(item.targetEndpoint());
+        Method list = Arrays.stream(com.infinevo.payroll.payee.bill.PayeeBillController.class.getDeclaredMethods())
+                .filter(m -> m.isAnnotationPresent(GetMapping.class)
+                        && m.getAnnotation(GetMapping.class).value().length == 0)
+                .findFirst()
+                .orElseThrow();
         assertThat(list.getAnnotation(RequiresAction.class).value()).isEqualTo(item.requiredAction());
     }
 

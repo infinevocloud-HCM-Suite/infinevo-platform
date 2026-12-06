@@ -4,6 +4,7 @@ import static com.infinevo.payroll.payrun.PayRunTestSchema.TENANT_A;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.infinevo.payroll.PayrollTestApp;
+import com.infinevo.payroll.PayrollTestSchema;
 import com.infinevo.payroll.payrun.EmployeePayRunLineResponse;
 import com.infinevo.payroll.payrun.EmployeePayRunLinesResponse;
 import com.infinevo.payroll.payrun.EmployeePayRunResponse;
@@ -51,6 +52,8 @@ import org.springframework.data.domain.PageRequest;
  *   <li>Approve and cancel May, then compute June ⇒ ytd counts April only (remaining 110,000 / 10 months = 11,000.0000)</li>
  *   <li>PayLineContributor beans include TaxLineContributor (count >= 4)</li>
  * </ol>
+ *
+ * <p>W-125.4: the employee holds a valid PAN; with the PAN cleared the line spreads 20% of taxable income.
  */
 @SpringBootTest(classes = PayrollTestApp.class)
 @EnabledIfDockerAvailable
@@ -101,6 +104,7 @@ class PayRunTaxLineIT extends AbstractIntegrationTest {
 
         catalogue = PayRunTestSchema.insertWorkedExampleCatalogue(TENANT_A);
         employeeId = PayRunTestSchema.insertWorkedExampleEmployee(TENANT_A, "W-01", catalogue);
+        PayrollTestSchema.setPan(TENANT_A, employeeId, "ABCDE1234F");
 
         // Record annual tax of 120,000 starting from 2026-04
         tdsService.record(
@@ -199,6 +203,33 @@ class PayRunTaxLineIT extends AbstractIntegrationTest {
         assertThat(contributors).hasSizeGreaterThanOrEqualTo(4);
         assertThat(contributors.stream().anyMatch(c -> c instanceof TaxLineContributor))
                 .isTrue();
+    }
+
+    @Test
+    @DisplayName("W-125.4: PAN cleared in the database ⇒ the line is (20% × 10,00,000 − 10,000 deducted) / 11 months")
+    void noPanSpreadsTheFloor() throws Exception {
+        PayRunResponse april = payRunService.create(APRIL);
+        payRunService.lock(april.id());
+        worker.computeNow(april.id());
+        assertThat(taxLine(april.id()).amount()).isEqualByComparingTo("10000.0000");
+
+        PayrollTestSchema.setPan(TENANT_A, employeeId, null);
+        PayRunResponse may = payRunService.create(MAY);
+        payRunService.lock(may.id());
+        assertThat(worker.computeNow(may.id()).status()).isEqualTo(PayRunStatus.COMPUTED);
+
+        // 0.20 × 10,00,000 = 2,00,000; less April's 10,000 = 1,90,000 over May to March, 11 months.
+        assertThat(taxLine(may.id()).amount()).isEqualByComparingTo("17272.7273");
+        // The stored annual tax is not changed.
+        assertThat(tdsService.active(employeeId, FY).orElseThrow().getAnnualTax())
+                .isEqualByComparingTo("120000");
+    }
+
+    private EmployeePayRunLineResponse taxLine(UUID payrunId) {
+        return payRunService.lines(payrunId, employeeId).lines().stream()
+                .filter(l -> l.source() == LineSource.TAX && "TDS".equals(l.componentCode()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Expected a TDS line"));
     }
 
     @Test

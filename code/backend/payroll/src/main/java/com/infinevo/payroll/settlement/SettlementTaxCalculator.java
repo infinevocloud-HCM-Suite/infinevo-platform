@@ -1,5 +1,7 @@
 package com.infinevo.payroll.settlement;
 
+import com.infinevo.core.employee.detail.EmployeeIdentificationResponse;
+import com.infinevo.core.employee.detail.EmployeeIdentificationService;
 import com.infinevo.payroll.salary.EmployeeStatutoryProfileService;
 import com.infinevo.payroll.statutory.settings.StatutorySettingsService;
 import com.infinevo.payroll.taxcalc.RegimeCalculators;
@@ -16,6 +18,8 @@ import com.infinevo.payroll.taxdeclaration.TaxDeclarationService;
 import com.infinevo.payroll.taxdeclaration.deductions.PrevEmploymentKind;
 import com.infinevo.payroll.tds.EmployeeTds;
 import com.infinevo.payroll.tds.EmployeeTdsService;
+import com.infinevo.payroll.tds.NoPanFloor;
+import com.infinevo.payroll.tds.PanCheck;
 import com.infinevo.shared.money.Money;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -39,6 +43,9 @@ import org.springframework.stereotype.Component;
  * <p>Everything in the tax input that is built month by month from the salary - the salary itself, the
  * basic and HRA behind the house rent exemption, the structure's employee PF and the professional tax -
  * is cut at the last working day, the exit month by calendar days. The workings name what was cut.
+ *
+ * <p>W-125.4: with no valid PAN on the employee record the tax for the year is at least 20% of the taxable
+ * income ({@link NoPanFloor}), as in the monthly TDS line; the workings say so ({@code noPanFloor}).
  *
  * <p>It never changes a TDS switch, and it never fails a settlement: when the tax cannot be worked out
  * the result says why and HR enters the amount by hand.
@@ -69,6 +76,7 @@ public class SettlementTaxCalculator {
     private final EmployeeTdsService tdsService;
     private final TaxDeclarationService taxDeclarationService;
     private final IsolatedRead isolatedRead;
+    private final EmployeeIdentificationService identificationService;
 
     public SettlementTaxCalculator(
             StatutorySettingsService statutorySettingsService,
@@ -77,7 +85,8 @@ public class SettlementTaxCalculator {
             RegimeCalculators regimeCalculators,
             EmployeeTdsService tdsService,
             TaxDeclarationService taxDeclarationService,
-            IsolatedRead isolatedRead) {
+            IsolatedRead isolatedRead,
+            EmployeeIdentificationService identificationService) {
         this.statutorySettingsService =
                 Objects.requireNonNull(statutorySettingsService, "statutorySettingsService must not be null");
         this.statutoryProfileService =
@@ -88,6 +97,8 @@ public class SettlementTaxCalculator {
         this.taxDeclarationService =
                 Objects.requireNonNull(taxDeclarationService, "taxDeclarationService must not be null");
         this.isolatedRead = Objects.requireNonNull(isolatedRead, "isolatedRead must not be null");
+        this.identificationService =
+                Objects.requireNonNull(identificationService, "identificationService must not be null");
     }
 
     /**
@@ -241,7 +252,13 @@ public class SettlementTaxCalculator {
 
         TaxRegime regime = regimeOf(employeeId, fy);
         TaxComputation computation = regimeCalculators.forRegime(regime).compute(leaverInput, fy);
-        BigDecimal taxForYear = computation.annualTax().toAmount();
+        BigDecimal taxOnIncome = computation.annualTax().toAmount();
+        BigDecimal taxableIncome = computation.taxableIncome().toAmount();
+        // W-125.4: with no valid PAN, at least 20% of taxable income - the monthly TDS line's rule.
+        boolean panValid = taxOnIncome.signum() <= 0 || panValid(employeeId);
+        boolean noPanFloor = NoPanFloor.raises(taxOnIncome, taxableIncome, panValid);
+        BigDecimal taxForYear =
+                NoPanFloor.target(taxOnIncome, taxableIncome, panValid).setScale(2, RoundingMode.HALF_UP);
         // Tax in this year's computed, approved and paid runs, plus tax in months imported from before.
         BigDecimal deductedSoFar = money(tdsService.yearToDate(employeeId, fy.label()));
         BigDecimal balance = taxForYear.subtract(deductedSoFar);
@@ -257,7 +274,11 @@ public class SettlementTaxCalculator {
         workings.put("monthsCounted", employedMonths.setScale(2, RoundingMode.HALF_UP));
         employeePf.ifPresent(value -> workings.put("employeePfCounted", value.toAmount()));
         professionalTax.ifPresent(value -> workings.put("professionalTaxCounted", value.toAmount()));
-        workings.put("taxableIncome", computation.taxableIncome().toAmount());
+        workings.put("taxableIncome", taxableIncome);
+        if (noPanFloor) {
+            workings.put("taxOnIncome", taxOnIncome);
+        }
+        workings.put("noPanFloor", noPanFloor);
         workings.put("taxForYear", taxForYear);
         workings.put("deductedSoFar", deductedSoFar);
         workings.put("balance", balance);
@@ -276,6 +297,14 @@ public class SettlementTaxCalculator {
                 "Tax already deducted this year is " + RUPEE + excess + " more than the tax due. It is not paid back"
                         + " here; the employee claims it in their own tax return.",
                 workings);
+    }
+
+    /** W-125.4: the PAN on the employee's identification section, checked as the Form 138 file checks it. */
+    private boolean panValid(UUID employeeId) {
+        return PanCheck.valid(identificationService
+                .find(employeeId)
+                .map(EmployeeIdentificationResponse::panNumber)
+                .orElse(null));
     }
 
     /** The regime of the active TDS record; with no record, as {@code TaxCalculationServiceImpl.compute} chooses. */

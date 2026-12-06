@@ -32,11 +32,11 @@ class HelpLibraryTest {
             "");
 
     @Test
-    @DisplayName("the shipped library loads: 61 articles, each id its file name, six sub-routes")
+    @DisplayName("the shipped library loads: 65 articles, each id its file name, six sub-routes")
     void loadsShippedArticles() {
         HelpLibrary library = new HelpLibrary();
 
-        assertThat(library.all()).hasSize(61);
+        assertThat(library.all()).hasSize(65);
         assertThat(library.all()).extracting(HelpArticle::id).contains("leave-types", "apply-leave", "run-payroll");
         assertThat(library.subRoutes())
                 .containsOnlyKeys(

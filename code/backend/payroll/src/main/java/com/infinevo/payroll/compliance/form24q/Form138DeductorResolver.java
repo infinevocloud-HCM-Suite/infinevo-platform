@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * work location, and names every item that is missing so the screen can say what to fill in.
  */
 @Component
-class Form138DeductorResolver {
+public class Form138DeductorResolver {
 
     static final int ADDRESS_LINE = 25;
 
@@ -34,9 +34,11 @@ class Form138DeductorResolver {
         this.workLocationRepository = workLocationRepository;
     }
 
-    record Resolution(Form138Deductor deductor, List<String> missing) {}
+    /** The employer block, or null when no deductor is set, and every item still to fill in. */
+    public record Resolution(Form138Deductor deductor, List<String> missing) {}
 
-    Resolution resolve() {
+    /** Also W-125.10's Form 140 deductor block. */
+    public Resolution resolve() {
         List<String> missing = new ArrayList<>();
         Optional<TaxDeductorResponse> found = taxDeductorService.current();
         if (found.isEmpty()) {

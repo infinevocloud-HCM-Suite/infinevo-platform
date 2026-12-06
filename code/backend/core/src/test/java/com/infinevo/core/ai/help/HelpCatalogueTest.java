@@ -71,11 +71,11 @@ class HelpCatalogueTest {
     }
 
     @Test
-    @DisplayName("lines are sorted by id and hold only id, title and summary; all 61 fit the catalogue budget")
+    @DisplayName("lines are sorted by id and hold only id, title and summary; all 65 fit the catalogue budget")
     void shapeAndSize() {
         HelpCatalogue all = shipped.catalogueFor(everything());
 
-        assertThat(all.lines()).hasSize(61);
+        assertThat(all.lines()).hasSize(65);
         assertThat(all.more()).isFalse();
         List<String> ids = all.lines().stream().map(HelpCatalogue.Line::id).toList();
         assertThat(ids).isSorted();

@@ -12,6 +12,7 @@ describe('dashboard labels (W-47.5 §5)', () => {
     expect(skipReasonLabel('NO_BANK_DETAILS')).toBe('No bank details');
     expect(skipReasonLabel('HELD_FOR_SETTLEMENT')).toBe('Held for final settlement');
     expect(skipReasonLabel('SETTLED')).toBe('Final settlement done');
+    expect(skipReasonLabel('NOT_AN_EMPLOYEE')).toBe('Not an employee (paid by bill)');
     expect(skipReasonLabel('NO_STATUTORY_PROFILE')).toBe('NO_STATUTORY_PROFILE');
   });
 });
