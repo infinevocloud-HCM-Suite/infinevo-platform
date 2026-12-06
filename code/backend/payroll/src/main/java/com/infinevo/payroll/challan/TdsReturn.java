@@ -1,6 +1,7 @@
 package com.infinevo.payroll.challan;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -10,7 +11,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
-/** A quarter whose TDS return has been filed, with its 15-digit token number (W-89, V225). */
+/**
+ * A quarter whose TDS return has been filed, with its 15-digit token number (W-89, V225). One per form, year and quarter
+ * ({@code uk_tds_return_form_quarter}, V308): Form 138 and Form 140 of a quarter are filed separately (W-125.10).
+ */
 @Entity
 @Table(name = "tds_return", schema = "payroll")
 public class TdsReturn {
@@ -22,6 +26,10 @@ public class TdsReturn {
 
     @Column(name = "tenant_id", nullable = false, updatable = false)
     private UUID tenantId;
+
+    @Convert(converter = TdsFormConverter.class)
+    @Column(name = "form", nullable = false, length = 3, updatable = false)
+    private TdsForm form = TdsForm.F138;
 
     @Column(name = "financial_year", nullable = false, length = 9, updatable = false)
     private String financialYear;
@@ -43,8 +51,15 @@ public class TdsReturn {
 
     protected TdsReturn() {}
 
+    /** A Form 138 quarter, as before W-125.10. */
     public TdsReturn(UUID tenantId, TdsQuarter quarter, String tokenNumber, LocalDate filedOn, String createdBy) {
+        this(tenantId, TdsForm.F138, quarter, tokenNumber, filedOn, createdBy);
+    }
+
+    public TdsReturn(
+            UUID tenantId, TdsForm form, TdsQuarter quarter, String tokenNumber, LocalDate filedOn, String createdBy) {
         this.tenantId = tenantId;
+        this.form = form;
         this.financialYear = quarter.financialYear().label();
         this.quarter = quarter.quarter();
         this.tokenNumber = tokenNumber;
@@ -58,6 +73,10 @@ public class TdsReturn {
 
     public UUID getTenantId() {
         return tenantId;
+    }
+
+    public TdsForm getForm() {
+        return form;
     }
 
     public String getFinancialYear() {

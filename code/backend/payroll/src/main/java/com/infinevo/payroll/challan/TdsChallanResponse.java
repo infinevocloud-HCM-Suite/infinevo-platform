@@ -8,7 +8,8 @@ import java.util.UUID;
 /**
  * A TDS challan with how much of it is allocated to employees (W-89.1). {@code allocatableAmount} is tax +
  * surcharge + cess; interest and fee are paid on the challan but never split across employees, so
- * "fully allocated" means the allocatable amount is covered.
+ * "fully allocated" means the allocatable amount is covered. {@code form} is {@code "138"} or {@code "140"}
+ * (W-125.10); a Form 140 challan's allocated amount is what covers payees' deductions.
  */
 public record TdsChallanResponse(
         UUID id,
@@ -31,7 +32,8 @@ public record TdsChallanResponse(
         boolean filed,
         String remarks,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        TdsForm form) {
 
     public enum AllocationStatus {
         UNALLOCATED,

@@ -25,7 +25,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * REST controller for ITNS 281 TDS Challan recording and allocation (W-89.1).
+ * REST controller for ITNS 281 TDS Challan recording and allocation (W-89.1). W-125.10: {@code form} ({@code 138}
+ * default, or {@code 140}) on the list, the filed quarters, mark filed and reopen; a Form 140 challan is allocated to
+ * payee deductions through {@code /{id}/deduction-candidates} and {@code /{id}/allocate-deductions}.
  */
 @RestController
 @RequiresModule(PlatformModule.PAYROLL)
@@ -33,9 +35,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class TdsChallanController {
 
     private final TdsChallanService challanService;
+    private final PayeeAllocationService payeeAllocationService;
 
-    public TdsChallanController(TdsChallanService challanService) {
+    public TdsChallanController(TdsChallanService challanService, PayeeAllocationService payeeAllocationService) {
         this.challanService = Objects.requireNonNull(challanService, "challanService must not be null");
+        this.payeeAllocationService =
+                Objects.requireNonNull(payeeAllocationService, "payeeAllocationService must not be null");
     }
 
     @PostMapping
@@ -52,8 +57,9 @@ public class TdsChallanController {
             anyOf = {"payroll.tax.manage"})
     public ResponseEntity<ApiResponse<List<TdsChallanResponse>>> list(
             @RequestParam("financialYear") String financialYear,
-            @RequestParam(value = "quarter", required = false) String quarter) {
-        List<TdsChallanResponse> list = challanService.list(financialYear, quarter);
+            @RequestParam(value = "quarter", required = false) String quarter,
+            @RequestParam(value = "form", defaultValue = "138") String form) {
+        List<TdsChallanResponse> list = challanService.list(TdsForm.parse(form), financialYear, quarter);
         return ResponseEntity.ok(ApiResponse.ok("TDS Challans retrieved successfully", list));
     }
 
@@ -108,13 +114,45 @@ public class TdsChallanController {
         return ResponseEntity.ok(ApiResponse.ok("Employees with TDS this quarter", challanService.candidates(id)));
     }
 
+    /** W-125.10: a Form 140 challan's candidates, the payee TDS deductions of its quarter. */
+    @GetMapping("/{id}/deduction-candidates")
+    @RequiresAction(
+            value = "payroll.tax.view",
+            anyOf = {"payroll.tax.manage"})
+    public ResponseEntity<ApiResponse<List<PayeeAllocationCandidate>>> deductionCandidates(
+            @PathVariable("id") UUID id) {
+        return ResponseEntity.ok(
+                ApiResponse.ok("Payee TDS deductions this quarter", payeeAllocationService.candidates(id)));
+    }
+
+    /** W-125.10: a Form 140 challan's allocations, one per payee deduction. */
+    @GetMapping("/{id}/deduction-allocations")
+    @RequiresAction(
+            value = "payroll.tax.view",
+            anyOf = {"payroll.tax.manage"})
+    public ResponseEntity<ApiResponse<List<PayeeDeductionChallan>>> deductionAllocations(@PathVariable("id") UUID id) {
+        return ResponseEntity.ok(
+                ApiResponse.ok("TDS challan allocations to payee deductions", payeeAllocationService.allocations(id)));
+    }
+
+    /** W-125.10: allocates a Form 140 challan to payee TDS deductions. */
+    @PostMapping("/{id}/allocate-deductions")
+    @RequiresAction("payroll.tax.manage")
+    public ResponseEntity<ApiResponse<TdsChallanResponse>> allocateDeductions(
+            @PathVariable("id") UUID id, @RequestBody PayeeAllocationRequest request) {
+        return ResponseEntity.ok(
+                ApiResponse.ok("TDS Challan allocated successfully", payeeAllocationService.allocate(id, request)));
+    }
+
     @GetMapping("/returns")
     @RequiresAction(
             value = "payroll.tax.view",
             anyOf = {"payroll.tax.manage"})
     public ResponseEntity<ApiResponse<List<TdsReturnResponse>>> returns(
-            @RequestParam("financialYear") String financialYear) {
-        return ResponseEntity.ok(ApiResponse.ok("Filed quarters", challanService.returns(financialYear)));
+            @RequestParam("financialYear") String financialYear,
+            @RequestParam(value = "form", defaultValue = "138") String form) {
+        return ResponseEntity.ok(
+                ApiResponse.ok("Filed quarters", challanService.returns(TdsForm.parse(form), financialYear)));
     }
 
     @PostMapping("/returns/{financialYear}/{quarter}")
@@ -122,17 +160,21 @@ public class TdsChallanController {
     public ResponseEntity<ApiResponse<TdsReturnResponse>> markFiled(
             @PathVariable("financialYear") String financialYear,
             @PathVariable("quarter") String quarter,
+            @RequestParam(value = "form", defaultValue = "138") String form,
             @RequestBody TdsReturnRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(
-                        "Quarter marked filed", challanService.markFiled(financialYear, quarter, request)));
+                        "Quarter marked filed",
+                        challanService.markFiled(TdsForm.parse(form), financialYear, quarter, request)));
     }
 
     @DeleteMapping("/returns/{financialYear}/{quarter}")
     @RequiresAction("payroll.tax.manage")
     public ResponseEntity<Void> reopen(
-            @PathVariable("financialYear") String financialYear, @PathVariable("quarter") String quarter) {
-        challanService.reopen(financialYear, quarter);
+            @PathVariable("financialYear") String financialYear,
+            @PathVariable("quarter") String quarter,
+            @RequestParam(value = "form", defaultValue = "138") String form) {
+        challanService.reopen(TdsForm.parse(form), financialYear, quarter);
         return ResponseEntity.noContent().build();
     }
 

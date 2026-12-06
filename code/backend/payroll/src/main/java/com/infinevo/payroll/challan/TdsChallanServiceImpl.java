@@ -38,6 +38,9 @@ import org.springframework.transaction.annotation.Transactional;
  * TDS challans (W-89.1). A challan's tax + surcharge + cess is split across employees' TDS on the approved or paid
  * runs of its quarter; no employee is covered beyond the TDS deducted from them, and no challan beyond its deposit.
  * A filed challan is locked.
+ *
+ * <p>W-125.10: every challan and filed quarter has a form. Form 138 challans go to pay runs here; Form 140 challans to
+ * payee deductions in {@link PayeeAllocationServiceImpl}. Filing, reopening and the quarter lock work per form.
  */
 @Service
 @Transactional
@@ -55,6 +58,7 @@ public class TdsChallanServiceImpl implements TdsChallanService {
     private final EmployeePayRunLineRepository lineRepository;
     private final EmployeeRepository employeeRepository;
     private final TdsReturnRepository returnRepository;
+    private final TdsChallanPayeeAllocationRepository payeeAllocationRepository;
 
     public TdsChallanServiceImpl(
             TdsChallanRepository challanRepository,
@@ -63,7 +67,8 @@ public class TdsChallanServiceImpl implements TdsChallanService {
             EmployeePayRunRepository employeePayRunRepository,
             EmployeePayRunLineRepository lineRepository,
             EmployeeRepository employeeRepository,
-            TdsReturnRepository returnRepository) {
+            TdsReturnRepository returnRepository,
+            TdsChallanPayeeAllocationRepository payeeAllocationRepository) {
         this.challanRepository = Objects.requireNonNull(challanRepository);
         this.allocationRepository = Objects.requireNonNull(allocationRepository);
         this.payRunRepository = Objects.requireNonNull(payRunRepository);
@@ -71,13 +76,15 @@ public class TdsChallanServiceImpl implements TdsChallanService {
         this.lineRepository = Objects.requireNonNull(lineRepository);
         this.employeeRepository = Objects.requireNonNull(employeeRepository);
         this.returnRepository = Objects.requireNonNull(returnRepository);
+        this.payeeAllocationRepository = Objects.requireNonNull(payeeAllocationRepository);
     }
 
     @Override
     public TdsChallanResponse create(TdsChallanRequest request) {
         UUID tenantId = TenantContext.require();
         validateRequest(request);
-        refuseFiledQuarter(tenantId, request.financialYear(), request.quarter());
+        TdsForm form = TdsForm.parse(request.form());
+        refuseFiledQuarter(tenantId, form, request.financialYear(), request.quarter());
         if (challanRepository.existsByTenantIdAndBsrCodeAndChallanSerialNoAndTenderDate(
                 tenantId, request.bsrCode(), request.challanSerialNo(), request.tenderDate())) {
             throw new TdsChallanValidationException(
@@ -87,6 +94,7 @@ public class TdsChallanServiceImpl implements TdsChallanService {
         challan.setTenantId(tenantId);
         challan.setCreatedAt(Instant.now());
         challan.setCreatedBy(currentActor());
+        challan.setForm(form);
         apply(challan, request);
         return toResponse(challanRepository.saveAndFlush(challan), BigDecimal.ZERO);
     }
@@ -96,8 +104,11 @@ public class TdsChallanServiceImpl implements TdsChallanService {
         UUID tenantId = TenantContext.require();
         validateRequest(request);
         TdsChallan challan = lock(tenantId, id);
+        // No form on an update keeps the challan's own; only create defaults to Form 138 (W-125.10).
+        TdsForm form =
+                request.form() == null || request.form().isBlank() ? challan.getForm() : TdsForm.parse(request.form());
         refuseFiled(challan, "changed");
-        refuseFiledQuarter(tenantId, request.financialYear(), request.quarter());
+        refuseFiledQuarter(tenantId, form, request.financialYear(), request.quarter());
         if (challanRepository.existsByTenantIdAndBsrCodeAndChallanSerialNoAndTenderDateAndIdNot(
                 tenantId, request.bsrCode(), request.challanSerialNo(), request.tenderDate(), id)) {
             throw new TdsChallanValidationException(
@@ -110,10 +121,15 @@ public class TdsChallanServiceImpl implements TdsChallanService {
             throw new TdsChallanValidationException(
                     "Remove this challan's allocations before moving it to another quarter");
         }
+        if (form != challan.getForm() && allocated.signum() > 0) {
+            throw new TdsChallanValidationException("This challan is allocated, so it stays a "
+                    + challan.getForm().label() + " challan; remove its allocations first");
+        }
+        challan.setForm(form);
         apply(challan, request);
         if (allocated.compareTo(challan.allocatable()) > 0) {
             throw new TdsChallanValidationException("Tax, surcharge and cess cannot be less than the "
-                    + allocated.toPlainString() + " already allocated to employees");
+                    + allocated.toPlainString() + " already allocated");
         }
         return toResponse(challanRepository.saveAndFlush(challan), allocated);
     }
@@ -127,25 +143,55 @@ public class TdsChallanServiceImpl implements TdsChallanService {
                 .map(c -> toResponse(c, allocatedTotal(tenantId, c.getId())));
     }
 
+    // The Form 138 overloads are re-declared here so the class's @Transactional covers them: an interface default
+    // method is not, and its self-call would run without a transaction (and so without the tenant bound for RLS).
+
     @Override
     @Transactional(readOnly = true)
     public List<TdsChallanResponse> list(String financialYear, String quarter) {
+        return list(TdsForm.F138, financialYear, quarter);
+    }
+
+    @Override
+    public TdsReturnResponse markFiled(String financialYear, String quarter, TdsReturnRequest request) {
+        return markFiled(TdsForm.F138, financialYear, quarter, request);
+    }
+
+    @Override
+    public void reopen(String financialYear, String quarter) {
+        reopen(TdsForm.F138, financialYear, quarter);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TdsReturnResponse> returns(String financialYear) {
+        return returns(TdsForm.F138, financialYear);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TdsChallanResponse> list(TdsForm form, String financialYear, String quarter) {
         UUID tenantId = TenantContext.require();
+        TdsForm f = form == null ? TdsForm.F138 : form;
         List<TdsChallan> challans = quarter != null && !quarter.isBlank()
-                ? challanRepository.findByTenantIdAndFinancialYearAndQuarterOrderByTenderDateAsc(
-                        tenantId, financialYear, quarter.trim().toUpperCase(java.util.Locale.ROOT))
-                : challanRepository.findByTenantIdAndFinancialYearOrderByTenderDateAsc(tenantId, financialYear);
+                ? challanRepository.findByTenantIdAndFormAndFinancialYearAndQuarterOrderByTenderDateAsc(
+                        tenantId, f, financialYear, quarter.trim().toUpperCase(java.util.Locale.ROOT))
+                : challanRepository.findByTenantIdAndFormAndFinancialYearOrderByTenderDateAsc(
+                        tenantId, f, financialYear);
         if (challans.isEmpty()) {
             return List.of();
         }
-        Map<UUID, BigDecimal> allocated =
-                allocationRepository
-                        .findByTenantIdAndChallanIdIn(
-                                tenantId,
-                                challans.stream().map(TdsChallan::getId).toList())
-                        .stream()
-                        .collect(Collectors.toMap(
-                                TdsChallanAllocation::getChallanId, TdsChallanAllocation::total, BigDecimal::add));
+        List<UUID> ids = challans.stream().map(TdsChallan::getId).toList();
+        Map<UUID, BigDecimal> allocated = new HashMap<>();
+        if (f == TdsForm.F140) {
+            payeeAllocationRepository
+                    .findByTenantIdAndChallanIdIn(tenantId, ids)
+                    .forEach(a -> allocated.merge(a.getChallanId(), a.total(), BigDecimal::add));
+        } else {
+            allocationRepository
+                    .findByTenantIdAndChallanIdIn(tenantId, ids)
+                    .forEach(a -> allocated.merge(a.getChallanId(), a.total(), BigDecimal::add));
+        }
         return challans.stream()
                 .map(c -> toResponse(c, allocated.getOrDefault(c.getId(), BigDecimal.ZERO)))
                 .toList();
@@ -157,6 +203,7 @@ public class TdsChallanServiceImpl implements TdsChallanService {
         TdsChallan challan = lock(tenantId, id);
         refuseFiled(challan, "deleted");
         allocationRepository.deleteByTenantIdAndChallanId(tenantId, id);
+        payeeAllocationRepository.deleteByTenantIdAndChallanId(tenantId, id);
         challanRepository.delete(challan);
     }
 
@@ -175,6 +222,7 @@ public class TdsChallanServiceImpl implements TdsChallanService {
         // locks in the same order, so two saves in one quarter (same employee, different challans) wait for
         // each other instead of deadlocking, and the "not covered by other challans" check holds.
         TdsChallan challan = lockWithQuarter(tenantId, challanId);
+        refuseForm140(challan);
         refuseFiled(challan, "reallocated");
 
         PayRun run = payRunRepository
@@ -315,6 +363,7 @@ public class TdsChallanServiceImpl implements TdsChallanService {
     public List<AllocationCandidate> candidates(UUID challanId) {
         UUID tenantId = TenantContext.require();
         TdsChallan challan = requireChallan(tenantId, challanId);
+        refuseForm140(challan);
         TdsQuarter quarter = TdsQuarter.parse(challan.getFinancialYear(), challan.getQuarter());
         List<PayRun> runs = payRunRepository
                 .findByTenantIdAndPeriodInAndStatusIn(
@@ -376,8 +425,9 @@ public class TdsChallanServiceImpl implements TdsChallanService {
     }
 
     @Override
-    public TdsReturnResponse markFiled(String financialYear, String quarter, TdsReturnRequest request) {
+    public TdsReturnResponse markFiled(TdsForm form, String financialYear, String quarter, TdsReturnRequest request) {
         UUID tenantId = TenantContext.require();
+        TdsForm f = form == null ? TdsForm.F138 : form;
         TdsQuarter q = quarter(financialYear, quarter);
         if (request == null
                 || request.tokenNumber() == null
@@ -390,32 +440,39 @@ public class TdsChallanServiceImpl implements TdsChallanService {
             throw new TdsChallanValidationException("The filing date cannot be in the future");
         }
         // Waits for any allocation save in this quarter to finish, so none commits after the quarter is filed.
-        challanRepository.lockQuarter(tenantId, q.financialYear().label(), q.quarter());
-        if (returnRepository.existsByTenantIdAndFinancialYearAndQuarter(
-                tenantId, q.financialYear().label(), q.quarter())) {
-            throw new TdsChallanValidationException(q.label() + " is already marked filed");
+        // Only this form's challans: filing Form 140 does not wait for, or lock, Form 138's (W-125.10).
+        challanRepository.lockQuarter(tenantId, f, q.financialYear().label(), q.quarter());
+        if (returnRepository.existsByTenantIdAndFormAndFinancialYearAndQuarter(
+                tenantId, f, q.financialYear().label(), q.quarter())) {
+            throw new TdsChallanValidationException(f.label() + " " + q.label() + " is already marked filed");
         }
         TdsReturn saved = returnRepository.saveAndFlush(
-                new TdsReturn(tenantId, q, request.tokenNumber().trim(), filedOn, currentActor()));
+                new TdsReturn(tenantId, f, q, request.tokenNumber().trim(), filedOn, currentActor()));
         return TdsReturnResponse.from(saved);
     }
 
     @Override
-    public void reopen(String financialYear, String quarter) {
+    public void reopen(TdsForm form, String financialYear, String quarter) {
         UUID tenantId = TenantContext.require();
         TdsQuarter q = quarter(financialYear, quarter);
         returnRepository
-                .findByTenantIdAndFinancialYearAndQuarter(
-                        tenantId, q.financialYear().label(), q.quarter())
+                .findByTenantIdAndFormAndFinancialYearAndQuarter(
+                        tenantId,
+                        form == null ? TdsForm.F138 : form,
+                        q.financialYear().label(),
+                        q.quarter())
                 .ifPresent(returnRepository::delete);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<TdsReturnResponse> returns(String financialYear) {
+    public List<TdsReturnResponse> returns(TdsForm form, String financialYear) {
         UUID tenantId = TenantContext.require();
         String fy = quarter(financialYear, "Q1").financialYear().label();
-        return returnRepository.findByTenantIdAndFinancialYearOrderByQuarterAsc(tenantId, fy).stream()
+        return returnRepository
+                .findByTenantIdAndFormAndFinancialYearOrderByQuarterAsc(
+                        tenantId, form == null ? TdsForm.F138 : form, fy)
+                .stream()
                 .map(TdsReturnResponse::from)
                 .toList();
     }
@@ -466,7 +523,7 @@ public class TdsChallanServiceImpl implements TdsChallanService {
         TdsChallanRepository.QuarterKey key = challanRepository
                 .findQuarterKey(tenantId, id)
                 .orElseThrow(() -> new TdsChallanNotFoundException("TDS challan not found: " + id));
-        return challanRepository.lockQuarter(tenantId, key.getFinancialYear(), key.getQuarter()).stream()
+        return challanRepository.lockQuarter(tenantId, key.getForm(), key.getFinancialYear(), key.getQuarter()).stream()
                 .filter(c -> c.getId().equals(id))
                 .findFirst()
                 .orElseThrow(() -> new TdsChallanValidationException(
@@ -481,27 +538,45 @@ public class TdsChallanServiceImpl implements TdsChallanService {
 
     private void refuseFiled(TdsChallan challan, String verb) {
         if (isFiled(challan)) {
-            throw new TdsChallanValidationException("The " + challan.getFinancialYear() + " " + challan.getQuarter()
+            throw new TdsChallanValidationException("The " + formWords(challan.getForm())
+                    + challan.getFinancialYear() + " " + challan.getQuarter()
                     + " return is marked filed, so this challan cannot be " + verb + "; reopen the quarter first");
         }
     }
 
-    private void refuseFiledQuarter(UUID tenantId, String financialYear, String quarter) {
-        if (returnRepository.existsByTenantIdAndFinancialYearAndQuarter(tenantId, financialYear, quarter)) {
+    private void refuseFiledQuarter(UUID tenantId, TdsForm form, String financialYear, String quarter) {
+        if (returnRepository.existsByTenantIdAndFormAndFinancialYearAndQuarter(
+                tenantId, form, financialYear, quarter)) {
+            throw new TdsChallanValidationException("The " + formWords(form) + financialYear + " " + quarter
+                    + " return is marked filed; reopen the quarter first");
+        }
+    }
+
+    /** "" for Form 138, so salary's messages read as before W-125.10; "Form 140 " otherwise. */
+    private static String formWords(TdsForm form) {
+        return form == TdsForm.F140 ? form.label() + " " : "";
+    }
+
+    private static void refuseForm140(TdsChallan challan) {
+        if (challan.getForm() == TdsForm.F140) {
             throw new TdsChallanValidationException(
-                    "The " + financialYear + " " + quarter + " return is marked filed; reopen the quarter first");
+                    "This is a Form 140 challan: allocate it to payees' TDS deductions, not to pay runs");
         }
     }
 
     private boolean isFiled(TdsChallan challan) {
-        return returnRepository.existsByTenantIdAndFinancialYearAndQuarter(
-                challan.getTenantId(), challan.getFinancialYear(), challan.getQuarter());
+        return returnRepository.existsByTenantIdAndFormAndFinancialYearAndQuarter(
+                challan.getTenantId(), challan.getForm(), challan.getFinancialYear(), challan.getQuarter());
     }
 
+    /** Everything allocated from the challan: to pay runs (Form 138) or to payee deductions (Form 140). */
     private BigDecimal allocatedTotal(UUID tenantId, UUID challanId) {
-        return allocationRepository.findByTenantIdAndChallanId(tenantId, challanId).stream()
+        BigDecimal toRuns = allocationRepository.findByTenantIdAndChallanId(tenantId, challanId).stream()
                 .map(TdsChallanAllocation::total)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return payeeAllocationRepository.findByTenantIdAndChallanId(tenantId, challanId).stream()
+                .map(TdsChallanPayeeAllocation::total)
+                .reduce(toRuns, BigDecimal::add);
     }
 
     private void apply(TdsChallan challan, TdsChallanRequest request) {
@@ -618,7 +693,8 @@ public class TdsChallanServiceImpl implements TdsChallanService {
                 isFiled(c),
                 c.getRemarks(),
                 c.getCreatedAt(),
-                c.getUpdatedAt());
+                c.getUpdatedAt(),
+                c.getForm());
     }
 
     static String currentActor() {

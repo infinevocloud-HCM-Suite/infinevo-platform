@@ -42,13 +42,15 @@ class TdsChallanControllerTest {
     private static final UUID TENANT_ID = UUID.randomUUID();
 
     private TdsChallanService challanService;
+    private PayeeAllocationService payeeAllocationService;
     private MockMvc mvc;
     private ObjectMapper objectMapper;
 
     @BeforeEach
     void setUp() {
         challanService = mock(TdsChallanService.class);
-        TdsChallanController controller = new TdsChallanController(challanService);
+        payeeAllocationService = mock(PayeeAllocationService.class);
+        TdsChallanController controller = new TdsChallanController(challanService, payeeAllocationService);
 
         objectMapper = new ObjectMapper();
         objectMapper.registerModule(new JavaTimeModule());
@@ -93,7 +95,8 @@ class TdsChallanControllerTest {
                 false,
                 "Q1 TDS",
                 Instant.now(),
-                Instant.now());
+                Instant.now(),
+                TdsForm.F138);
     }
 
     @Test
@@ -149,7 +152,7 @@ class TdsChallanControllerTest {
     void list_returnsOk() throws Exception {
         UUID challanId = UUID.randomUUID();
         List<TdsChallanResponse> list = List.of(response(challanId, "52000.00", AllocationStatus.FULL));
-        when(challanService.list("2026-2027", "Q1")).thenReturn(list);
+        when(challanService.list(TdsForm.F138, "2026-2027", "Q1")).thenReturn(list);
 
         mvc.perform(get(BASE).param("financialYear", "2026-2027").param("quarter", "Q1"))
                 .andExpect(status().isOk())
@@ -260,8 +263,8 @@ class TdsChallanControllerTest {
     @DisplayName("GET /challans/returns?financialYear lists the filed quarters")
     void returns_returnsOk() throws Exception {
         List<TdsReturnResponse> filed = List.of(new TdsReturnResponse(
-                "2026-2027", "Q1", "123456789012345", LocalDate.of(2026, 7, 25), Instant.now(), "admin"));
-        when(challanService.returns("2026-2027")).thenReturn(filed);
+                "2026-2027", "Q1", "123456789012345", LocalDate.of(2026, 7, 25), Instant.now(), "admin", TdsForm.F138));
+        when(challanService.returns(TdsForm.F138, "2026-2027")).thenReturn(filed);
 
         mvc.perform(get(BASE + "/returns").param("financialYear", "2026-2027"))
                 .andExpect(status().isOk())
@@ -273,8 +276,8 @@ class TdsChallanControllerTest {
     @DisplayName("POST /challans/returns/{fy}/{q} marks the quarter filed: 201")
     void markFiled_returnsCreated() throws Exception {
         TdsReturnResponse saved = new TdsReturnResponse(
-                "2026-2027", "Q1", "123456789012345", LocalDate.of(2026, 7, 25), Instant.now(), "admin");
-        when(challanService.markFiled(eq("2026-2027"), eq("Q1"), any(TdsReturnRequest.class)))
+                "2026-2027", "Q1", "123456789012345", LocalDate.of(2026, 7, 25), Instant.now(), "admin", TdsForm.F138);
+        when(challanService.markFiled(eq(TdsForm.F138), eq("2026-2027"), eq("Q1"), any(TdsReturnRequest.class)))
                 .thenReturn(saved);
 
         mvc.perform(post(BASE + "/returns/{fy}/{q}", "2026-2027", "Q1")
@@ -284,14 +287,14 @@ class TdsChallanControllerTest {
                 .andExpect(jsonPath("$.data.tokenNumber").value("123456789012345"));
 
         ArgumentCaptor<TdsReturnRequest> sent = ArgumentCaptor.forClass(TdsReturnRequest.class);
-        verify(challanService).markFiled(eq("2026-2027"), eq("Q1"), sent.capture());
+        verify(challanService).markFiled(eq(TdsForm.F138), eq("2026-2027"), eq("Q1"), sent.capture());
         org.assertj.core.api.Assertions.assertThat(sent.getValue().filedOn()).isEqualTo(LocalDate.of(2026, 7, 25));
     }
 
     @Test
     @DisplayName("POST /challans/returns/{fy}/{q} with a bad token is 400")
     void markFiled_badToken_returns400() throws Exception {
-        when(challanService.markFiled(eq("2026-2027"), eq("Q1"), any(TdsReturnRequest.class)))
+        when(challanService.markFiled(eq(TdsForm.F138), eq("2026-2027"), eq("Q1"), any(TdsReturnRequest.class)))
                 .thenThrow(new TdsChallanValidationException(
                         "The token number is the 15 digits on the filing acknowledgement"));
 
@@ -307,6 +310,78 @@ class TdsChallanControllerTest {
     void reopen_returnsNoContent() throws Exception {
         mvc.perform(delete(BASE + "/returns/{fy}/{q}", "2026-2027", "Q1")).andExpect(status().isNoContent());
 
-        verify(challanService).reopen("2026-2027", "Q1");
+        verify(challanService).reopen(TdsForm.F138, "2026-2027", "Q1");
+    }
+
+    @Test
+    @DisplayName("W-125.10: form=140 lists Form 140 challans, filed quarters, and reopens Form 140 only")
+    void form140Param() throws Exception {
+        when(challanService.list(TdsForm.F140, "2026-2027", "Q3")).thenReturn(List.of());
+        mvc.perform(get(BASE)
+                        .param("financialYear", "2026-2027")
+                        .param("quarter", "Q3")
+                        .param("form", "140"))
+                .andExpect(status().isOk());
+        verify(challanService).list(TdsForm.F140, "2026-2027", "Q3");
+
+        when(challanService.returns(TdsForm.F140, "2026-2027"))
+                .thenReturn(List.of(new TdsReturnResponse(
+                        "2026-2027",
+                        "Q3",
+                        "123456789012345",
+                        LocalDate.of(2027, 1, 20),
+                        Instant.now(),
+                        "admin",
+                        TdsForm.F140)));
+        mvc.perform(get(BASE + "/returns").param("financialYear", "2026-2027").param("form", "140"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].form").value("140"));
+
+        mvc.perform(delete(BASE + "/returns/{fy}/{q}", "2026-2027", "Q3").param("form", "140"))
+                .andExpect(status().isNoContent());
+        verify(challanService).reopen(TdsForm.F140, "2026-2027", "Q3");
+
+        mvc.perform(get(BASE).param("financialYear", "2026-2027").param("form", "26Q"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("W-125.10: deduction candidates and allocate-deductions go to the payee allocation service")
+    void deductionEndpoints() throws Exception {
+        UUID challanId = UUID.randomUUID();
+        UUID deductionId = UUID.randomUUID();
+        when(payeeAllocationService.candidates(challanId))
+                .thenReturn(List.of(new PayeeAllocationCandidate(
+                        deductionId,
+                        UUID.randomUUID(),
+                        "INV-7",
+                        UUID.randomUUID(),
+                        "Asha Rao",
+                        "PROFESSIONAL_FEES",
+                        "Professional fees",
+                        LocalDate.of(2026, 10, 5),
+                        new BigDecimal("60000.00"),
+                        new BigDecimal("6000.00"),
+                        BigDecimal.ZERO,
+                        BigDecimal.ZERO,
+                        new BigDecimal("6000.00"))));
+        mvc.perform(get(BASE + "/{id}/deduction-candidates", challanId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].deductionId").value(deductionId.toString()))
+                .andExpect(jsonPath("$.data[0].remaining").value(6000.00));
+
+        when(payeeAllocationService.allocate(eq(challanId), any(PayeeAllocationRequest.class)))
+                .thenReturn(response(challanId, "6000.00", AllocationStatus.PARTIAL));
+        mvc.perform(post(BASE + "/{id}/allocate-deductions", challanId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"deductionAllocations\":[{\"deductionId\":\"" + deductionId
+                                + "\",\"taxAmount\":6000}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allocatedAmount").value(6000.00));
+        ArgumentCaptor<PayeeAllocationRequest> sent = ArgumentCaptor.forClass(PayeeAllocationRequest.class);
+        verify(payeeAllocationService).allocate(eq(challanId), sent.capture());
+        org.assertj.core.api.Assertions.assertThat(
+                        sent.getValue().deductionAllocations().get(0).deductionId())
+                .isEqualTo(deductionId);
     }
 }

@@ -5,12 +5,15 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-/** Filed quarters (W-89). */
+/** Filed quarters (W-89), one per form (W-125.10, V308). Every finder names the form. */
 public interface TdsReturnRepository extends JpaRepository<TdsReturn, UUID> {
 
-    Optional<TdsReturn> findByTenantIdAndFinancialYearAndQuarter(UUID tenantId, String financialYear, String quarter);
+    Optional<TdsReturn> findByTenantIdAndFormAndFinancialYearAndQuarter(
+            UUID tenantId, TdsForm form, String financialYear, String quarter);
 
-    boolean existsByTenantIdAndFinancialYearAndQuarter(UUID tenantId, String financialYear, String quarter);
+    boolean existsByTenantIdAndFormAndFinancialYearAndQuarter(
+            UUID tenantId, TdsForm form, String financialYear, String quarter);
 
-    List<TdsReturn> findByTenantIdAndFinancialYearOrderByQuarterAsc(UUID tenantId, String financialYear);
+    List<TdsReturn> findByTenantIdAndFormAndFinancialYearOrderByQuarterAsc(
+            UUID tenantId, TdsForm form, String financialYear);
 }

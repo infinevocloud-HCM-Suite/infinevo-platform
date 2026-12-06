@@ -8,6 +8,7 @@ import com.infinevo.payroll.challan.TdsChallan;
 import com.infinevo.payroll.challan.TdsChallanAllocation;
 import com.infinevo.payroll.challan.TdsChallanAllocationRepository;
 import com.infinevo.payroll.challan.TdsChallanRepository;
+import com.infinevo.payroll.challan.TdsForm;
 import com.infinevo.payroll.challan.TdsQuarter;
 import com.infinevo.payroll.challan.TdsReturnRepository;
 import com.infinevo.payroll.payrun.EmployeePayRun;
@@ -94,9 +95,10 @@ public class Form24QAnnexure1ServiceImpl implements Form24QAnnexure1Service {
         // No deductor yet is one of the problems listed below, not an error: the page still shows the quarter.
         TaxDeductorResponse deductor = taxDeductorService.current().orElse(null);
 
-        // 2. Fetch Challans
+        // 2. Fetch Challans: Form 138's only, so a Form 140 (payee) challan never reaches the salary file (W-125.10).
         List<TdsChallan> challanEntities =
-                challanRepository.findByTenantIdAndFinancialYearAndQuarterOrderByTenderDateAsc(tenantId, fy.label(), q);
+                challanRepository.findByTenantIdAndFormAndFinancialYearAndQuarterOrderByTenderDateAsc(
+                        tenantId, TdsForm.F138, fy.label(), q);
 
         List<UUID> challanIds = challanEntities.stream().map(TdsChallan::getId).toList();
         List<TdsChallanAllocation> allocations = challanIds.isEmpty()
@@ -456,7 +458,7 @@ public class Form24QAnnexure1ServiceImpl implements Form24QAnnexure1Service {
             q = "Q" + (Integer.parseInt(quarter.quarter().substring(1)) - 1);
         }
         return returnRepository
-                .findByTenantIdAndFinancialYearAndQuarter(tenantId, fy, q)
+                .findByTenantIdAndFormAndFinancialYearAndQuarter(tenantId, TdsForm.F138, fy, q)
                 .map(r -> new PreviousStatement(r.getTokenNumber(), null))
                 .orElse(new PreviousStatement(null, q + " " + fy));
     }

@@ -2,6 +2,7 @@ package com.infinevo.payroll.challan;
 
 import com.infinevo.shared.audit.Audited;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -27,7 +28,10 @@ import java.util.UUID;
                     name = "uk_tds_challan_bsr_serial_date",
                     columnList = "tenant_id, bsr_code, challan_serial_no, tender_date",
                     unique = true),
-            @Index(name = "idx_tds_challan_tenant_fy_quarter", columnList = "tenant_id, financial_year, quarter")
+            @Index(name = "idx_tds_challan_tenant_fy_quarter", columnList = "tenant_id, financial_year, quarter"),
+            @Index(
+                    name = "idx_tds_challan_tenant_form_fy_quarter",
+                    columnList = "tenant_id, form, financial_year, quarter")
         })
 public class TdsChallan {
 
@@ -38,6 +42,11 @@ public class TdsChallan {
 
     @Column(name = "tenant_id", nullable = false, updatable = false)
     private UUID tenantId;
+
+    /** Form 138 (salary) or Form 140 (payees), V308. Fixed once the challan has allocations. */
+    @Convert(converter = TdsFormConverter.class)
+    @Column(name = "form", nullable = false, length = 3)
+    private TdsForm form = TdsForm.F138;
 
     @Column(name = "financial_year", nullable = false, length = 9)
     private String financialYear;
@@ -106,6 +115,14 @@ public class TdsChallan {
 
     public void setTenantId(UUID tenantId) {
         this.tenantId = tenantId;
+    }
+
+    public TdsForm getForm() {
+        return form;
+    }
+
+    public void setForm(TdsForm form) {
+        this.form = form;
     }
 
     public String getFinancialYear() {

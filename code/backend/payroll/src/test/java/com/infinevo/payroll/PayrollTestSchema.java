@@ -437,6 +437,10 @@ public final class PayrollTestSchema {
                 st.execute("DELETE FROM payroll.pt_history");
             }
             // W-125.7: the ledger and the bills before the payees and certificates they reference.
+            // W-125.10: Form 140 challan allocations reference the ledger rows (V308, applied by PayRunTestSchema).
+            if (tableExists(conn, "payroll", "tds_challan_payee_allocation")) {
+                st.execute("DELETE FROM payroll.tds_challan_payee_allocation");
+            }
             if (tableExists(conn, "payroll", "payee_bill")) {
                 st.execute("DELETE FROM payroll.payee_tds_deduction");
                 st.execute("UPDATE payroll.payee_bill SET caught_up_by_bill_id = NULL");
