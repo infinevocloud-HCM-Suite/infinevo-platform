@@ -73,6 +73,7 @@ class PayrollNavigationTest {
                         PayrollNavigation.RUNS,
                         PayrollNavigation.SETTLEMENTS,
                         PayrollNavigation.PAYEES,
+                        PayrollNavigation.PAYEE_BILLS,
                         PayrollNavigation.PRIOR_PAYROLL,
                         PayrollNavigation.CLAIMS,
                         PayrollNavigation.DEDUCTIONS,
@@ -317,6 +318,31 @@ class PayrollNavigationTest {
                         .value())
                 .containsExactly(item.targetEndpoint());
         Method list = Arrays.stream(com.infinevo.payroll.payee.PayeeController.class.getDeclaredMethods())
+                .filter(m -> m.isAnnotationPresent(GetMapping.class)
+                        && m.getAnnotation(GetMapping.class).value().length == 0)
+                .findFirst()
+                .orElseThrow();
+        assertThat(list.getAnnotation(RequiresAction.class).value()).isEqualTo(item.requiredAction());
+    }
+
+    @Test
+    @DisplayName(
+            "W-125.7: payroll.payee_bills opens /payroll/payee-bills for a holder of payroll.payee.read, HR included,"
+                    + " and targets PayeeBillController's list GET behind the same action")
+    void payeeBillsItemMatchesTheController() {
+        ItemDefinition item = PayrollNavigation.PAYEE_BILLS;
+        assertThat(item.key()).isEqualTo("payroll.payee_bills");
+        assertThat(item.labelKey()).isEqualTo("nav.payroll.payee_bills");
+        assertThat(item.path()).isEqualTo("/payroll/payee-bills");
+        assertThat(item.targetEndpoint()).isEqualTo("/api/v1/payroll/payee-bills");
+        assertThat(item.requiredAction()).isEqualTo("payroll.payee.read");
+        assertThat(item.requiredModule()).isEqualTo(PlatformModule.PAYROLL);
+        assertThat(PayrollNavigation.GROUP.children()).contains(item);
+        assertThat(com.infinevo.payroll.payee.bill.PayeeBillController.class
+                        .getAnnotation(RequestMapping.class)
+                        .value())
+                .containsExactly(item.targetEndpoint());
+        Method list = Arrays.stream(com.infinevo.payroll.payee.bill.PayeeBillController.class.getDeclaredMethods())
                 .filter(m -> m.isAnnotationPresent(GetMapping.class)
                         && m.getAnnotation(GetMapping.class).value().length == 0)
                 .findFirst()

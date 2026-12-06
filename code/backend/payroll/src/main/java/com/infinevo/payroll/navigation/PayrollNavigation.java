@@ -55,6 +55,19 @@ public class PayrollNavigation implements NavigationContributor {
             PlatformModule.PAYROLL,
             "payroll.payee.read");
 
+    /**
+     * Payee bills (W-125.7 §4) — {@code PayeeBillController}'s {@code GET /api/v1/payroll/payee-bills}: bills with
+     * their TDS, and the TDS deductions tab. {@code payroll.payee.read}, so HR sees bills; creating and approving ask
+     * for {@code payroll.payee_bill.manage} and {@code payroll.payee_bill.approve}, which HR does not hold.
+     */
+    public static final ItemDefinition PAYEE_BILLS = new ItemDefinition(
+            "payroll.payee_bills",
+            "nav.payroll.payee_bills",
+            "/payroll/payee-bills",
+            "/api/v1/payroll/payee-bills",
+            PlatformModule.PAYROLL,
+            "payroll.payee.read");
+
     /** Prior payroll import & history — {@code PriorPayrollController}'s {@code GET /api/v1/payroll/prior-payroll-imports} (W-38.1 §4). */
     public static final ItemDefinition PRIOR_PAYROLL = new ItemDefinition(
             "payroll.prior_payroll",
@@ -161,6 +174,7 @@ public class PayrollNavigation implements NavigationContributor {
             RUNS,
             SETTLEMENTS,
             PAYEES,
+            PAYEE_BILLS,
             PRIOR_PAYROLL,
             CLAIMS,
             DEDUCTIONS,

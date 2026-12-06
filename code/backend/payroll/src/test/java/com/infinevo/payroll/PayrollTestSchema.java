@@ -231,6 +231,11 @@ public final class PayrollTestSchema {
             if (!tableExists(conn, "payroll", "payee")) {
                 executeResource(conn, "db/migration/payroll/V306__payees.sql");
             }
+            // W-125.7: payee bills, their lines, the TDS deduction ledger and the payroll.payee_bill.manage / approve
+            // grants (needs payroll.payee and payroll.payee_tds_certificate above).
+            if (!tableExists(conn, "payroll", "payee_bill")) {
+                executeResource(conn, "db/migration/payroll/V307__payee_bills.sql");
+            }
             if (!tableExists(conn, "core", "pay_input")) {
                 executeResource(conn, "db/migration/core/V031__pay_input.sql");
             }
@@ -430,6 +435,13 @@ public final class PayrollTestSchema {
             }
             if (tableExists(conn, "payroll", "pt_history")) {
                 st.execute("DELETE FROM payroll.pt_history");
+            }
+            // W-125.7: the ledger and the bills before the payees and certificates they reference.
+            if (tableExists(conn, "payroll", "payee_bill")) {
+                st.execute("DELETE FROM payroll.payee_tds_deduction");
+                st.execute("UPDATE payroll.payee_bill SET caught_up_by_bill_id = NULL");
+                st.execute("DELETE FROM payroll.payee_bill_line");
+                st.execute("DELETE FROM payroll.payee_bill");
             }
             // W-125.6: before core.employee, which a linked payee references.
             if (tableExists(conn, "payroll", "payee")) {
