@@ -72,6 +72,7 @@ class PayrollNavigationTest {
                         PayrollNavigation.DASHBOARD,
                         PayrollNavigation.RUNS,
                         PayrollNavigation.SETTLEMENTS,
+                        PayrollNavigation.PAYEES,
                         PayrollNavigation.PRIOR_PAYROLL,
                         PayrollNavigation.CLAIMS,
                         PayrollNavigation.DEDUCTIONS,
@@ -296,6 +297,31 @@ class PayrollNavigationTest {
         assertThat(feed.navigation().items().get(0).children())
                 .extracting(com.infinevo.core.navigation.NavigationItemResponse::key)
                 .doesNotContain("payroll.tds_rates");
+    }
+
+    @Test
+    @DisplayName(
+            "W-125.6: payroll.payees opens /payroll/payees for a holder of payroll.payee.read, HR included, and targets"
+                    + " PayeeController's list GET behind the same action")
+    void payeesItemMatchesTheController() {
+        ItemDefinition item = PayrollNavigation.PAYEES;
+        assertThat(item.key()).isEqualTo("payroll.payees");
+        assertThat(item.labelKey()).isEqualTo("nav.payroll.payees");
+        assertThat(item.path()).isEqualTo("/payroll/payees");
+        assertThat(item.targetEndpoint()).isEqualTo("/api/v1/payroll/payees");
+        assertThat(item.requiredAction()).isEqualTo("payroll.payee.read");
+        assertThat(item.requiredModule()).isEqualTo(PlatformModule.PAYROLL);
+        assertThat(PayrollNavigation.GROUP.children()).contains(item);
+        assertThat(com.infinevo.payroll.payee.PayeeController.class
+                        .getAnnotation(RequestMapping.class)
+                        .value())
+                .containsExactly(item.targetEndpoint());
+        Method list = Arrays.stream(com.infinevo.payroll.payee.PayeeController.class.getDeclaredMethods())
+                .filter(m -> m.isAnnotationPresent(GetMapping.class)
+                        && m.getAnnotation(GetMapping.class).value().length == 0)
+                .findFirst()
+                .orElseThrow();
+        assertThat(list.getAnnotation(RequiresAction.class).value()).isEqualTo(item.requiredAction());
     }
 
     /**

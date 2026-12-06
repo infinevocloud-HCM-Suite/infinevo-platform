@@ -32,7 +32,8 @@ class NoPayRunActionTest {
      */
     private static final Set<String> SETTINGS_ACTIONS =
             Set.of("payroll.bank_file_template.create", "payroll.settlement.start", "payroll.bonus_payout.set",
-                    "payroll.tds_payee_rate.set");
+                    "payroll.tds_payee_rate.set",
+                    "payroll.payee.create");
 
     /** The executor classes of those steps: a payroll executor not named here fails, whatever its action code. */
     private static final Set<String> SETTINGS_EXECUTORS = Set.of(
@@ -48,7 +49,10 @@ class NoPayRunActionTest {
             "com.infinevo.payroll.ai.BonusPayoutSetExecutor",
             // W-125.5 (founder 2026-12-05): one company TDS rate or threshold for consultant / contractor payments,
             // behind Confirm, with the screen's checks and reason. A setting only: no pay run, no bill, no money.
-            "com.infinevo.payroll.ai.TdsPayeeRateSetExecutor");
+            "com.infinevo.payroll.ai.TdsPayeeRateSetExecutor",
+            // W-125.6 (founder 2026-12-05): add an outside payee (name, constitution, kind, PAN) behind Confirm. A
+            // record only: no bank details through the model, no bill, no pay run. It takes PayeeService only.
+            "com.infinevo.payroll.ai.PayeeCreateExecutor");
 
     private static List<Class<?>> concrete(Class<?> type) throws ClassNotFoundException {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);

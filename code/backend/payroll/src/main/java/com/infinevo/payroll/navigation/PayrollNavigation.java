@@ -43,6 +43,18 @@ public class PayrollNavigation implements NavigationContributor {
             PlatformModule.PAYROLL,
             "payroll.settlement.read");
 
+    /**
+     * Payees (W-125.6 §4) — {@code PayeeController}'s {@code GET /api/v1/payroll/payees}: consultants, contractors and
+     * directors paid outside the pay run. {@code payroll.payee.read}, which HR holds too.
+     */
+    public static final ItemDefinition PAYEES = new ItemDefinition(
+            "payroll.payees",
+            "nav.payroll.payees",
+            "/payroll/payees",
+            "/api/v1/payroll/payees",
+            PlatformModule.PAYROLL,
+            "payroll.payee.read");
+
     /** Prior payroll import & history — {@code PriorPayrollController}'s {@code GET /api/v1/payroll/prior-payroll-imports} (W-38.1 §4). */
     public static final ItemDefinition PRIOR_PAYROLL = new ItemDefinition(
             "payroll.prior_payroll",
@@ -148,6 +160,7 @@ public class PayrollNavigation implements NavigationContributor {
             DASHBOARD,
             RUNS,
             SETTLEMENTS,
+            PAYEES,
             PRIOR_PAYROLL,
             CLAIMS,
             DEDUCTIONS,

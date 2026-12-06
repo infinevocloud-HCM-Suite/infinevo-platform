@@ -226,6 +226,11 @@ public final class PayrollTestSchema {
             if (!tableExists(conn, "payroll", "tds_payee_rate_setting")) {
                 executeResource(conn, "db/migration/payroll/V305.1__tds_payee_rates.sql");
             }
+            // W-125.6: payees and their certificates, and the payroll.payee.read / manage grants (needs core.employee,
+            // reference.tds_payment_kind and the roles above).
+            if (!tableExists(conn, "payroll", "payee")) {
+                executeResource(conn, "db/migration/payroll/V306__payees.sql");
+            }
             if (!tableExists(conn, "core", "pay_input")) {
                 executeResource(conn, "db/migration/core/V031__pay_input.sql");
             }
@@ -425,6 +430,11 @@ public final class PayrollTestSchema {
             }
             if (tableExists(conn, "payroll", "pt_history")) {
                 st.execute("DELETE FROM payroll.pt_history");
+            }
+            // W-125.6: before core.employee, which a linked payee references.
+            if (tableExists(conn, "payroll", "payee")) {
+                st.execute("DELETE FROM payroll.payee_tds_certificate");
+                st.execute("DELETE FROM payroll.payee");
             }
             if (tableExists(conn, "payroll", "tds_payee_rate_history")) {
                 st.execute("DELETE FROM payroll.tds_payee_rate_history");
