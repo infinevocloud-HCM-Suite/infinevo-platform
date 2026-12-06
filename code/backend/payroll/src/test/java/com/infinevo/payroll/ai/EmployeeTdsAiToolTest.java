@@ -74,7 +74,9 @@ class EmployeeTdsAiToolTest {
                         new BigDecimal("22000"),
                         4,
                         Money.of(new BigDecimal("5500")),
-                        YearMonth.of(2026, 12)));
+                        YearMonth.of(2026, 12),
+                        false,
+                        new BigDecimal("52000")));
     }
 
     private static EmployeeSummaryResponse person(UUID id, String number, String first, String last) {
@@ -127,6 +129,9 @@ class EmployeeTdsAiToolTest {
         assertThat(data.path("remaining").asText()).isEqualTo("22000.00");
         assertThat(data.path("monthlyShare").asText()).isEqualTo("5500.00");
         assertThat(data.path("monthsLeft").asInt()).isEqualTo(4);
+        assertThat(data.path("noPanFloor").isBoolean()).isTrue();
+        assertThat(data.path("noPanFloor").asBoolean()).isFalse();
+        assertThat(data.has("amountToDeduct")).isFalse();
         assertThat(UUID_TEXT.matcher(data.toString()).find()).isFalse();
         assertThat(data.toString()).doesNotContain("medical");
     }
@@ -187,5 +192,28 @@ class EmployeeTdsAiToolTest {
         found(person(ashaId, "E-014", "Asha", "Rao"));
         call("{\"employee\":\"E-014\"}");
         verify(employees).search(eq("E-014"), isNull(), eq(false), any());
+    }
+
+    @Test
+    @DisplayName("W-125.4: no valid PAN - the result carries noPanFloor, the amount spread and the rule; never the PAN")
+    void noPanFloor() throws Exception {
+        found(person(ashaId, "E-014", "Asha", "Rao"));
+        when(tds.spread(any(), any()))
+                .thenReturn(new TdsSpread(
+                        new BigDecimal("30000"),
+                        new BigDecimal("135000"),
+                        4,
+                        Money.of(new BigDecimal("33750")),
+                        YearMonth.of(2026, 12),
+                        true,
+                        new BigDecimal("165000.0000")));
+
+        JsonNode data = call("{\"employee\":\"E-014\"}").data();
+
+        assertThat(data.path("noPanFloor").asBoolean()).isTrue();
+        assertThat(data.path("annualTax").asText()).isEqualTo("52000.00");
+        assertThat(data.path("amountToDeduct").asText()).isEqualTo("165000.00");
+        assertThat(data.path("monthlyShare").asText()).isEqualTo("33750.00");
+        assertThat(data.path("noPanFloorMeans").asText()).startsWith(TdsExplanation.NO_PAN_RULE);
     }
 }

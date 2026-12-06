@@ -80,6 +80,8 @@ class EmployeeTdsSuggestionIT extends AbstractIntegrationTest {
         PayrollTestSchema.cleanTables();
         PayrollTestSchema.seedTenants();
         employeeId = TaxDeclarationTestSchema.seedEmployee(TENANT_A, "EMP-SUG-01", "sug@acme.com", "Sita", "Iyer");
+        // W-125.4: a valid PAN, so TDS spreads at the slab rate.
+        PayrollTestSchema.setPan(TENANT_A, employeeId, "ABCDE1234F");
         TenantContext.set(TENANT_A);
         controller = new EmployeeTdsController(tdsService, employeeService);
     }

@@ -9,6 +9,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.infinevo.core.employee.EmployeeResponse;
+import com.infinevo.core.employee.detail.EmployeeIdentificationResponse;
+import com.infinevo.core.employee.detail.EmployeeIdentificationService;
 import com.infinevo.core.lop.LopRounding;
 import com.infinevo.core.lop.WorkingDayBasisResponse;
 import com.infinevo.payroll.payrun.EmployeePayRunLineRepository;
@@ -53,6 +55,7 @@ import org.junit.jupiter.api.Test;
  *   <li>March with remaining 1,234.5 ⇒ one line of 1,234.5000</li>
  *   <li>W-38.2: imported TDS counts in ytd — 60,000 ⇒ 10,000.0000, 70,000 ⇒ 8,333.3333, ≥ annual ⇒ no line</li>
  *   <li>D-141: company TDS off, or the employee not TDS applicable ⇒ no line and no note</li>
+ *   <li>W-125.4: no valid PAN ⇒ the line spreads 20% of taxable income when that is above the annual tax</li>
  * </ul>
  */
 class TaxLineContributorTest {
@@ -68,6 +71,7 @@ class TaxLineContributorTest {
     private PriorPayrollTaxQuery priorTax;
     private StatutorySettingsService statutorySettingsService;
     private EmployeeStatutoryProfileService profileService;
+    private EmployeeIdentificationService identificationService;
     private TaxLineContributor contributor;
 
     @BeforeEach
@@ -80,8 +84,10 @@ class TaxLineContributorTest {
         profileService = mock(EmployeeStatutoryProfileService.class);
         companyTds(true);
         when(profileService.isTdsApplicable(EMPLOYEE_ID)).thenReturn(true);
-        contributor =
-                new TaxLineContributor(tdsService, lineRepository, priorTax, statutorySettingsService, profileService);
+        identificationService = mock(EmployeeIdentificationService.class);
+        pan("ABCDE1234F");
+        contributor = new TaxLineContributor(
+                tdsService, lineRepository, priorTax, statutorySettingsService, profileService, identificationService);
     }
 
     @Test
@@ -410,6 +416,113 @@ class TaxLineContributorTest {
         assertThat(contributor.note(context(period))).isEqualTo("No TDS record for 2026-2027");
     }
 
+    @Test
+    @DisplayName("W-125.4: no PAN, annual tax 30,000 on 6,00,000, ytd 15,000 in October ⇒ (1,20,000 − 15,000) / 6")
+    void noPanSpreadsTheFloor() {
+        YearMonth period = YearMonth.of(2026, 10);
+        pan(null);
+        when(tdsService.active(EMPLOYEE_ID, "2026-2027"))
+                .thenReturn(Optional.of(
+                        record("2026-2027", new BigDecimal("600000.0000"), new BigDecimal("30000.0000"), "2026-04")));
+        when(lineRepository.sumTaxLines(TENANT, EMPLOYEE_ID, "2026-04", "2026-10", PAYRUN_ID))
+                .thenReturn(new BigDecimal("15000.0000"));
+
+        List<PayLine> lines = contributor.contribute(context(period));
+
+        assertThat(lines).hasSize(1);
+        assertThat(lines.get(0).amount().raw()).isEqualByComparingTo("17500.0000");
+        verify(identificationService).find(EMPLOYEE_ID);
+    }
+
+    @Test
+    @DisplayName("W-125.4: a malformed PAN counts as none; a lower-case PAN with spaces counts as valid")
+    void malformedAndLowerCasePan() {
+        YearMonth period = YearMonth.of(2026, 4);
+        when(tdsService.active(EMPLOYEE_ID, "2026-2027"))
+                .thenReturn(Optional.of(
+                        record("2026-2027", new BigDecimal("600000.0000"), new BigDecimal("30000.0000"), "2026-04")));
+        when(lineRepository.sumTaxLines(TENANT, EMPLOYEE_ID, "2026-04", "2026-04", PAYRUN_ID))
+                .thenReturn(BigDecimal.ZERO);
+
+        pan("ABCDE1234");
+        assertThat(contributor.contribute(context(period)).get(0).amount().raw())
+                .isEqualByComparingTo("10000.0000");
+
+        pan("  abcde1234f ");
+        assertThat(contributor.contribute(context(period)).get(0).amount().raw())
+                .isEqualByComparingTo("2500.0000");
+    }
+
+    @Test
+    @DisplayName("W-125.4: no PAN but the average rate is above 20% ⇒ the annual tax is spread, unchanged")
+    void noPanAboveTwentyPercentUnchanged() {
+        YearMonth period = YearMonth.of(2026, 4);
+        pan(null);
+        when(tdsService.active(EMPLOYEE_ID, "2026-2027"))
+                .thenReturn(Optional.of(record("2026-2027", new BigDecimal("300000.0000"), "2026-04")));
+        when(lineRepository.sumTaxLines(TENANT, EMPLOYEE_ID, "2026-04", "2026-04", PAYRUN_ID))
+                .thenReturn(BigDecimal.ZERO);
+
+        assertThat(contributor.contribute(context(period)).get(0).amount().raw())
+                .isEqualByComparingTo("25000.0000");
+    }
+
+    @Test
+    @DisplayName("W-125.4: no PAN and annual tax 0 ⇒ no line, and the PAN is not read")
+    void noPanZeroTaxNoLine() {
+        YearMonth period = YearMonth.of(2026, 4);
+        pan(null);
+        when(tdsService.active(EMPLOYEE_ID, "2026-2027"))
+                .thenReturn(Optional.of(
+                        record("2026-2027", new BigDecimal("600000.0000"), new BigDecimal("0.0000"), "2026-04")));
+        when(lineRepository.sumTaxLines(TENANT, EMPLOYEE_ID, "2026-04", "2026-04", PAYRUN_ID))
+                .thenReturn(BigDecimal.ZERO);
+
+        assertThat(contributor.contribute(context(period))).isEmpty();
+        verifyNoInteractions(identificationService);
+    }
+
+    @Test
+    @DisplayName("W-125.4: no PAN, company or employee TDS off ⇒ still no line, and the PAN is not read")
+    void noPanSwitchesStillWin() {
+        YearMonth period = YearMonth.of(2026, 10);
+        pan(null);
+        when(tdsService.active(EMPLOYEE_ID, "2026-2027"))
+                .thenReturn(Optional.of(
+                        record("2026-2027", new BigDecimal("600000.0000"), new BigDecimal("30000.0000"), "2026-04")));
+
+        companyTds(false);
+        assertThat(contributor.contribute(context(period))).isEmpty();
+
+        companyTds(true);
+        when(profileService.isTdsApplicable(EMPLOYEE_ID)).thenReturn(false);
+        assertThat(contributor.contribute(context(period))).isEmpty();
+
+        verifyNoInteractions(identificationService);
+        verifyNoInteractions(lineRepository);
+    }
+
+    private void pan(String panNumber) {
+        when(identificationService.find(EMPLOYEE_ID))
+                .thenReturn(Optional.of(new EmployeeIdentificationResponse(
+                        UUID.randomUUID(),
+                        TENANT,
+                        EMPLOYEE_ID,
+                        null,
+                        null,
+                        panNumber,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        Instant.now(),
+                        Instant.now())));
+    }
+
     private void companyTds(boolean enabled) {
         when(statutorySettingsService.tds(TENANT))
                 .thenReturn(new TdsSettingResponse(null, TENANT, enabled, null, null, SettingSource.DEFAULT));
@@ -433,6 +546,10 @@ class TaxLineContributorTest {
     }
 
     private static EmployeeTds record(String fy, BigDecimal annualTax, String effectiveFrom) {
+        return record(fy, new BigDecimal("1000000.0000"), annualTax, effectiveFrom);
+    }
+
+    private static EmployeeTds record(String fy, BigDecimal taxableIncome, BigDecimal annualTax, String effectiveFrom) {
         return new EmployeeTds(
                 TENANT,
                 EMPLOYEE_ID,
@@ -441,7 +558,7 @@ class TaxLineContributorTest {
                 TdsSource.OFFICER,
                 null,
                 new BigDecimal("1200000.0000"),
-                new BigDecimal("1000000.0000"),
+                taxableIncome,
                 annualTax,
                 effectiveFrom,
                 "test note",

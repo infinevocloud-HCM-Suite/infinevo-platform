@@ -221,6 +221,12 @@ public class EmployeeTdsAiToolProvider implements AiToolProvider {
                 out,
                 "nextPayMonth",
                 spread.nextPayMonth() == null ? null : spread.nextPayMonth().toString());
+        // W-125.4: no valid PAN - the tax spread is at least 20% of taxable income, not the annual tax.
+        out.put("noPanFloor", spread.noPanFloor());
+        if (spread.noPanFloor()) {
+            put(out, "amountToDeduct", PayrollAiToolResults.amount(spread.amountToDeduct()));
+            out.put("noPanFloorMeans", TdsExplanation.NO_PAN_RULE + " Adding the PAN returns it to the normal rate.");
+        }
         if (record.getSuggestedAt() != null && record.getSuggestedAnnualTax() != null) {
             out.put("suggestedChangeWaiting", true);
             put(out, "suggestedAnnualTax", PayrollAiToolResults.amount(record.getSuggestedAnnualTax()));

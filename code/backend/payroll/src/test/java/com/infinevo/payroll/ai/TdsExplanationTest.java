@@ -65,7 +65,8 @@ class TdsExplanationTest {
             new BigDecimal("60000"),
             "2026-04",
             new BigDecimal("30000"),
-            new BigDecimal("30000"));
+            new BigDecimal("30000"),
+            false);
 
     private static final List<Recalculation> HISTORY = List.of(
             new Recalculation(
@@ -134,6 +135,8 @@ class TdsExplanationTest {
         assertThat(out.path("tdsThisMonth").asText()).isEqualTo("0.00");
         assertThat(out.has("tdsLastMonth")).isFalse();
         assertThat(out.path("rule").asText()).isEqualTo(TdsExplanation.RULE);
+        assertThat(out.path("noPanRule").asText())
+                .isEqualTo("With no valid PAN, TDS is at least 20% of taxable income.");
     }
 
     @Test
@@ -170,5 +173,32 @@ class TdsExplanationTest {
         assertThat(out.path("yearRecord").path("remaining").asText()).isEqualTo("30000.00");
         assertThat(out.path("recalculations").get(0).path("cause").asText()).isEqualTo("SALARY_REVISION");
         assertThat(out.path("currency").asText()).isEqualTo("INR");
+    }
+
+    @Test
+    @DisplayName("W-125.4: the answer states the no-PAN rule and whether the year record is floored")
+    void noPanRule() {
+        TdsExplanation.YearRecord floored = new TdsExplanation.YearRecord(
+                "2026-2027",
+                "NEW",
+                "DECLARATION",
+                new BigDecimal("900000"),
+                new BigDecimal("825000"),
+                new BigDecimal("52000"),
+                "2026-04",
+                new BigDecimal("30000"),
+                new BigDecimal("135000"),
+                true);
+
+        JsonNode out = PayrollAiToolResults.explainTds(TdsExplanation.explain(
+                YearMonth.of(2026, 10), YearMonth.of(2026, 9), new BigDecimal("6000"), null, floored, List.of()));
+
+        assertThat(out.path("noPanRule").asText()).isEqualTo(TdsExplanation.NO_PAN_RULE);
+        assertThat(out.path("yearRecord").path("noPanFloor").asBoolean()).isTrue();
+        assertThat(out.path("yearRecord").path("annualTax").asText()).isEqualTo("52000.00");
+
+        JsonNode plain = PayrollAiToolResults.explainTds(TdsExplanation.explain(
+                YearMonth.of(2026, 10), YearMonth.of(2026, 9), new BigDecimal("6000"), null, YEAR, List.of()));
+        assertThat(plain.path("yearRecord").path("noPanFloor").asBoolean()).isFalse();
     }
 }

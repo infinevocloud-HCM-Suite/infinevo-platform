@@ -274,6 +274,7 @@ final class PayrollAiToolResults {
             put(year, "appliesFrom", y.effectiveFrom());
             putAmount(year, "deductedSoFar", y.deductedSoFar());
             putAmount(year, "remaining", y.remaining());
+            year.put("noPanFloor", y.noPanFloor());
         }
         ArrayNode recalcs = out.putArray("recalculations");
         for (TdsExplanation.Listed l : r.recalculations()) {
@@ -284,6 +285,7 @@ final class PayrollAiToolResults {
             putAmount(row, "annualTaxAfter", l.annualTaxAfter());
         }
         out.put("rule", TdsExplanation.RULE);
+        out.put("noPanRule", TdsExplanation.NO_PAN_RULE);
         return AiToolResults.withoutIds(out);
     }
 

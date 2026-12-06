@@ -520,6 +520,31 @@ public final class PayrollTestSchema {
         }
     }
 
+    /**
+     * W-125.4: a valid PAN on the employee's identification section, so salary TDS is spread at the slab
+     * rate and not at the 20% no-PAN floor. {@code null} deletes the section: the employee has no PAN.
+     */
+    public static void setPan(UUID tenantId, UUID employeeId, String pan) throws SQLException {
+        try (Connection conn = migrationConnection()) {
+            try (PreparedStatement delete = conn.prepareStatement(
+                    "DELETE FROM core.employee_identification WHERE tenant_id = ? AND employee_id = ?")) {
+                delete.setObject(1, tenantId);
+                delete.setObject(2, employeeId);
+                delete.executeUpdate();
+            }
+            if (pan == null) {
+                return;
+            }
+            try (PreparedStatement insert = conn.prepareStatement(
+                    "INSERT INTO core.employee_identification (tenant_id, employee_id, pan_number) VALUES (?, ?, ?)")) {
+                insert.setObject(1, tenantId);
+                insert.setObject(2, employeeId);
+                insert.setString(3, pan);
+                insert.executeUpdate();
+            }
+        }
+    }
+
     public static void bindTenant(Connection conn, UUID tenantId) throws SQLException {
         try (PreparedStatement bind = conn.prepareStatement("SELECT set_config('app.current_tenant_id', ?, false)")) {
             bind.setString(1, tenantId.toString());

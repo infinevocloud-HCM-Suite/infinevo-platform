@@ -399,6 +399,23 @@ class Form24QAnnexure1ServiceTest {
     }
 
     @Test
+    @DisplayName("W-125.4: PanCheck - a lower-case PAN with spaces is filed upper-cased with no reason code")
+    void lowerCasePanNormalised() {
+        TdsChallan c1 = challan("Q1", "5000", LocalDate.of(2026, 6, 7));
+        PayRun may = run(YearMonth.of(2026, 5), LocalDate.of(2026, 5, 31), PayRunStatus.PAID);
+        UUID e = employee(may, "E012", "  abcde1234f ", "100000.00", "5000.00");
+        allocate(c1, may, e, "5000");
+
+        Annexure1PreviewResponse p = service.previewAnnexure1(FY, "Q1");
+
+        assertThat(p.deductees()).hasSize(1).allSatisfy(d -> {
+            assertThat(d.pan()).isEqualTo(VALID_PAN);
+            assertThat(d.reasonForNonDeduction()).isNull();
+        });
+        assertThat(p.missingPanCount()).isZero();
+    }
+
+    @Test
     @DisplayName("An employee without a valid PAN is PANNOTAVBL with reason C; under 20% TDS is a problem")
     void missingPan() {
         TdsChallan c1 = challan("Q1", "25000", LocalDate.of(2026, 6, 7));

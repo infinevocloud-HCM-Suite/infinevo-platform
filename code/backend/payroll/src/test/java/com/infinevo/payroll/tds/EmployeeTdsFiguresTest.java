@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.infinevo.core.employee.EmployeeService;
+import com.infinevo.core.employee.detail.EmployeeIdentificationResponse;
+import com.infinevo.core.employee.detail.EmployeeIdentificationService;
 import com.infinevo.payroll.payrun.EmployeePayRunLineRepository;
 import com.infinevo.payroll.payrun.PayRunRepository;
 import com.infinevo.payroll.priorpayroll.PriorPayrollTaxQuery;
@@ -48,6 +50,7 @@ class EmployeeTdsFiguresTest {
     private EmployeePayRunLineRepository lineRepository;
     private PriorPayrollTaxQuery priorTax;
     private PayRunRepository payRunRepository;
+    private EmployeeIdentificationService identificationService;
     private EmployeeTdsServiceImpl service;
 
     @BeforeEach
@@ -58,10 +61,18 @@ class EmployeeTdsFiguresTest {
         priorTax = mock(PriorPayrollTaxQuery.class);
         payRunRepository = mock(PayRunRepository.class);
         when(priorTax.total(any(), any(), any())).thenReturn(BigDecimal.ZERO);
+        identificationService = mock(EmployeeIdentificationService.class);
+        pan("ABCDE1234F");
         // Today is 15 November 2026 in India; the spread does not depend on it.
         Clock clock = Clock.fixed(Instant.parse("2026-11-15T06:00:00Z"), ZoneOffset.UTC);
         service = new EmployeeTdsServiceImpl(
-                repository, lineRepository, mock(EmployeeService.class), priorTax, payRunRepository, clock);
+                repository,
+                lineRepository,
+                mock(EmployeeService.class),
+                priorTax,
+                payRunRepository,
+                identificationService,
+                clock);
     }
 
     @AfterEach
@@ -170,7 +181,80 @@ class EmployeeTdsFiguresTest {
                 .andExpect(jsonPath("$.data.remaining").value(40000.0))
                 .andExpect(jsonPath("$.data.months_left").value(4))
                 .andExpect(jsonPath("$.data.monthly_share").value(10000.00))
-                .andExpect(jsonPath("$.data.next_pay_month").value("2026-12"));
+                .andExpect(jsonPath("$.data.next_pay_month").value("2026-12"))
+                .andExpect(jsonPath("$.data.noPanFloor").value(false))
+                .andExpect(jsonPath("$.data.amountToDeduct").value(120000.00));
+    }
+
+    @Test
+    @DisplayName("W-125.4: no PAN, 1,20,000 on 10,00,000 ⇒ 2,00,000 spread, 80,000 deducted, 4 months, 30,000")
+    void noPanSpreadsTheFloor() {
+        pan(null);
+        counted("2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11");
+
+        TdsSpread spread = service.spread(record("2026-04"), new BigDecimal("80000.0000"));
+
+        assertThat(spread.noPanFloor()).isTrue();
+        assertThat(spread.amountToDeduct()).isEqualByComparingTo("200000");
+        assertThat(spread.remaining()).isEqualByComparingTo("120000");
+        assertThat(spread.monthsLeft()).isEqualTo(4);
+        assertThat(spread.monthlyShare().raw()).isEqualByComparingTo("30000.0000");
+    }
+
+    @Test
+    @DisplayName("W-125.4: no PAN and every month counted ⇒ year done keeps the flag")
+    void noPanYearDone() {
+        pan("BAD");
+        counted(
+                "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12",
+                "2027-01", "2027-02", "2027-03");
+
+        TdsSpread spread = service.spread(record("2026-04"), new BigDecimal("110000.0000"));
+
+        assertThat(spread.noPanFloor()).isTrue();
+        assertThat(spread.remaining()).isEqualByComparingTo("90000");
+        assertThat(spread.monthsLeft()).isZero();
+    }
+
+    @Test
+    @DisplayName("W-125.4: GET carries noPanFloor and amountToDeduct; annual_tax stays the record's")
+    void getCarriesNoPanFloor() throws Exception {
+        pan(null);
+        when(repository.findActive(TENANT, EMPLOYEE, FY)).thenReturn(Optional.of(record("2026-04")));
+        when(lineRepository.sumTaxLines(eq(TENANT), eq(EMPLOYEE), eq("2026-04"), eq("2027-03"), any()))
+                .thenReturn(new BigDecimal("80000.0000"));
+        counted("2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11");
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new EmployeeTdsController(service, mock(EmployeeService.class)))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter())
+                .build();
+
+        mvc.perform(get("/api/v1/payroll/employees/{id}/tds/{fy}", EMPLOYEE, FY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.annual_tax").value(120000.00))
+                .andExpect(jsonPath("$.data.noPanFloor").value(true))
+                .andExpect(jsonPath("$.data.amountToDeduct").value(200000.0))
+                .andExpect(jsonPath("$.data.monthly_share").value(30000.00));
+    }
+
+    private void pan(String panNumber) {
+        when(identificationService.find(EMPLOYEE))
+                .thenReturn(Optional.of(new EmployeeIdentificationResponse(
+                        UUID.randomUUID(),
+                        TENANT,
+                        EMPLOYEE,
+                        null,
+                        null,
+                        panNumber,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        Instant.now(),
+                        Instant.now())));
     }
 
     private void counted(String... periods) {

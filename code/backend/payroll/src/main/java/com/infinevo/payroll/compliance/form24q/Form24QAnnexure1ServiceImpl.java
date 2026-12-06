@@ -21,6 +21,7 @@ import com.infinevo.payroll.payrun.PayRunStatus;
 import com.infinevo.payroll.taxdeclaration.FinancialYear;
 import com.infinevo.payroll.taxdeductor.TaxDeductorResponse;
 import com.infinevo.payroll.taxdeductor.TaxDeductorService;
+import com.infinevo.payroll.tds.PanCheck;
 import com.infinevo.shared.tenant.TenantContext;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -32,10 +33,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,8 +44,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class Form24QAnnexure1ServiceImpl implements Form24QAnnexure1Service {
-
-    private static final Pattern PAN_PATTERN = Pattern.compile("^[A-Z]{5}[0-9]{4}[A-Z]{1}$");
 
     private final TaxDeductorService taxDeductorService;
     private final TdsChallanRepository challanRepository;
@@ -193,14 +190,12 @@ public class Form24QAnnexure1ServiceImpl implements Form24QAnnexure1Service {
             }
 
             // PAN lookup
-            String pan = null;
-            Optional<EmployeeIdentificationResponse> identOpt = employeeIdentificationService.find(employeeId);
-            if (identOpt.isPresent() && identOpt.get().panNumber() != null) {
-                String candidatePan = identOpt.get().panNumber().trim().toUpperCase();
-                if (PAN_PATTERN.matcher(candidatePan).matches()) {
-                    pan = candidatePan;
-                }
-            }
+            // W-125.4: the same check as the no-PAN floor on the deduction (PanCheck).
+            String pan = employeeIdentificationService
+                    .find(employeeId)
+                    .map(EmployeeIdentificationResponse::panNumber)
+                    .map(PanCheck::normalised)
+                    .orElse(null);
 
             String reasonCode = null;
             if (pan == null) {

@@ -222,4 +222,25 @@ describe('EmployeeTdsCard (D-145)', () => {
     expect(screen.queryByTestId('employee-tds-card')).toBeNull();
     expect(employeeTdsService.get).not.toHaveBeenCalled();
   });
+  it('warns about the 20% no-PAN floor only when the server flags it (W-125.4)', async () => {
+    employeeTdsService.get.mockResolvedValueOnce({ ...RECORD, noPanFloor: true, amountToDeduct: 200000 });
+    employeeTdsService.history.mockResolvedValueOnce([]);
+
+    const { unmount } = render(<EmployeeTdsCard employeeId="emp-1" />);
+
+    await waitFor(() => expect(screen.getByTestId('employee-tds-no-pan-floor')).toBeDefined());
+    expect(screen.getByTestId('employee-tds-no-pan-floor').textContent).toContain(
+      'No valid PAN on the employee record: TDS is at least 20% of taxable income. Add the PAN to return to the normal rate.'
+    );
+    expect(screen.getByTestId('employee-tds-amount-to-deduct').textContent).toContain('2,00,000.00');
+    unmount();
+
+    employeeTdsService.get.mockResolvedValueOnce({ ...RECORD, noPanFloor: false });
+    employeeTdsService.history.mockResolvedValueOnce([]);
+    render(<EmployeeTdsCard employeeId="emp-1" />);
+
+    await waitFor(() => expect(screen.getByTestId('employee-tds-figures')).toBeDefined());
+    expect(screen.queryByTestId('employee-tds-no-pan-floor')).toBeNull();
+    expect(screen.queryByTestId('employee-tds-amount-to-deduct')).toBeNull();
+  });
 });

@@ -22,6 +22,9 @@ final class TdsExplanation {
 
     static final String RULE =
             "Each month's TDS is the tax still to be deducted for the year, spread over the months left.";
+    /** W-125.4: the no-PAN floor on salary TDS. */
+    static final String NO_PAN_RULE = "With no valid PAN, TDS is at least 20% of taxable income.";
+
     static final String NO_RECORD = "There is no tax record for this year yet.";
     static final String RECORD_NOTE = "This is the year's tax record as it stands today, which may be later than the"
             + " month asked about; the recalculations show what changed and when. Deducted so far counts paid payslips"
@@ -37,7 +40,8 @@ final class TdsExplanation {
             BigDecimal annualTax,
             String effectiveFrom,
             BigDecimal deductedSoFar,
-            BigDecimal remaining) {}
+            BigDecimal remaining,
+            boolean noPanFloor) {}
 
     /**
      * One stored recalculation: the tenant-zone date it was made, the instant (for the order: two on one day keep

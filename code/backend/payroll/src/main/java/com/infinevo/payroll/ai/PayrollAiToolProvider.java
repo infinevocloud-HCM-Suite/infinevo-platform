@@ -485,7 +485,8 @@ public class PayrollAiToolProvider implements AiToolProvider {
                 record.getAnnualTax(),
                 record.getEffectiveFromPeriod(),
                 spread.deductedSoFar(),
-                spread.remaining());
+                spread.remaining(),
+                spread.noPanFloor());
     }
 
     /** The month's regular payslip (or its only one), from the caller's own paid list; empty when there is none. */

@@ -24,9 +24,18 @@ import java.util.Objects;
  * @param monthsLeft months from the later of the effective month and the pay month to March, never below zero
  * @param monthlyShare {@code remaining / monthsLeft} at calculation scale; zero when either is zero
  * @param nextPayMonth the month the share is deducted in; {@code null} when no month of the year is left
+ * @param noPanFloor W-125.4: true when the employee has no valid PAN and the 20% floor ({@link NoPanFloor})
+ *     raised the tax to deduct above the record's annual tax
+ * @param amountToDeduct the tax to deduct for the year that is spread: the annual tax, or the no-PAN floor
  */
 public record TdsSpread(
-        BigDecimal deductedSoFar, BigDecimal remaining, int monthsLeft, Money monthlyShare, YearMonth nextPayMonth) {
+        BigDecimal deductedSoFar,
+        BigDecimal remaining,
+        int monthsLeft,
+        Money monthlyShare,
+        YearMonth nextPayMonth,
+        boolean noPanFloor,
+        BigDecimal amountToDeduct) {
 
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(4);
 
@@ -34,10 +43,11 @@ public record TdsSpread(
         Objects.requireNonNull(deductedSoFar, "deductedSoFar must not be null");
         Objects.requireNonNull(remaining, "remaining must not be null");
         Objects.requireNonNull(monthlyShare, "monthlyShare must not be null");
+        Objects.requireNonNull(amountToDeduct, "amountToDeduct must not be null");
     }
 
     /**
-     * The spread for {@code payMonth}.
+     * The spread for {@code payMonth} of a tax to deduct that no floor raised.
      *
      * @param annualTax the record's annual tax
      * @param deductedSoFar tax already deducted this financial year
@@ -51,11 +61,31 @@ public record TdsSpread(
             YearMonth effectiveFrom,
             YearMonth payMonth,
             FinancialYear fy) {
+        return of(annualTax, false, deductedSoFar, effectiveFrom, payMonth, fy);
+    }
+
+    /**
+     * The spread for {@code payMonth} (W-125.4).
+     *
+     * @param amountToDeduct the tax to deduct for the year: the annual tax, or {@link NoPanFloor#target}
+     * @param noPanFloor whether the no-PAN floor raised it
+     * @param deductedSoFar tax already deducted this financial year
+     * @param effectiveFrom the record's effective month
+     * @param payMonth the month being paid
+     * @param fy the financial year of the record
+     */
+    public static TdsSpread of(
+            BigDecimal amountToDeduct,
+            boolean noPanFloor,
+            BigDecimal deductedSoFar,
+            YearMonth effectiveFrom,
+            YearMonth payMonth,
+            FinancialYear fy) {
         Objects.requireNonNull(effectiveFrom, "effectiveFrom must not be null");
         Objects.requireNonNull(payMonth, "payMonth must not be null");
         Objects.requireNonNull(fy, "fy must not be null");
         BigDecimal deducted = deductedSoFar != null ? deductedSoFar : ZERO;
-        BigDecimal remaining = remaining(annualTax, deducted);
+        BigDecimal remaining = remaining(amountToDeduct, deducted);
 
         YearMonth startMonth = payMonth.isAfter(effectiveFrom) ? payMonth : effectiveFrom;
         YearMonth march = YearMonth.of(fy.endYear(), 3);
@@ -66,13 +96,20 @@ public record TdsSpread(
         Money share = remaining.signum() > 0 && monthsLeft > 0
                 ? Money.of(remaining).divide(BigDecimal.valueOf(monthsLeft))
                 : Money.ZERO;
-        return new TdsSpread(deducted, remaining, monthsLeft, share, monthsLeft > 0 ? startMonth : null);
+        return new TdsSpread(
+                deducted, remaining, monthsLeft, share, monthsLeft > 0 ? startMonth : null, noPanFloor, amountToDeduct);
     }
 
     /** Every month of the year has a counted run: nothing more is deducted this year. */
     public static TdsSpread yearDone(BigDecimal annualTax, BigDecimal deductedSoFar) {
+        return yearDone(annualTax, false, deductedSoFar);
+    }
+
+    /** {@link #yearDone(BigDecimal, BigDecimal)} for a tax to deduct the no-PAN floor may have raised. */
+    public static TdsSpread yearDone(BigDecimal amountToDeduct, boolean noPanFloor, BigDecimal deductedSoFar) {
         BigDecimal deducted = deductedSoFar != null ? deductedSoFar : ZERO;
-        return new TdsSpread(deducted, remaining(annualTax, deducted), 0, Money.ZERO, null);
+        return new TdsSpread(
+                deducted, remaining(amountToDeduct, deducted), 0, Money.ZERO, null, noPanFloor, amountToDeduct);
     }
 
     private static BigDecimal remaining(BigDecimal annualTax, BigDecimal deducted) {

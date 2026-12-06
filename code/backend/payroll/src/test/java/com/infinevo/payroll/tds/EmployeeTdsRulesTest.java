@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.infinevo.core.employee.EmployeeResponse;
 import com.infinevo.core.employee.EmployeeService;
+import com.infinevo.core.employee.detail.EmployeeIdentificationService;
 import com.infinevo.payroll.payrun.EmployeePayRunLineRepository;
 import com.infinevo.payroll.payrun.PayRunRepository;
 import com.infinevo.payroll.payrun.PayRunStatus;
@@ -89,7 +90,13 @@ class EmployeeTdsRulesTest {
         when(employeeService.get(EMPLOYEE_ID)).thenReturn(emp);
 
         service = new EmployeeTdsServiceImpl(
-                repository, lineRepository, employeeService, priorTax, mock(PayRunRepository.class), FIXED_CLOCK);
+                repository,
+                lineRepository,
+                employeeService,
+                priorTax,
+                mock(PayRunRepository.class),
+                mock(EmployeeIdentificationService.class),
+                FIXED_CLOCK);
     }
 
     @AfterEach
@@ -238,7 +245,13 @@ class EmployeeTdsRulesTest {
     void defaultPeriodIsTheIndianMonth() {
         Clock utcClock = Clock.fixed(Instant.parse("2026-04-30T19:00:00Z"), ZoneOffset.UTC);
         EmployeeTdsServiceImpl atMidnight = new EmployeeTdsServiceImpl(
-                repository, lineRepository, employeeService, priorTax, mock(PayRunRepository.class), utcClock);
+                repository,
+                lineRepository,
+                employeeService,
+                priorTax,
+                mock(PayRunRepository.class),
+                mock(EmployeeIdentificationService.class),
+                utcClock);
         when(repository.saveAndFlush(any(EmployeeTds.class))).thenAnswer(inv -> inv.getArgument(0));
 
         EmployeeTds saved = atMidnight.record(EMPLOYEE_ID, "2026-2027", figures(null));
@@ -251,8 +264,14 @@ class EmployeeTdsRulesTest {
     void defaultPeriodIsEarliestOpenRun() {
         PayRunRepository payRuns = mock(PayRunRepository.class);
         Clock november = Clock.fixed(Instant.parse("2026-11-20T06:00:00Z"), ZoneOffset.UTC);
-        EmployeeTdsServiceImpl withRuns =
-                new EmployeeTdsServiceImpl(repository, lineRepository, employeeService, priorTax, payRuns, november);
+        EmployeeTdsServiceImpl withRuns = new EmployeeTdsServiceImpl(
+                repository,
+                lineRepository,
+                employeeService,
+                priorTax,
+                payRuns,
+                mock(EmployeeIdentificationService.class),
+                november);
         when(repository.saveAndFlush(any(EmployeeTds.class))).thenAnswer(inv -> inv.getArgument(0));
         when(payRuns.findEarliestOpenPeriod(
                         TENANT_ID,
@@ -272,8 +291,14 @@ class EmployeeTdsRulesTest {
     void defaultPeriodIsCurrentMonthWhenEarlierRunsClosed() {
         PayRunRepository payRuns = mock(PayRunRepository.class);
         Clock november = Clock.fixed(Instant.parse("2026-11-20T06:00:00Z"), ZoneOffset.UTC);
-        EmployeeTdsServiceImpl withRuns =
-                new EmployeeTdsServiceImpl(repository, lineRepository, employeeService, priorTax, payRuns, november);
+        EmployeeTdsServiceImpl withRuns = new EmployeeTdsServiceImpl(
+                repository,
+                lineRepository,
+                employeeService,
+                priorTax,
+                payRuns,
+                mock(EmployeeIdentificationService.class),
+                november);
         when(repository.saveAndFlush(any(EmployeeTds.class))).thenAnswer(inv -> inv.getArgument(0));
         when(payRuns.findEarliestOpenPeriod(any(), any(), any(), any(), any())).thenReturn(Optional.empty());
 
@@ -293,8 +318,14 @@ class EmployeeTdsRulesTest {
     @DisplayName("D-147: in April there is no earlier month, so no run lookup; an explicit period is kept as given")
     void noLookupInAprilOrWithGivenPeriod() {
         PayRunRepository payRuns = mock(PayRunRepository.class);
-        EmployeeTdsServiceImpl withRuns =
-                new EmployeeTdsServiceImpl(repository, lineRepository, employeeService, priorTax, payRuns, FIXED_CLOCK);
+        EmployeeTdsServiceImpl withRuns = new EmployeeTdsServiceImpl(
+                repository,
+                lineRepository,
+                employeeService,
+                priorTax,
+                payRuns,
+                mock(EmployeeIdentificationService.class),
+                FIXED_CLOCK);
         when(repository.saveAndFlush(any(EmployeeTds.class))).thenAnswer(inv -> inv.getArgument(0));
 
         assertThat(withRuns.record(EMPLOYEE_ID, "2026-2027", figures(null)).getEffectiveFromPeriod())
