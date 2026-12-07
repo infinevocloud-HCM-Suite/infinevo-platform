@@ -18,6 +18,21 @@ describe('DecideModal component', () => {
     vi.clearAllMocks();
   });
 
+  it('titles the step with its summary, not the project id behind it', () => {
+    render(
+      <DecideModal
+        open={true}
+        decision="APPROVED"
+        step={{ id: 'step-ts', stepIndex: 0, flowType: 'TIMESHEET', itemRef: 'proj-uuid-9', summary: 'Project Alpha · week of 30 Nov 2026' }}
+        onCancel={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Step 1 • Project Alpha · week of 30 Nov 2026')).toBeDefined();
+    expect(screen.queryByText(/proj-uuid-9/)).toBeNull();
+  });
+
   it('blocks rejection when comment is missing', async () => {
     const handleSuccess = vi.fn();
     render(

@@ -67,7 +67,7 @@ export function DecideModal({ open, decision, step, onCancel, onSuccess }) {
     >
       <div style={{ marginBottom: 16, marginTop: 8 }}>
         <Text type="secondary">
-          {step ? `Step ${step.stepIndex + 1} • ${step.itemRef || flowType}` : ''}
+          {step ? `Step ${step.stepIndex + 1} • ${step.summary || step.itemRef || flowType}` : ''}
         </Text>
       </div>
 
@@ -129,6 +129,7 @@ DecideModal.propTypes = {
     instanceId: PropTypes.string,
     stepIndex: PropTypes.number,
     itemRef: PropTypes.string,
+    summary: PropTypes.string,
     flowType: PropTypes.string,
     assigneeEmployeeId: PropTypes.string,
   }),

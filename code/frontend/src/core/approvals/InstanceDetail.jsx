@@ -209,10 +209,10 @@ export function InstanceDetail({ instanceId: propInstanceId } = {}) {
                       style={{ padding: 0, height: 'auto' }}
                       onClick={() => navigate(getItemRoute(instance.flowType, instance.subjectId), { state: { from: '/approvals' } })}
                     >
-                      {instance.subjectTable} #{instance.subjectId}
+                      {instance.summary || `${instance.subjectTable} #${instance.subjectId}`}
                     </Button>
                   ) : (
-                    `${instance.subjectTable} #${instance.subjectId}`
+                    instance.summary || `${instance.subjectTable} #${instance.subjectId}`
                   )
                 ) : (
                   '—'

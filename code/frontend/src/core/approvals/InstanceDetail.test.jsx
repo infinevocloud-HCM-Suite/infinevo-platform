@@ -75,6 +75,30 @@ describe('InstanceDetail component', () => {
     expect(screen.queryByText(/emp-delegate-2/)).toBeNull();
   });
 
+  it('shows the request title instead of the table and id when the server gives one', async () => {
+    approvalService.get.mockResolvedValueOnce({
+      id: 'inst-ts',
+      flowType: 'TIMESHEET',
+      status: 'PENDING',
+      subjectTable: 'hrms.timesheet_project_entry',
+      subjectId: 'entry-uuid-1',
+      summary: 'Project Alpha · week of 30 Nov 2026',
+      steps: [],
+    });
+    approvalService.history.mockResolvedValueOnce({ steps: [] });
+
+    render(
+      <MemoryRouter>
+        <InstanceDetail instanceId="inst-ts" open={true} onClose={vi.fn()} />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Project Alpha · week of 30 Nov 2026')).toBeDefined();
+    });
+    expect(screen.queryByText(/entry-uuid-1/)).toBeNull();
+  });
+
   it('names the requester and each step assignee, never their ids (D-79)', async () => {
     approvalService.get.mockResolvedValueOnce({
       id: 'inst-3',

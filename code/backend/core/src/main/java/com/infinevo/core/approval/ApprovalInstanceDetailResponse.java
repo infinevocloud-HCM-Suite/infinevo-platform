@@ -22,7 +22,8 @@ public record ApprovalInstanceDetailResponse(
         Instant outcomeNotifiedAt,
         Instant startedAt,
         Instant completedAt,
-        List<ApprovalStepResponse> steps) {
+        List<ApprovalStepResponse> steps,
+        String summary) {
 
     public static ApprovalInstanceDetailResponse from(ApprovalInstance instance, List<ApprovalStep> steps) {
         return from(instance, steps, null);
@@ -35,10 +36,24 @@ public record ApprovalInstanceDetailResponse(
      */
     public static ApprovalInstanceDetailResponse from(
             ApprovalInstance instance, List<ApprovalStep> steps, Map<UUID, String> names) {
+        return from(instance, steps, names, null);
+    }
+
+    /**
+     * As above, titled {@code summary} when the module that owns the request gives one: the page and each step show
+     * it instead of the subject's table and id. Null keeps the old titles.
+     */
+    public static ApprovalInstanceDetailResponse from(
+            ApprovalInstance instance, List<ApprovalStep> steps, Map<UUID, String> names, String summary) {
         Map<UUID, String> safe = names != null ? names : Map.of();
         List<ApprovalStepResponse> stepResponses = steps.stream()
                 .map(step -> ApprovalStepResponse.from(
-                        step, instance, null, ApprovalStepResponse.nameOf(safe, instance.getSubjectEmployeeId()), safe))
+                                step,
+                                instance,
+                                null,
+                                ApprovalStepResponse.nameOf(safe, instance.getSubjectEmployeeId()),
+                                safe)
+                        .withSummary(summary))
                 .toList();
         return new ApprovalInstanceDetailResponse(
                 instance.getId(),
@@ -53,6 +68,7 @@ public record ApprovalInstanceDetailResponse(
                 instance.getOutcomeNotifiedAt(),
                 instance.getStartedAt(),
                 instance.getCompletedAt(),
-                stepResponses);
+                stepResponses,
+                summary);
     }
 }

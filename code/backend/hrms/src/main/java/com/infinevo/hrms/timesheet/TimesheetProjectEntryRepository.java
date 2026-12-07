@@ -1,5 +1,7 @@
 package com.infinevo.hrms.timesheet;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,6 +15,15 @@ public interface TimesheetProjectEntryRepository extends JpaRepository<Timesheet
 
     /** One project line of any employee in the tenant (W-42.3): for the approval outcome and the approver's read. */
     Optional<TimesheetProjectEntry> findByTenantIdAndId(UUID tenantId, UUID id);
+
+    /** Project lines by id, with their week, for the approval inbox's titles. */
+    @Query(
+            """
+        SELECT pe FROM TimesheetProjectEntry pe JOIN FETCH pe.timesheet
+        WHERE pe.tenantId = :tenantId AND pe.id IN :ids
+    """)
+    List<TimesheetProjectEntry> findAllByTenantIdAndIdIn(
+            @Param("tenantId") UUID tenantId, @Param("ids") Collection<UUID> ids);
 
     /**
      * Whether any timesheet that is not cancelled has a line for this project. W-41 refuses to delete a project

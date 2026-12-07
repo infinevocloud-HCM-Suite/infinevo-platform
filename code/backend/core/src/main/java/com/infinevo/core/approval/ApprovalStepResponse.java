@@ -34,6 +34,39 @@ public record ApprovalStepResponse(
         String escalatedFromEmployeeName,
         String reassignedFromEmployeeName) {
 
+    /** This step with its title replaced; a blank title keeps the current one. */
+    public ApprovalStepResponse withSummary(String newSummary) {
+        if (newSummary == null || newSummary.isBlank()) {
+            return this;
+        }
+        return new ApprovalStepResponse(
+                id,
+                instanceId,
+                stepIndex,
+                itemRef,
+                approverKind,
+                assigneeEmployeeId,
+                delegatedFromEmployeeId,
+                escalatedFromEmployeeId,
+                reassignedFromEmployeeId,
+                reassignReason,
+                decision,
+                comment,
+                approvedAmount,
+                decidedAt,
+                createdAt,
+                flowType,
+                subjectEmployeeId,
+                itemId,
+                newSummary,
+                totalSteps,
+                subjectEmployeeName,
+                assigneeEmployeeName,
+                delegatedFromEmployeeName,
+                escalatedFromEmployeeName,
+                reassignedFromEmployeeName);
+    }
+
     public static ApprovalStepResponse from(ApprovalStep step) {
         return from(step, null, null);
     }

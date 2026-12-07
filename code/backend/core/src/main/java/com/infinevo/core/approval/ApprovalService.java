@@ -7,6 +7,7 @@ import com.infinevo.shared.tenant.TenantContext;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -93,6 +94,60 @@ public class ApprovalService {
         this.outcomeDispatcher = Objects.requireNonNull(outcomeDispatcher, "outcomeDispatcher must not be null");
         this.delegationService = delegationService;
         this.permissionService = permissionService;
+    }
+
+    /** Modules that title their requests for the inbox; none in a test that builds the service by hand. */
+    private Map<ApprovalFlowType, ApprovalSummaryProvider> summaryProviders = Map.of();
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSummaryProviders(List<ApprovalSummaryProvider> providers) {
+        Map<ApprovalFlowType, ApprovalSummaryProvider> map = new java.util.EnumMap<>(ApprovalFlowType.class);
+        if (providers != null) {
+            for (ApprovalSummaryProvider p : providers) {
+                map.put(p.flowType(), p);
+            }
+        }
+        this.summaryProviders = map;
+    }
+
+    /**
+     * The module-given title of each instance's subject, keyed by instance id: one read per flow type for the whole
+     * page. A provider that fails leaves the default titles; the inbox must still load.
+     */
+    private Map<UUID, String> summariesFor(UUID tenantId, Collection<ApprovalInstance> instances) {
+        if (summaryProviders.isEmpty() || instances.isEmpty()) {
+            return Map.of();
+        }
+        Map<ApprovalFlowType, List<ApprovalInstance>> byType = instances.stream()
+                .filter(i -> i.getFlowType() != null && i.getSubjectId() != null)
+                .filter(i -> summaryProviders.containsKey(i.getFlowType()))
+                .collect(Collectors.groupingBy(ApprovalInstance::getFlowType));
+        Map<UUID, String> out = new java.util.HashMap<>();
+        byType.forEach((type, list) -> {
+            Map<UUID, String> bySubject;
+            try {
+                bySubject = summaryProviders
+                        .get(type)
+                        .summaries(
+                                tenantId,
+                                list.stream()
+                                        .map(ApprovalInstance::getSubjectId)
+                                        .distinct()
+                                        .toList());
+            } catch (RuntimeException e) {
+                return;
+            }
+            if (bySubject == null) {
+                return;
+            }
+            for (ApprovalInstance i : list) {
+                String s = bySubject.get(i.getSubjectId());
+                if (s != null) {
+                    out.put(i.getId(), s);
+                }
+            }
+        });
+        return out;
     }
 
     /**
@@ -654,6 +709,7 @@ public class ApprovalService {
                 .toList();
         Map<UUID, String> subjectNames =
                 subjectIds.isEmpty() ? Collections.emptyMap() : employeeService.displayNames(subjectIds);
+        Map<UUID, String> summaries = summariesFor(tenantId, instanceMap.values());
 
         return stepPage.map(step -> {
             ApprovalInstance inst = instanceMap.get(step.getInstanceId());
@@ -661,7 +717,8 @@ public class ApprovalService {
                     (inst != null && inst.getDefinitionId() != null) ? totalStepsMap.get(inst.getDefinitionId()) : null;
             String subjectName =
                     (inst != null && subjectNames != null) ? subjectNames.get(inst.getSubjectEmployeeId()) : null;
-            return ApprovalStepResponse.from(step, inst, totalSteps, subjectName);
+            return ApprovalStepResponse.from(step, inst, totalSteps, subjectName)
+                    .withSummary(summaries.get(step.getInstanceId()));
         });
     }
 
@@ -701,7 +758,11 @@ public class ApprovalService {
     private ApprovalInstanceDetailResponse toDetail(UUID tenantId, ApprovalInstance instance) {
         List<ApprovalStep> steps =
                 stepRepository.findByTenantIdAndInstanceIdOrderByStepIndexAsc(tenantId, instance.getId());
-        return ApprovalInstanceDetailResponse.from(instance, steps, peopleNames(instance, steps));
+        return ApprovalInstanceDetailResponse.from(
+                instance,
+                steps,
+                peopleNames(instance, steps),
+                summariesFor(tenantId, List.of(instance)).get(instance.getId()));
     }
 
     /**
