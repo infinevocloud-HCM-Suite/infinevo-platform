@@ -19,7 +19,7 @@ Who can do this: the payroll officer, or anyone whose role lets them manage tax.
 
 You record, allocate and file yourself; the AI helper does not change challans or file the return.
 
-Form 140, for consultants and contractors: the same page has a Form 138 / Form 140 switch next to the year and quarter. Form 140 covers the TDS deducted on payee bills (Payroll, then Payee bills). Each form keeps its own challans and its own filed status: filing Form 140 for a quarter does not lock Form 138.
+Form 140, for consultants and contractors: the same page has a Form 138 / Form 140 switch next to the year and quarter. Form 140 covers the TDS deducted on payee bills (Payroll, then Payees and bills, and choose Bills). Each form keeps its own challans and its own filed status: filing Form 140 for a quarter does not lock Form 138.
 
 1. Switch to Form 140 and pick the year and quarter. A deduction belongs to the quarter of its deduction date.
 2. Click Record challan; the challan is recorded for Form 140.

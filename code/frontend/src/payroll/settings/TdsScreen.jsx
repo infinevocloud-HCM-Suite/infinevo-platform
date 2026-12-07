@@ -80,10 +80,14 @@ export function TdsScreen() {
       title={
         <Space>
           <AuditOutlined style={{ color: token.colorPrimary }} />
-          <span>TDS</span>
+          <span>Salary TDS</span>
         </Space>
       }
     >
+      <Text type="secondary" style={{ display: 'block', marginBottom: 16 }} data-testid="tds-salary-note">
+        Salary TDS has no rates to set: each employee&apos;s tax is worked out from the tax slabs and their tax
+        declaration. TDS on consultants and contractors is set under Consultant rates.
+      </Text>
       {source === 'DEFAULT' && (
         <Alert
           type="info"

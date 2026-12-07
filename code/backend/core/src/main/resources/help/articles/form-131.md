@@ -18,6 +18,6 @@ Form 131 (was Form 16A) is the quarterly TDS certificate for a consultant, contr
 4. The statement is Draft until the quarter's Form 140 is marked filed and every deduction is covered by a challan. The banner says what is missing; fix it on the Quarterly TDS return page (Form 140).
 5. Click Print, or save it as PDF from the print window.
 
-If the company's TDS deductor details are not set, set them first in Payroll settings, TDS.
+If the company's TDS deductor details are not set, set them first in Payroll settings, TDS deductor.
 
 The AI helper can tell you a payee's TDS for a quarter and why the statement is still a draft. It does not change anything.

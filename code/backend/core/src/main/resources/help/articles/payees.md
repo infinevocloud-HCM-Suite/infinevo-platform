@@ -15,7 +15,7 @@ A payee is someone paid by bill, not by the pay run. There are two kinds:
 - Linked person: a consultant or non-executive director who already has a person record, a login and timesheets. Their employment type must be one that is not paid by the pay run (for example Consultant). Their name, PAN and bank details come from their own record, so you keep them in one place.
 - Outside: a contractor firm, agency or person with no record here. You enter their legal name, constitution (individual, HUF, firm, company or other), PAN, contact and bank details.
 
-1. Open Payroll, then Payees, and click New payee.
+1. Open Payroll, then Payees and bills, and click New payee.
 2. Choose Linked person and pick the person, or choose Outside and fill in the details.
 3. Pick the payment kind. A contractor who is an individual or HUF uses Contractor (individual or HUF); a firm or company uses Contractor (firm, company or other).
 4. Optional: an own TDS rate for this payee. A rate below the company's suggestion shows a warning and needs a reason.

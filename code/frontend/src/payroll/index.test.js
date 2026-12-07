@@ -22,6 +22,8 @@ describe('payroll module entry (W-45 §5, W-47.1a §5, W-47.1b §5, §5a, W-47.2
       '/payroll/settings/esi',
       '/payroll/settings/professional-tax',
       '/payroll/settings/tds',
+      '/payroll/settings/tds/deductor',
+      '/payroll/settings/tds/rates',
       '/payroll/settings/final-settlement',
       '/payroll/settings/bank-files',
       '/payroll/settings/guided-setup',
@@ -45,15 +47,17 @@ describe('payroll module entry (W-45 §5, W-47.1a §5, W-47.1b §5, §5a, W-47.2
       '/payroll/settings/tds-deductor',
       '/payroll/settings/tds-rates',
       '/payroll/payees',
+      '/payroll/payees/bills',
+      '/payroll/payees/tds-deductions',
       '/payroll/payee-bills',
     ]);
     routes.forEach((r) => expect(r.element).toBeTruthy());
   });
 
-  it('D-64: /payroll/settings — the menu item path — redirects to the pay schedule screen', () => {
+  it('D-64: /payroll/settings — the menu item path — is the redirect that picks the landing tab by permission', () => {
     const settings = routes.find((r) => r.path === '/payroll/settings');
-    expect(settings.element.type).toBe(Navigate);
-    expect(settings.element.props).toEqual({ to: '/payroll/settings/pay-schedule', replace: true });
+    expect(settings.element).toBeTruthy();
+    expect(settings.element.props.children).toBeUndefined();
   });
 
   it('W-47 / Defect #10: /payroll/form-16 and /payroll/settings/form-16 redirect to /payroll/tax/form-16', () => {
@@ -71,10 +75,28 @@ describe('payroll module entry (W-45 §5, W-47.1a §5, W-47.1b §5, §5a, W-47.2
     expect(mainForm16.mountWith).toEqual(['/payroll/runs', '/payroll/dashboard', '/payroll/settings']);
   });
 
-  it('W-89: the quarterly TDS return is its own payroll screen, and the deductor is a settings page', () => {
+  it('W-89: the quarterly TDS return is its own payroll screen, and the deductor is a section of the TDS settings tab', () => {
     expect(routes.find((r) => r.path === '/payroll/tax/tds-return')).toBeTruthy();
-    const deductor = routes.find((r) => r.path === '/payroll/settings/tds-deductor');
+    const deductor = routes.find((r) => r.path === '/payroll/settings/tds/deductor');
     expect(deductor.element.props.children).toBeTruthy();
+  });
+
+  it('TDS settings: Salary TDS, Deductor and Consultant rates are one settings tab, each section at its own path', () => {
+    const paths = ['/payroll/settings/tds', '/payroll/settings/tds/deductor', '/payroll/settings/tds/rates'];
+    const elements = paths.map((p) => routes.find((r) => r.path === p).element);
+    elements.forEach((el) => expect(el.props.children).toBeTruthy());
+    // The same settings layout and the same tabbed TDS component on all three paths.
+    expect(new Set(elements.map((el) => el.type)).size).toBe(1);
+    expect(new Set(elements.map((el) => el.props.children.type)).size).toBe(1);
+  });
+
+  it('TDS settings: the old deductor and TDS rates paths redirect to their sections', () => {
+    const deductor = routes.find((r) => r.path === '/payroll/settings/tds-deductor');
+    expect(deductor.element.type).toBe(Navigate);
+    expect(deductor.element.props).toEqual({ to: '/payroll/settings/tds/deductor', replace: true });
+    const rates = routes.find((r) => r.path === '/payroll/settings/tds-rates');
+    expect(rates.element.type).toBe(Navigate);
+    expect(rates.element.props).toEqual({ to: '/payroll/settings/tds/rates', replace: true });
   });
 
   it('W-125.11: Form 131 is its own payroll screen next to Form 16, outside the settings layout', () => {
@@ -85,23 +107,18 @@ describe('payroll module entry (W-45 §5, W-47.1a §5, W-47.1b §5, §5a, W-47.2
     expect(form131.element.props.children).toBeUndefined();
   });
 
-  it('W-125.6: Payees is its own payroll screen, outside the settings layout', () => {
-    const payees = routes.find((r) => r.path === '/payroll/payees');
-    expect(payees).toBeTruthy();
-    expect(payees.element).toBeTruthy();
-    expect(payees.element.props.children).toBeUndefined();
+  it('Payees and bills: one payroll screen outside the settings layout, a path per tab', () => {
+    const paths = ['/payroll/payees', '/payroll/payees/bills', '/payroll/payees/tds-deductions'];
+    const elements = paths.map((p) => routes.find((r) => r.path === p).element);
+    elements.forEach((el) => expect(el.props.children).toBeUndefined());
+    expect(new Set(elements.map((el) => el.type)).size).toBe(1);
   });
 
-  it('W-125.7: Payee bills is its own payroll screen, outside the settings layout', () => {
-    const bills = routes.find((r) => r.path === '/payroll/payee-bills');
-    expect(bills).toBeTruthy();
-    expect(bills.element).toBeTruthy();
-    expect(bills.element.props.children).toBeUndefined();
-  });
-
-  it('W-125.5: TDS rates is a settings page inside the settings layout', () => {
-    const rates = routes.find((r) => r.path === '/payroll/settings/tds-rates');
-    expect(rates.element.props.children).toBeTruthy();
+  it('Payees and bills: the old Payee bills path redirects to the Bills tab and mounts with Payees and bills', () => {
+    const old = routes.find((r) => r.path === '/payroll/payee-bills');
+    expect(old.element.type).toBe(Navigate);
+    expect(old.element.props).toEqual({ to: '/payroll/payees/bills', replace: true });
+    expect(old.mountWith).toBe('/payroll/payees');
   });
 
   it('registers the payrun, tax, salary, and settings slices', () => {

@@ -62,7 +62,9 @@ class HelpLibraryTest {
                         "/hrms/exits/new",
                         "/me/exit",
                         // W-125.1: the new employment type form.
-                        "/org/employment-types/new");
+                        "/org/employment-types/new",
+                        // 2026-12-07: the Bills tab of Payees and bills.
+                        "/payroll/payees/bills");
         assertThat(library.all()).allSatisfy(a -> {
             assertThat(a.body().length()).isLessThanOrEqualTo(HelpLibrary.MAX_BODY);
             assertThat(a.roles()).isNotEmpty();

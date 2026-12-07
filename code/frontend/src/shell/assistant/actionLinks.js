@@ -52,14 +52,14 @@ const LINKS = {
     result.employeeId ? '/employees/' + encodeURIComponent(result.employeeId) : null,
   'core.letter.send': (result) =>
     result.employeeId ? '/employees/' + encodeURIComponent(result.employeeId) : null,
-  // W-125.5: the company's TDS values for the kind, on the settings screen.
-  'payroll.tds_payee_rate.set': listOnce('kind', '/payroll/settings/tds-rates'),
+  // W-125.5: the company's TDS values for the kind, under Payroll settings, TDS, Consultant rates.
+  'payroll.tds_payee_rate.set': listOnce('kind', '/payroll/settings/tds/rates'),
   // W-125.6: the outside payee the helper added, in the payees list (bank details are entered there).
   'payroll.payee.create': listOnce('name', '/payroll/payees'),
-  // W-125.7: the draft bill the helper saved, to approve on the payee bills screen (the helper never approves).
-  'payroll.payee_bill.draft': listOnce('payee', '/payroll/payee-bills'),
+  // W-125.7: the draft bill the helper saved, to approve on Payees and bills, Bills tab (the helper never approves).
+  'payroll.payee_bill.draft': listOnce('payee', '/payroll/payees/bills'),
   // W-125.9: the draft bill the helper made from approved timesheet hours, on the same screen.
-  'payroll.payee_bill.from_timesheet': listOnce('payee', '/payroll/payee-bills'),
+  'payroll.payee_bill.from_timesheet': listOnce('payee', '/payroll/payees/bills'),
 };
 
 /** The words of each link, kept next to its path so the card holds no action-specific text. */
@@ -90,7 +90,7 @@ const LABELS = {
   'payroll.bonus_payout.set': 'Open the employee (Salary tab, Variable pay)',
   'core.letter.issue': 'Open the employee (Documents tab)',
   'core.letter.send': 'Open the employee (Documents tab)',
-  'payroll.tds_payee_rate.set': 'Open TDS rates',
+  'payroll.tds_payee_rate.set': 'Open consultant TDS rates',
   'payroll.payee.create': 'Open payees',
   'payroll.payee_bill.draft': 'Open payee bills',
   'payroll.payee_bill.from_timesheet': 'Open payee bills',

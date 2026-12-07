@@ -82,5 +82,9 @@
   {
     "path": "/org/employment-types/new",
     "parent": "/org/employment-types"
+  },
+  {
+    "path": "/payroll/payees/bills",
+    "parent": "/payroll/payees"
   }
 ]

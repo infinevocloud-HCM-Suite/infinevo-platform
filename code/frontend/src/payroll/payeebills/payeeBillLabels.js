@@ -1,4 +1,4 @@
-/** Labels, option lists and words of Payroll → Payee bills (W-125.7). */
+/** Labels, option lists and words of Payroll → Payees and bills, Bills tab (W-125.7). */
 import { EMPTY, formatMoney } from '@shared/ui/format.js';
 import { fyForApi, fyOptions } from '../tax/financialYear.js';
 

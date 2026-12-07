@@ -51,7 +51,7 @@ public class PayeeBillDraftExecutor implements AiActionExecutor {
     static final String DESCRIPTION = "description";
 
     static final String AFTER = "The bill is saved as a draft: no TDS is fixed and nothing is paid. Approve it, mark it"
-            + " paid or cancel it on the screen Payroll, Payee bills.";
+            + " paid or cancel it on the screen Payroll, Payees and bills, Bills.";
 
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 
@@ -171,7 +171,7 @@ public class PayeeBillDraftExecutor implements AiActionExecutor {
         result.put("status", "Draft");
         result.put("tdsPreviewed", TdsRateText.rupees(saved.tdsAmount()));
         result.put("netPayable", TdsRateText.rupees(saved.netPayable()));
-        result.put("next", "Approve it on the screen Payroll, Payee bills.");
+        result.put("next", "Approve it on the screen Payroll, Payees and bills, Bills.");
         return result;
     }
 

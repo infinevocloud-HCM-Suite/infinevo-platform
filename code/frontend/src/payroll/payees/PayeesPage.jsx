@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, Card, Input, Select, Space, Table, Tag, Typography, theme } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useCan } from '@shell/screens';
-import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { LoadError } from '@shared/ui/LoadError.jsx';
 import { EMPTY, formatDate } from '@shared/ui/format.js';
 import { readError } from '../tax/apiError.js';
@@ -10,6 +9,7 @@ import { formatPercent } from '../settings/TdsRatesScreen.jsx';
 import { payeeService } from './payeeService.js';
 import { PayeeDrawer } from './PayeeDrawer.jsx';
 import { PanStatusTag } from './PanStatusTag.jsx';
+import { TabToolbar } from './TabToolbar.jsx';
 import {
   MANAGE_ACTION,
   PAN_STATUS_FILTER_OPTIONS,
@@ -21,7 +21,7 @@ import {
 const { Text } = Typography;
 
 /**
- * Payroll → Payees (W-125.6 §5): consultants, contractors and directors paid outside the salary pay run. A linked
+ * The Payees tab of Payroll → Payees and bills (W-125.6 §5; the page header is PayeesAndBillsPage's): consultants, contractors and directors paid outside the salary pay run. A linked
  * payee is a non-employee person whose name, PAN and bank are read from the employee record; an outside payee holds
  * its own. "New payee" and every write in the drawer need `payroll.payee.manage`.
  */
@@ -120,13 +120,12 @@ export function PayeesPage() {
   ];
 
   return (
-    <div className="saas-page-container" style={{ padding: token.paddingLG, maxWidth: 1200, margin: '0 auto' }}>
-      <PageHeader
-        title="Payees"
-        count={loading || loadError ? undefined : String(rows.length)}
-        subtitle="Consultants, contractors and directors paid outside the salary pay run, with their PAN, TDS rate and lower-deduction certificates."
+    <>
+      <TabToolbar
+        count={loading || loadError ? undefined : rows.length}
+        noun="payee"
         actions={
-          <Space wrap>
+          <>
             <Button icon={<ReloadOutlined />} onClick={load} loading={loading} className="btn-spring">
               Refresh
             </Button>
@@ -141,7 +140,7 @@ export function PayeesPage() {
                 New payee
               </Button>
             )}
-          </Space>
+          </>
         }
       />
 
@@ -206,7 +205,7 @@ export function PayeesPage() {
           load();
         }}
       />
-    </div>
+    </>
   );
 }
 

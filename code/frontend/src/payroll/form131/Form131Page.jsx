@@ -43,7 +43,7 @@ function DeductorNotSet({ canManage }) {
       description="The company's TAN, PAN and signatory go on every Form 131 statement."
       action={
         canManage && (
-          <Link to="/payroll/settings/tds-deductor">
+          <Link to="/payroll/settings/tds/deductor">
             <Button size="small">Deductor details</Button>
           </Link>
         )

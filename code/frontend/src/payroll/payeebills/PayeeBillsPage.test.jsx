@@ -184,11 +184,12 @@ describe('PayeeBillsPage (W-125.7)', () => {
     await waitFor(() => expect(payeeBillService.get).toHaveBeenCalledWith('b2'));
   });
 
-  it('the TDS deductions tab reads the ledger', async () => {
+  it('carries no page header or tabs of its own: Payees and bills holds them', async () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('INV-1')).toBeDefined());
-    fireEvent.click(screen.getByRole('tab', { name: 'TDS deductions' }));
-    await waitFor(() => expect(payeeBillService.deductions).toHaveBeenCalled());
+    expect(screen.queryAllByRole('heading')).toHaveLength(0);
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    expect(screen.getByTestId('tab-count').textContent).toBe('2 bills');
   });
 
   it('a failed read shows the error with Retry', async () => {

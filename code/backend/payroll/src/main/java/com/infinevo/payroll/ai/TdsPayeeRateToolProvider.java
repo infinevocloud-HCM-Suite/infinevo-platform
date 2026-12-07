@@ -50,7 +50,7 @@ public class TdsPayeeRateToolProvider implements AiToolProvider {
     static final String MANAGE = TdsPayeeRateController.MANAGE;
     static final List<String> READ_ANY_OF = List.of("payroll.settings.manage", "payroll.statutory_report.read");
 
-    static final String SCREEN = "Payroll, Settings, TDS rates";
+    static final String SCREEN = "Payroll, Payroll settings, TDS, Consultant rates";
     static final String NO_KIND = "No payment kind matches. The kinds are: ";
     static final int MAX_REASON = 500;
 

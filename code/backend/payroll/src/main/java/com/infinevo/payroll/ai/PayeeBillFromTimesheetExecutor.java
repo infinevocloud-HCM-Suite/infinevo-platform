@@ -52,7 +52,7 @@ public class PayeeBillFromTimesheetExecutor implements AiActionExecutor {
     static final String DESCRIPTION = "description";
 
     static final String AFTER = "The bill is saved as a draft from the approved timesheet hours: no TDS is fixed and"
-            + " nothing is paid. Approve it, mark it paid or cancel it on the screen Payroll, Payee bills.";
+            + " nothing is paid. Approve it, mark it paid or cancel it on the screen Payroll, Payees and bills, Bills.";
 
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 
@@ -160,7 +160,7 @@ public class PayeeBillFromTimesheetExecutor implements AiActionExecutor {
         result.put("amount", TdsRateText.rupees(saved.taxableAmount()));
         result.put("tdsPreviewed", TdsRateText.rupees(saved.tdsAmount()));
         result.put("netPayable", TdsRateText.rupees(saved.netPayable()));
-        result.put("next", "Approve it on the screen Payroll, Payee bills.");
+        result.put("next", "Approve it on the screen Payroll, Payees and bills, Bills.");
         return result;
     }
 

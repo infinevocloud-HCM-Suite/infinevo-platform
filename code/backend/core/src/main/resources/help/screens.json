@@ -48,14 +48,12 @@
   "payroll.dashboard": "Payroll dashboard",
   "payroll.deductions": "Deductions",
   "payroll.form_131": "Form 131 TDS statement",
-  "payroll.payee_bills": "Payee bills",
-  "payroll.payees": "Payees",
+  "payroll.payees": "Payees and bills",
   "payroll.prior_payroll": "Prior payroll",
   "payroll.proofs": "Proof of investment",
   "payroll.runs": "Payroll runs",
   "payroll.settings": "Payroll settings",
   "payroll.settlements": "Final settlements",
   "payroll.tax_recalc_failures": "Tax recalculation failures",
-  "payroll.tds_rates": "TDS rates for consultants and contractors",
   "payroll.tds_return": "Quarterly TDS return"
 }

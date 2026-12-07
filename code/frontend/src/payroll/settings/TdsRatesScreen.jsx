@@ -183,7 +183,7 @@ function HistoryChanges({ entry }) {
 HistoryChanges.propTypes = { entry: PropTypes.object.isRequired };
 
 /**
- * Payroll › Settings › TDS rates (W-125.5): per payment kind, the company's TDS rate, thresholds and no-PAN rate
+ * Payroll › Settings › TDS › Consultant rates (W-125.5): per payment kind, the company's TDS rate, thresholds and no-PAN rate
  * beside the legal suggestion. A rate below or a threshold above the suggestion warns and needs a reason; every save
  * and reset is in the history.
  */
@@ -295,15 +295,19 @@ export function TdsRatesScreen() {
   };
 
   const columns = [
-    { title: 'Payment kind', key: 'name', render: (_, row) => <KindCell row={row} /> },
+    { title: 'Payment kind', key: 'name', width: 260, render: (_, row) => <KindCell row={row} /> },
     ...FIELDS.map((f) => ({
       title: f.label,
       key: f.key,
+      width: 130,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (_, row) => <ValueCell row={row} field={f} />,
     })),
     {
       title: 'Source',
       key: 'source',
+      width: 150,
       render: (_, row) => (
         <Space direction="vertical" size={4}>
           <Tag color={row.source === 'COMPANY' ? 'blue' : 'default'}>
@@ -326,8 +330,9 @@ export function TdsRatesScreen() {
       title: 'Actions',
       key: 'actions',
       align: 'right',
+      fixed: 'right',
       render: (_, row) => (
-        <Space>
+        <Space wrap={false}>
           {canManage && (
             <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(row)} data-testid={`edit-${row.kind_code}`}>
               Edit
@@ -367,14 +372,15 @@ export function TdsRatesScreen() {
       title={
         <Space>
           <AuditOutlined style={{ color: token.colorPrimary }} />
-          <span>TDS rates</span>
+          <span>Consultant rates</span>
         </Space>
       }
     >
       <Text type="secondary" style={{ display: 'block', marginBottom: 16 }}>
         The TDS rate and thresholds for payments to consultants and contractors, per payment kind. The app suggests the
         legal figure; the company may set its own. A rate below the suggestion or a threshold above it needs a reason,
-        and every change is kept in the history. Salary TDS is not set here.
+        and every change is kept in the history. Salary TDS is not set here: it is worked out from each employee&apos;s tax
+        declaration and switched on or off under Salary TDS.
       </Text>
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
       <Table
@@ -383,7 +389,7 @@ export function TdsRatesScreen() {
         dataSource={rows}
         pagination={false}
         size="middle"
-        scroll={{ x: true }}
+        scroll={{ x: 'max-content' }}
         data-testid="tds-rates-table"
       />
 

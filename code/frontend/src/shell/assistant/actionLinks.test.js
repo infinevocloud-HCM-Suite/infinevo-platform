@@ -102,10 +102,10 @@ describe('actionLinks', () => {
     }
   });
 
-  it('W-125.5: a set TDS rate opens the TDS rates screen', () => {
-    expect(linkFor('payroll.tds_payee_rate.set', { kind: 'PROFESSIONAL_FEES' })).toBe('/payroll/settings/tds-rates');
+  it('W-125.5: a set TDS rate opens Consultant rates under Payroll settings, TDS', () => {
+    expect(linkFor('payroll.tds_payee_rate.set', { kind: 'PROFESSIONAL_FEES' })).toBe('/payroll/settings/tds/rates');
     expect(linkFor('payroll.tds_payee_rate.set', {})).toBeNull();
-    expect(linkLabelFor('payroll.tds_payee_rate.set')).toBe('Open TDS rates');
+    expect(linkLabelFor('payroll.tds_payee_rate.set')).toBe('Open consultant TDS rates');
   });
 
   it('W-125.6: an added payee opens the payees list', () => {
@@ -115,14 +115,14 @@ describe('actionLinks', () => {
   });
 
   it('W-125.7: a drafted payee bill opens the payee bills screen', () => {
-    expect(linkFor('payroll.payee_bill.draft', { payee: 'Meera Iyer', status: 'Draft' })).toBe('/payroll/payee-bills');
+    expect(linkFor('payroll.payee_bill.draft', { payee: 'Meera Iyer', status: 'Draft' })).toBe('/payroll/payees/bills');
     expect(linkFor('payroll.payee_bill.draft', {})).toBeNull();
     expect(linkLabelFor('payroll.payee_bill.draft')).toBe('Open payee bills');
   });
 
   it('W-125.9: a bill made from timesheet hours opens the payee bills screen', () => {
     expect(linkFor('payroll.payee_bill.from_timesheet', { payee: 'Meera Iyer', status: 'Draft' })).toBe(
-      '/payroll/payee-bills'
+      '/payroll/payees/bills'
     );
     expect(linkFor('payroll.payee_bill.from_timesheet', {})).toBeNull();
     expect(linkLabelFor('payroll.payee_bill.from_timesheet')).toBe('Open payee bills');

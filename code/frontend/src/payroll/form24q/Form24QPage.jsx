@@ -386,7 +386,7 @@ export function Form24QPage() {
             }
             action={
               canManage && (
-                <Link to="/payroll/settings/tds-deductor">
+                <Link to="/payroll/settings/tds/deductor">
                   <Button size="small">Deductor details</Button>
                 </Link>
               )

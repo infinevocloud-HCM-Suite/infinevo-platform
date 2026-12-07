@@ -36,7 +36,7 @@ describe('TdsScreen (D-141)', () => {
     await waitFor(() => expect(switchEl()).toBeTruthy());
     expect(statutoryService.get).toHaveBeenCalledWith('tds');
     expect(isOn()).toBe(false);
-    expect(screen.getByText('TDS')).toBeDefined();
+    expect(screen.getByText('Salary TDS')).toBeDefined();
     expect(screen.getByText('Deduct TDS in pay runs')).toBeDefined();
     expect(screen.queryByText('Not set yet, TDS is deducted by default')).toBeNull();
   });

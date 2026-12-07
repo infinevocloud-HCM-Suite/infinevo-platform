@@ -57,7 +57,7 @@ public class PayeeTimesheetBillToolProvider implements AiToolProvider {
     static final String READ = PayeeBillController.READ;
     static final String MANAGE = PayeeBillController.MANAGE;
 
-    static final String SCREEN = "Payroll, Payee bills, New bill, From timesheet";
+    static final String SCREEN = "Payroll, Payees and bills, Bills, New bill, From timesheet";
     static final int MAX_TEXT = 200;
 
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
@@ -248,7 +248,7 @@ public class PayeeTimesheetBillToolProvider implements AiToolProvider {
             return "Proposes a draft bill for a consultant payee from the approved timesheet hours of a month, times"
                     + " the payee's hourly or daily rate. Nothing is saved: the user sees a card with the hours, rate,"
                     + " amount, GST and the TDS it would get, and must press Confirm, which saves a draft only."
-                    + " Approving, marking paid and cancelling are done on the screen Payroll, Payee bills, never"
+                    + " Approving, marking paid and cancelling are done on the screen Payroll, Payees and bills, Bills, never"
                     + " here.";
         }
 

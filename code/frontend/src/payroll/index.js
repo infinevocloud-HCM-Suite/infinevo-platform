@@ -31,8 +31,11 @@ const EsiScreen = lazy(() =>
 const ProfessionalTaxScreen = lazy(() =>
   import('./settings/ProfessionalTaxScreen.jsx').then((m) => ({ default: m.ProfessionalTaxScreen }))
 );
-const TdsScreen = lazy(() =>
-  import('./settings/TdsScreen.jsx').then((m) => ({ default: m.TdsScreen }))
+const SettingsIndexRedirect = lazy(() =>
+  import('./settings/SettingsLayout.jsx').then((m) => ({ default: m.SettingsIndexRedirect }))
+);
+const TdsSettingsTabs = lazy(() =>
+  import('./settings/TdsSettingsTabs.jsx').then((m) => ({ default: m.TdsSettingsTabs }))
 );
 const FbpPlanScreen = lazy(() =>
   import('./settings/FbpPlanScreen.jsx').then((m) => ({ default: m.FbpPlanScreen }))
@@ -68,17 +71,8 @@ const ProofQueuePage = lazy(() =>
 const TaxRecalcFailuresPage = lazy(() =>
   import('./tax/TaxRecalcFailuresPage.jsx').then((m) => ({ default: m.TaxRecalcFailuresPage }))
 );
-const TdsDeductorSettings = lazy(() =>
-  import('./settings/TdsDeductorSettings.jsx').then((m) => ({ default: m.TdsDeductorSettings }))
-);
-const TdsRatesScreen = lazy(() =>
-  import('./settings/TdsRatesScreen.jsx').then((m) => ({ default: m.TdsRatesScreen }))
-);
-const PayeesPage = lazy(() =>
-  import('./payees/PayeesPage.jsx').then((m) => ({ default: m.PayeesPage }))
-);
-const PayeeBillsPage = lazy(() =>
-  import('./payeebills/PayeeBillsPage.jsx').then((m) => ({ default: m.PayeeBillsPage }))
+const PayeesAndBillsPage = lazy(() =>
+  import('./payees/PayeesAndBillsPage.jsx').then((m) => ({ default: m.PayeesAndBillsPage }))
 );
 const Form24QPage = lazy(() =>
   import('./form24q/Form24QPage.jsx').then((m) => ({ default: m.Form24QPage }))
@@ -137,11 +131,9 @@ export const routes = [
   { path: '/payroll/settlements', element: React.createElement(SettlementList) },
   { path: '/payroll/settlements/new', element: React.createElement(SettlementStart) },
   { path: '/payroll/settlements/:id', element: React.createElement(SettlementPage) },
-  // D-64: the menu item's path; the settings screens sit beneath it and open on the pay schedule.
-  {
-    path: '/payroll/settings',
-    element: React.createElement(Navigate, { to: '/payroll/settings/pay-schedule', replace: true }),
-  },
+  // D-64: the menu item's path; the settings screens sit beneath it and open on the pay schedule, or for HR
+  // (payroll.tds_rate.manage without payroll.settings.manage) on TDS → Consultant rates.
+  { path: '/payroll/settings', element: React.createElement(SettingsIndexRedirect) },
   {
     path: '/payroll/settings/pay-schedule',
     element: React.createElement(SettingsLayout, null, React.createElement(PayScheduleScreen)),
@@ -158,9 +150,18 @@ export const routes = [
     path: '/payroll/settings/professional-tax',
     element: React.createElement(SettingsLayout, null, React.createElement(ProfessionalTaxScreen)),
   },
+  // TDS: Salary TDS, the deductor (W-89) and the consultant rates (W-125.5) as inner tabs, each at its own path.
   {
     path: '/payroll/settings/tds',
-    element: React.createElement(SettingsLayout, null, React.createElement(TdsScreen)),
+    element: React.createElement(SettingsLayout, null, React.createElement(TdsSettingsTabs)),
+  },
+  {
+    path: '/payroll/settings/tds/deductor',
+    element: React.createElement(SettingsLayout, null, React.createElement(TdsSettingsTabs)),
+  },
+  {
+    path: '/payroll/settings/tds/rates',
+    element: React.createElement(SettingsLayout, null, React.createElement(TdsSettingsTabs)),
   },
   {
     path: '/payroll/settings/final-settlement',
@@ -226,19 +227,26 @@ export const routes = [
     path: '/payroll/tax/tds-return',
     element: React.createElement(Form24QPage),
   },
+  // The old TDS deductor and TDS rates settings pages, now sections of the TDS tab; bookmarks still land.
   {
     path: '/payroll/settings/tds-deductor',
-    element: React.createElement(SettingsLayout, null, React.createElement(TdsDeductorSettings)),
+    element: React.createElement(Navigate, { to: '/payroll/settings/tds/deductor', replace: true }),
   },
   {
-    // W-125.5: mounted by its own menu item `payroll.tds_rates`, so HR (without payroll.settings.manage) reaches it.
     path: '/payroll/settings/tds-rates',
-    element: React.createElement(SettingsLayout, null, React.createElement(TdsRatesScreen)),
+    element: React.createElement(Navigate, { to: '/payroll/settings/tds/rates', replace: true }),
   },
-  // W-125.6: consultants, contractors and directors paid outside the pay run; menu item `payroll.payees`.
-  { path: '/payroll/payees', element: React.createElement(PayeesPage) },
-  // W-125.7: payee bills with TDS and the deduction ledger; menu item `payroll.payee_bills`.
-  { path: '/payroll/payee-bills', element: React.createElement(PayeeBillsPage) },
+  // Payees and bills, menu item `payroll.payees`: the payees (W-125.6), their bills (W-125.7) and the TDS deductions,
+  // one tab per path.
+  { path: '/payroll/payees', element: React.createElement(PayeesAndBillsPage) },
+  { path: '/payroll/payees/bills', element: React.createElement(PayeesAndBillsPage) },
+  { path: '/payroll/payees/tds-deductions', element: React.createElement(PayeesAndBillsPage) },
+  // The old Payee bills page, now the Bills tab; mounted with Payees and bills.
+  {
+    path: '/payroll/payee-bills',
+    element: React.createElement(Navigate, { to: '/payroll/payees/bills', replace: true }),
+    mountWith: '/payroll/payees',
+  },
 ];
 
 export const reducers = {

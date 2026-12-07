@@ -66,7 +66,7 @@ public class PayeeBillToolProvider implements AiToolProvider {
     static final String READ = PayeeBillController.READ;
     static final String MANAGE = PayeeBillController.MANAGE;
 
-    static final String SCREEN = "Payroll, Payee bills";
+    static final String SCREEN = "Payroll, Payees and bills, Bills";
     static final int MAX_BILLS = 5;
     static final int MAX_MATCHES = 10;
     static final int MAX_TEXT = 200;

@@ -109,7 +109,7 @@ export function TdsDeductorSettings() {
       title={
         <Space>
           <AuditOutlined style={{ color: token.colorPrimary }} />
-          <span>TDS deductor</span>
+          <span>Deductor</span>
         </Space>
       }
       extra={

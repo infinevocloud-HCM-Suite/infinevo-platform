@@ -92,7 +92,7 @@ describe('Form131Page (W-125.11)', () => {
     renderPage();
     const alert = await screen.findByTestId('form131-deductor-not-set');
     expect(alert.textContent).toContain('Set the TDS deductor first');
-    expect(alert.querySelector('a').getAttribute('href')).toBe('/payroll/settings/tds-deductor');
+    expect(alert.querySelector('a').getAttribute('href')).toBe('/payroll/settings/tds/deductor');
   });
 
   it('leaves the deductor link out for a role that cannot manage tax settings', async () => {

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Card, Dropdown, Select, Space, Table, Tabs, Tag, Typography, theme } from 'antd';
+import { Button, Card, Dropdown, Select, Space, Table, Tag, Typography, theme } from 'antd';
 import { DownOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useCan } from '@shell/screens';
-import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { LoadError } from '@shared/ui/LoadError.jsx';
 import { EMPTY, formatDate, formatMoney } from '@shared/ui/format.js';
 import { readError } from '../tax/apiError.js';
@@ -11,14 +10,15 @@ import { payeeBillService } from './payeeBillService.js';
 import { BillStatusTag, PayeeBillDrawer } from './PayeeBillDrawer.jsx';
 import { OpeningEntryDrawer } from './OpeningEntryDrawer.jsx';
 import { TimesheetBillDrawer } from './TimesheetBillDrawer.jsx';
-import { TdsDeductionsTab } from './TdsDeductionsTab.jsx';
+import { TabToolbar } from '../payees/TabToolbar.jsx';
 import { MANAGE_ACTION, QUARTER_OPTIONS, SOURCE_LABELS, STATUS_FILTER_OPTIONS, yearOptions } from './payeeBillLabels.js';
 
 const { Text } = Typography;
 
 /**
- * Payroll → Payee bills (W-125.7 §5): bills of consultants, contractors and directors paid outside the pay run, with
- * the TDS worked out on each, and the TDS deductions tab (the ledger by quarter). "New bill" needs
+ * The Bills tab of Payroll → Payees and bills (W-125.7 §5; the page header and the TDS deductions tab are
+ * PayeesAndBillsPage's): bills of consultants, contractors and directors paid outside the pay run, with the TDS
+ * worked out on each. "New bill" needs
  * `payroll.payee_bill.manage`; reading needs `payroll.payee.read`, which HR holds too. The New bill menu offers Fixed
  * fee, From timesheet (W-125.9) and Opening entry. From timesheet stays until the hours endpoint answers 409
  * "Timesheets are not available" (a build without HRMS); after that the drawer has said so and the entry is hidden.
@@ -28,7 +28,6 @@ export function PayeeBillsPage() {
   const canManage = useCan(MANAGE_ACTION);
 
   const years = yearOptions();
-  const [tab, setTab] = useState('bills');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -151,8 +150,26 @@ export function PayeeBillsPage() {
     },
   };
 
-  const billsTab = (
+  return (
     <>
+      <TabToolbar
+        count={loading || loadError ? undefined : rows.length}
+        noun="bill"
+        actions={
+          <>
+            <Button icon={<ReloadOutlined />} onClick={load} loading={loading} className="btn-spring">
+              Refresh
+            </Button>
+            {canManage && (
+              <Dropdown menu={newBillMenu} trigger={['click']}>
+                <Button type="primary" icon={<PlusOutlined />} className="btn-spring" data-testid="btn-new-bill">
+                  New bill <DownOutlined />
+                </Button>
+              </Dropdown>
+            )}
+          </>
+        }
+      />
       <Card variant="borderless" style={{ marginBottom: token.margin }}>
         <Space wrap>
           <Select
@@ -212,41 +229,6 @@ export function PayeeBillsPage() {
           />
         </Card>
       )}
-    </>
-  );
-
-  return (
-    <div className="saas-page-container" style={{ padding: token.paddingLG, maxWidth: 1280, margin: '0 auto' }}>
-      <PageHeader
-        title="Payee bills"
-        count={tab !== 'bills' || loading || loadError ? undefined : String(rows.length)}
-        subtitle="Bills of consultants, contractors and directors paid outside the salary pay run, with the TDS worked out on each."
-        actions={
-          <Space wrap>
-            {tab === 'bills' && (
-              <Button icon={<ReloadOutlined />} onClick={load} loading={loading} className="btn-spring">
-                Refresh
-              </Button>
-            )}
-            {canManage && (
-              <Dropdown menu={newBillMenu} trigger={['click']}>
-                <Button type="primary" icon={<PlusOutlined />} className="btn-spring" data-testid="btn-new-bill">
-                  New bill <DownOutlined />
-                </Button>
-              </Dropdown>
-            )}
-          </Space>
-        }
-      />
-
-      <Tabs
-        activeKey={tab}
-        onChange={setTab}
-        items={[
-          { key: 'bills', label: 'Bills', children: billsTab },
-          { key: 'deductions', label: 'TDS deductions', children: <TdsDeductionsTab /> },
-        ]}
-      />
 
       <PayeeBillDrawer
         open={drawer.open}
@@ -268,7 +250,7 @@ export function PayeeBillsPage() {
           load();
         }}
       />
-    </div>
+    </>
   );
 }
 
