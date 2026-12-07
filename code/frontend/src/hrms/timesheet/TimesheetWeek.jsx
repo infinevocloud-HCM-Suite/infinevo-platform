@@ -391,10 +391,10 @@ function WeekGrid({ weekStart }) {
       successMsg('Draft deleted');
     }, 'Could not delete the draft');
 
-  const handleAddRow = () => {
-    if (!addProject || !addTask) return;
+  const handleAddRow = (projectId, taskId) => {
+    if (!projectId || !taskId) return;
     // A task may be added again: legacy HRMS kept a row per piece of work, each with its own description.
-    setRows((current) => [...current, emptyRow(addProject, addTask, current)]);
+    setRows((current) => [...current, emptyRow(projectId, taskId, current)]);
     setAddTask(null);
   };
 
@@ -426,7 +426,12 @@ function WeekGrid({ weekStart }) {
     : projects
   ).map((p) => ({ value: p.id, label: p.name || projectName(p.id) }));
   const currentEmployeeId = currentEmployee?.id || timesheet?.employee_id || null;
-  const projectTasks = tasksByProject[addProject] || [];
+  // Pre-select: the first project and its first task are chosen until the employee picks others, so the
+  // pickers never look empty or switched off and "Add row" works with one click.
+  const selectedProject = addableProjects.some((o) => o.value === addProject)
+    ? addProject
+    : addableProjects[0]?.value ?? null;
+  const projectTasks = tasksByProject[selectedProject] || [];
   const addableTasks = projectTasks
     .filter((t) => {
       if (!currentEmployeeId) return true;
@@ -437,6 +442,7 @@ function WeekGrid({ weekStart }) {
       value: t.id,
       label: t.title,
     }));
+  const selectedTask = addableTasks.some((o) => o.value === addTask) ? addTask : addableTasks[0]?.value ?? null;
 
   const dayColumns = dates.map((date) => {
     const isWeekend = dayjs(date).day() === 0 || dayjs(date).day() === 6;
@@ -707,30 +713,46 @@ function WeekGrid({ weekStart }) {
 
         {anyEditable && (
           <Space wrap style={{ marginTop: 16 }}>
+            <Text strong>Project</Text>
             <Select
               aria-label="Project"
-              placeholder="Project"
-              style={{ width: 220 }}
-              value={addProject}
+              placeholder={addableProjects.length ? 'Choose a project' : 'No project assigned'}
+              style={{ width: 260 }}
+              value={selectedProject}
               options={addableProjects}
+              notFoundContent="You are not on any project yet. Ask your manager to add you."
               onChange={(value) => {
                 setAddProject(value);
                 setAddTask(null);
               }}
             />
+            <Text strong>Task</Text>
             <Select
               aria-label="Task"
-              placeholder="Task"
-              style={{ width: 220 }}
-              value={addTask}
+              placeholder={selectedProject ? 'Choose a task' : 'Choose a project first'}
+              style={{ width: 260 }}
+              value={selectedTask}
               options={addableTasks}
-              disabled={!addProject}
+              notFoundContent="This project has no task you can log time on."
               onChange={setAddTask}
             />
-            <Button icon={<PlusOutlined />} onClick={handleAddRow} disabled={!addProject || !addTask}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => handleAddRow(selectedProject, selectedTask)}
+              disabled={!selectedProject || !selectedTask}
+            >
               Add row
             </Button>
           </Space>
+        )}
+        {anyEditable && !addableProjects.length && (
+          <Alert
+            style={{ marginTop: 12 }}
+            type="info"
+            showIcon
+            message="You are not on any project yet, so there is nothing to log time against. Ask your manager to add you to a project."
+          />
         )}
 
         {anyEditable && (

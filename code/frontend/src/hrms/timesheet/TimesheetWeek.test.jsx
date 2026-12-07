@@ -248,6 +248,29 @@ describe('TimesheetWeek (W-48.2 §7)', () => {
     expect(timesheetService.week).not.toHaveBeenCalledWith('2026-10-04');
   }, 60000);
 
+  it('pre-selects the first project and task, so Add row works with one click', async () => {
+    timesheetService.week.mockResolvedValue(null);
+    renderAt(WEEK);
+
+    expect(await screen.findByTestId('week-status')).toHaveProperty('textContent', 'Not started');
+    const add = screen.getByRole('button', { name: /add row/i });
+    await waitFor(() => expect(add.disabled).toBe(false));
+    expect(screen.getByTitle('Apollo')).toBeDefined();
+    expect(screen.getByTitle('Build')).toBeDefined();
+
+    fireEvent.click(add);
+    expect(await screen.findByRole('spinbutton', { name: `Hours Apollo Build ${WEEK}` })).toBeDefined();
+  }, 60000);
+
+  it('says so when the employee is on no project', async () => {
+    timesheetService.week.mockResolvedValue(null);
+    timesheetService.myProjects.mockResolvedValue([]);
+    renderAt(WEEK);
+
+    expect(await screen.findByText(/you are not on any project yet, so there is nothing to log time against/i)).toBeDefined();
+    expect(screen.getByRole('button', { name: /add row/i }).disabled).toBe(true);
+  }, 60000);
+
   it('filters task dropdown by logged-in employee assignee (D-136)', async () => {
     timesheetService.week.mockResolvedValue(null);
     timesheetService.myProfile.mockResolvedValue({ id: 'emp-1', employeeNumber: 'P074' });
