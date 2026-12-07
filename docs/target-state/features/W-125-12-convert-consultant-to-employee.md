@@ -5,7 +5,7 @@
 | **Feature ID** | W-125.12 |
 | **Owner** | |
 | **Apps touched** | core backend (`employee`, `leave`, `ai/action`), migration (core), frontend (`src/core/employee`) |
-| **Status** | Ready |
+| **Status** | Not needed — founder, 2026-12-06. Do not build |
 | **Approved by** | Founder, in chat 2026-12-05 |
 | **Depends on** | W-125.1 (type master, nature, `EmploymentNatureQuery`). W-125.13 (payroll) depends on this |
 | **Build order** | Not in `docs/target-state/09-build-order.md`; W-125 is new (founder, 2026-12-05) |

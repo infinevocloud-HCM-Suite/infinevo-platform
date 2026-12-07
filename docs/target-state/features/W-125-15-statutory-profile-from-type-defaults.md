@@ -5,7 +5,7 @@
 | **Feature ID** | W-125.15 |
 | **Owner** | |
 | **Apps touched** | payroll backend (statutory profile), frontend (statutory profile and salary setup drawers), help article |
-| **Status** | Ready |
+| **Status** | Not needed — founder, 2026-12-06. Do not build |
 | **Approved by** | Founder, in chat 2026-12-05 |
 | **Depends on** | W-125.14 (statutory defaults per employment type, core) |
 | **Build order** | W-125 is new (founder, 2026-12-05) and is not in `docs/target-state/09-build-order.md` |

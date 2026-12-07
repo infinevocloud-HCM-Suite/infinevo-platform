@@ -5,7 +5,7 @@
 | **Feature ID** | W-125.14 |
 | **Owner** | |
 | **Apps touched** | core backend (`org`), migration (core), frontend (`src/core/org`) |
-| **Status** | Ready |
+| **Status** | Not needed — founder, 2026-12-06. Do not build |
 | **Approved by** | Founder, in chat 2026-12-05 |
 | **Depends on** | W-125.1 (the type master and its screen). W-125.15 (payroll uses the defaults) depends on this |
 | **Build order** | Not in `docs/target-state/09-build-order.md`; W-125 is new (founder, 2026-12-05) |

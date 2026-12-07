@@ -5,7 +5,7 @@
 | **Feature ID** | W-125.13 |
 | **Owner** | |
 | **Apps touched** | payroll backend (listeners, payee close and reopen, salary start date, pay run days, tax projection, gratuity and leave encashment service start), frontend (Salary tab note), help article |
-| **Status** | Ready |
+| **Status** | Not needed — founder, 2026-12-06. Do not build |
 | **Approved by** | Founder, in chat 2026-12-05 |
 | **Depends on** | W-125.12 (core conversion and its event), W-125.6 (payees), W-125.3 (skip rule); W-125.15 for the statutory step (§2 row 4) |
 | **Build order** | W-125 is new (founder, 2026-12-05) and is not in `docs/target-state/09-build-order.md` |

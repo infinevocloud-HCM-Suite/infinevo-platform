@@ -12,7 +12,7 @@
 - Payroll → Settings → TDS rates (.5), Payroll → Payees (.6), Payroll → Payee bills with TDS ledger (.7), bill from approved timesheet hours through the core `ApprovedTimesheetHours` port (.8, .9).
 - Form 140 on the Quarterly TDS return screen, challans per form (.10); Payroll → Tax → Form 131 (.11). Flyway V305, V305.1, V306–V308.
 - Open (low): PAN status read per row in TDS history; `decideReleased` skips the nature check; camelCase `noPanFloor`/`amountToDeduct`; "From timesheet" visible without HRMS.
-- Next: `W-125.2` (leave by type), then `.14`, `.15`, `.12`, `.13`. Flyway V309 unused; V310–V311 reserved.
+- Next: `W-125.2` (leave by type), the last W-125 part. `.12`–`.15` not needed (founder 2026-12-06); Flyway V309–V311 freed.
 
 ## 2026-12-05 — W-125.1 Employment type master on `main` (`5768b923`)
 
