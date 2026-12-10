@@ -104,8 +104,8 @@ jobs:
           match() { [ "$all" = "1" ] && return 0; echo "$changed" | grep -qE "$1"; }
 
           match '^(code/backend/|pom\.xml$|code/pom\.xml$)'     && b=true || b=false
-          # A backend navigation catalogue change must run navLabels.test.js (D-10).
-          match '^code/frontend/|^code/backend/[a-z]+/src/main/java/com/infinevo/[a-z]+/navigation/' && f=true || f=false
+          # A backend navigation catalogue change must run navLabels.test.js (D-10), and a ci.yml change must re-verify frontend.
+          match '^code/frontend/|^code/backend/[a-z]+/src/main/java/com/infinevo/[a-z]+/navigation/|^\.github/workflows/ci\.yml$' && f=true || f=false
           # ci.yml is in the list because the image thresholds live in this file: a
           # change to them must build and measure the images, not skip the job.
           match '^(code/|infra/docker/|\.github/workflows/ci\.yml$)' && i=true || i=false
@@ -174,7 +174,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: scope
     if: needs.scope.outputs.frontend == 'true'
-    timeout-minutes: 10   # warm run is ~50s
+    timeout-minutes: 15   # 322+ test files take ~9-10m on ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
