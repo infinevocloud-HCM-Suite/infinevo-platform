@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { configure, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ReviewPage, REVIEW_STATUSES } from './ReviewPage.jsx';
 import { reviewService } from './reviewService.js';
 import { useCan } from '@shell/screens';
@@ -31,10 +31,18 @@ function grant(...actions) {
   useCan.mockImplementation((a) => actions.includes(a));
 }
 
-function renderPage() {
+function DetailSpy() {
+  const location = useLocation();
+  return <div data-testid="detail-from">{location.state?.from || ''}</div>;
+}
+
+function renderPage(initialEntry = '/hrms/timesheet-review') {
   return render(
-    <MemoryRouter>
-      <ReviewPage />
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <Routes>
+        <Route path="/hrms/timesheet-review" element={<ReviewPage />} />
+        <Route path="/hrms/timesheet-review/:id" element={<DetailSpy />} />
+      </Routes>
     </MemoryRouter>
   );
 }
@@ -89,6 +97,53 @@ describe('ReviewPage (W-48.3 §7)', () => {
     fireEvent.click(screen.getByTitle('2'));
     await waitFor(() =>
       expect(reviewService.all.mock.calls.some(([f]) => f.page === 1 && f.size === 20)).toBe(true)
+    );
+  }, 60000);
+
+  it('D-163: My projects shows Project and Employee filters and sends both', async () => {
+    grant('hrms.timesheet.approve', 'hrms.timesheet.read_team');
+    renderPage();
+    expect(await screen.findByText('Person 0')).toBeTruthy();
+
+    const projectSelect = screen.getByRole('combobox', { name: 'Project' });
+    fireEvent.mouseDown(projectSelect);
+    await waitFor(() => expect(document.querySelector('.ant-select-item-option[title="Apollo"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('.ant-select-item-option[title="Apollo"]'));
+    await waitFor(() =>
+      expect(reviewService.managed.mock.calls.some(([f]) => f.projectId === 'p-1')).toBe(true)
+    );
+
+    const employeeSelect = screen.getByRole('combobox', { name: 'Employee' });
+    fireEvent.mouseDown(employeeSelect);
+    await waitFor(() => expect(document.querySelector('.ant-select-item-option[title="Person 1"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('.ant-select-item-option[title="Person 1"]'));
+    await waitFor(() =>
+      expect(
+        reviewService.managed.mock.calls.some(([f]) => f.projectId === 'p-1' && f.employeeId === 'e-1')
+      ).toBe(true)
+    );
+  }, 60000);
+
+  it('D-162: restores filters from URL query and passes current list URL to timesheet detail', async () => {
+    grant('hrms.timesheet.approve', 'hrms.timesheet.read_team');
+    renderPage('/hrms/timesheet-review?status=APPROVED&projectId=p-1&employeeId=e-1&page=2&range=none');
+
+    await waitFor(() =>
+      expect(reviewService.managed).toHaveBeenCalledWith({
+        from: undefined,
+        to: undefined,
+        status: 'APPROVED',
+        projectId: 'p-1',
+        employeeId: 'e-1',
+        page: 1,
+        size: 20,
+      })
+    );
+
+    fireEvent.click(await screen.findByText('Person 0'));
+    const from = await screen.findByTestId('detail-from');
+    expect(from.textContent).toBe(
+      '/hrms/timesheet-review?status=APPROVED&projectId=p-1&employeeId=e-1&page=2&range=none'
     );
   }, 60000);
 });

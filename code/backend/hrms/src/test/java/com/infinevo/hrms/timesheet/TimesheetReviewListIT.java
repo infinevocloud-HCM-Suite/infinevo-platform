@@ -131,6 +131,25 @@ class TimesheetReviewListIT extends TimesheetReviewSupport {
     }
 
     @Test
+    @DisplayName("managed with employeeId narrows to that employee on managed projects without leaking others")
+    void managedEmployeeFilter() throws Exception {
+        asM2(BASE + "/managed?employeeId=" + empB)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total_elements").value(1))
+                .andExpect(jsonPath("$.data.content[*].employee_id").value(contains(empB.toString())))
+                .andExpect(
+                        jsonPath("$.data.content[*].projects[*].project_id").value(everyItem(is(projectB.toString()))));
+        asM2(BASE + "/managed?projectId=" + projectB + "&employeeId=" + empA)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total_elements").value(3))
+                .andExpect(jsonPath("$.data.content[*].employee_id").value(everyItem(is(empA.toString()))));
+        asM1(BASE + "/managed?employeeId=" + empB)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total_elements").value(0))
+                .andExpect(jsonPath("$.data.content", hasSize(0)));
+    }
+
+    @Test
     @DisplayName("A manager of no project gets an empty page, not an error")
     void managerOfNothingGetsAnEmptyPage() throws Exception {
         UUID other = UUID.randomUUID();

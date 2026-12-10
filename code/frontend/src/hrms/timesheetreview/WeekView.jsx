@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Card, Collapse, Descriptions, Space, Spin, Table, Tag, Typography, theme } from 'antd';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { reviewService } from './reviewService.js';
 import { STATUS_COLOR, STATUS_LABEL, formatHundredths } from '../timesheet/weekGrid.js';
@@ -11,9 +11,16 @@ import { formatDate, statusLabel } from '@shared/ui/format.js';
 export function WeekView() {
   const { token } = theme.useToken();
   const { id } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const [sheet, setSheet] = useState(null);
   const [error, setError] = useState(null);
+
+  // D-162: return to the filtered review list URL passed from ReviewPage, falling back safely.
+  const backTo =
+    typeof location.state?.from === 'string' && location.state.from.startsWith('/hrms/timesheet-review')
+      ? location.state.from
+      : '/hrms/timesheet-review';
 
   useEffect(() => {
     let live = true;
@@ -40,8 +47,8 @@ export function WeekView() {
       <Card className="saas-card" variant="borderless">
         <PageHeader
           title="Timesheet"
-          onBack={() => navigate('/hrms/timesheet-review')}
-          actions={<Link to="/hrms/timesheet-review">Back to review</Link>}
+          onBack={() => navigate(backTo)}
+          actions={<Link to={backTo}>Back to review</Link>}
         />
         <Descriptions size="small" column={3} style={{ marginBottom: token.margin }}>
           <Descriptions.Item label="Employee">{sheet.employee_name || sheet.employee_id}</Descriptions.Item>

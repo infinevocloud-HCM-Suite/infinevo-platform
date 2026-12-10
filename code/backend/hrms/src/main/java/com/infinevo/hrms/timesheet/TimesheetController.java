@@ -110,9 +110,10 @@ public class TimesheetController {
             @RequestParam(value = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(value = "status", required = false) TimesheetStatus status,
             @RequestParam(value = "projectId", required = false) UUID projectId,
+            @RequestParam(value = "employeeId", required = false) UUID employeeId,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
-        return ApiResponse.success(reviewService.managed(from, to, status, projectId, page, size));
+        return ApiResponse.success(reviewService.managed(from, to, status, projectId, employeeId, page, size));
     }
 
     /** The whole week of each direct report (W-42.4). */

@@ -92,6 +92,7 @@ public interface TimesheetRepository extends JpaRepository<Timesheet, UUID> {
         WHERE t.tenantId = :tenantId
           AND t.status IN :statuses
           AND t.weekStartDate >= :from AND t.weekStartDate <= :to
+          AND (:anyEmployee = true OR t.employeeId = :employeeId)
           AND EXISTS (
                 SELECT 1 FROM TimesheetProjectEntry e
                 WHERE e.timesheet = t AND e.tenantId = :tenantId
@@ -105,6 +106,8 @@ public interface TimesheetRepository extends JpaRepository<Timesheet, UUID> {
             @Param("statuses") Collection<TimesheetStatus> statuses,
             @Param("from") LocalDate from,
             @Param("to") LocalDate to,
+            @Param("anyEmployee") boolean anyEmployee,
+            @Param("employeeId") UUID employeeId,
             Pageable pageable);
 
     /** The weeks for a page of ids, with their project lines in the same query; tasks and days load in batches. */

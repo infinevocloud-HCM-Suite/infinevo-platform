@@ -21,9 +21,11 @@ public interface TimesheetReviewService {
      * A project manager's list: weeks with a line on a project the caller manages, trimmed to those lines.
      *
      * @param projectId only this project, which must be one the caller manages, or {@code null}
+     * @param employeeId only this employee, or {@code null}
      * @throws com.infinevo.hrms.project.ValidationException on a bad filter, or a project the caller does not manage
      */
-    TimesheetPage managed(LocalDate from, LocalDate to, TimesheetStatus status, UUID projectId, int page, int size);
+    TimesheetPage managed(
+            LocalDate from, LocalDate to, TimesheetStatus status, UUID projectId, UUID employeeId, int page, int size);
 
     /**
      * A reporting manager's list: the whole week of each direct report.

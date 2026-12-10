@@ -57,7 +57,7 @@ public class TimesheetReviewServiceImpl implements TimesheetReviewService {
 
     @Override
     public TimesheetPage managed(
-            LocalDate from, LocalDate to, TimesheetStatus status, UUID projectId, int page, int size) {
+            LocalDate from, LocalDate to, TimesheetStatus status, UUID projectId, UUID employeeId, int page, int size) {
         UUID tenantId = TenantContext.require();
         UUID me = caller(TimesheetAccessResolver.ACTION_APPROVE);
         Filters f = Filters.of(from, to, status, page, size);
@@ -73,7 +73,15 @@ public class TimesheetReviewServiceImpl implements TimesheetReviewService {
         if (projects.isEmpty()) {
             return TimesheetPage.empty(f.page, f.size);
         }
-        Page<UUID> ids = timesheetRepository.pageOnProjects(tenantId, projects, f.statuses, f.from, f.to, f.pageable());
+        Page<UUID> ids = timesheetRepository.pageOnProjects(
+                tenantId,
+                projects,
+                f.statuses,
+                f.from,
+                f.to,
+                employeeId == null,
+                employeeId != null ? employeeId : UNUSED,
+                f.pageable());
         // Trimmed to the manager's projects: a colleague's hours on other projects are not theirs to see.
         Set<UUID> visible = projects;
         return render(tenantId, ids, (sheet, n) -> TimesheetResponse.from(sheet, visible, n));
