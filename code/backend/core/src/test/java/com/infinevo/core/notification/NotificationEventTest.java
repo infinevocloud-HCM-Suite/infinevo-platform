@@ -35,8 +35,8 @@ class NotificationEventTest {
     private static final Pattern VERSION = Pattern.compile("V(\\d+)__");
 
     /** One seeded row: ('EVENT', 'CHANNEL', NULL | 'subject', 'body'). SQL doubles a quote inside a string. */
-    private static final Pattern ROW =
-            Pattern.compile("\\('([A-Z_]+)', '(IN_APP|EMAIL)', (NULL|'(?:[^']|'')*'), '((?:[^']|'')*)'\\)");
+    private static final Pattern ROW = Pattern.compile(
+            "\\('([A-Z_]+)', '(IN_APP|EMAIL)', (NULL|'[^']*+(?:''[^']*+)*+'), '([^']*+(?:''[^']*+)*+)'\\)");
 
     /** The latest script that defines core.seed_notification_templates. */
     private static String seedSql;
