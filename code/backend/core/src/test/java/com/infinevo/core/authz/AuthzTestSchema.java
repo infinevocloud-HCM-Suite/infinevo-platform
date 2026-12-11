@@ -194,6 +194,10 @@ public final class AuthzTestSchema {
                     if (!columnExists(conn, "core", "leave_type", "is_encashable")) {
                         executeResource(conn, "db/migration/core/V281__leave_type_encashable.sql");
                     }
+                    // D-166: Sick Leave document day threshold on core.leave_policy.
+                    if (!columnExists(conn, "core", "leave_policy", "document_required_after_days")) {
+                        executeResource(conn, "db/migration/core/V312__leave_policy_document_threshold.sql");
+                    }
                     if (!tableExists(conn, "core", "pay_input")) {
                         executeResource(conn, "db/migration/core/V031__pay_input.sql");
                     }
