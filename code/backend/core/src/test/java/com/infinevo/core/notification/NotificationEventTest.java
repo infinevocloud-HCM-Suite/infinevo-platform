@@ -55,7 +55,7 @@ class NotificationEventTest {
             if (text.contains("FUNCTION core.seed_notification_templates")) {
                 seedSql = text;
             }
-            if (text.contains("notification_template") && text.contains("event IN (")) {
+            if (text.contains("CONSTRAINT notification_template_event_check") && text.contains("event IN (")) {
                 checkSql = text;
             }
         }
@@ -149,8 +149,9 @@ class NotificationEventTest {
     @Test
     @DisplayName("The table's CHECK lists the same events as the enum")
     void checkConstraintMatchesTheEnum() {
-        Matcher check =
-                Pattern.compile("event IN \\(([^)]*)\\)", Pattern.DOTALL).matcher(checkSql);
+        Matcher check = Pattern.compile(
+                        "notification_template_event_check\\s+CHECK\\s*\\(\\s*event IN \\(([^)]*)\\)", Pattern.DOTALL)
+                .matcher(checkSql);
         assertThat(check.find()).isTrue();
         Set<String> listed = Arrays.stream(check.group(1).split(","))
                 .map(s -> s.trim().replace("'", ""))
