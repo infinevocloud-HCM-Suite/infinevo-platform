@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Card, DatePicker, Space, Table, Tag, Typography, theme } from 'antd';
 import { CalendarOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -16,11 +16,35 @@ import {
   responseTotal,
 } from './weekGrid.js';
 import { statusLabel } from '@shared/ui/format.js';
+import { buildReturnUrl, parseIsoDate, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 /** The default range: the last 12 weeks, this one included (W-48.2 §3). */
 function defaultRange() {
   const thisMonday = mondayOf(dayjs());
   return [dayjs(addWeeks(thisMonday, -11)), dayjs(thisMonday).add(6, 'day')];
+}
+
+export function readTimesheetListView(params) {
+  const from = parseIsoDate(params.get('from'));
+  const to = parseIsoDate(params.get('to'));
+  const hasCustomRange = Boolean(from && to);
+  return {
+    range: hasCustomRange ? [from, to] : defaultRange(),
+    hasCustomRange,
+    page: parsePositiveInt(params.get('page'), 1),
+    focusId: params.get('focus') || null,
+  };
+}
+
+export function writeTimesheetListView(view) {
+  const next = {};
+  if (view.hasCustomRange && view.range?.[0] && view.range?.[1]) {
+    next.from = view.range[0].format(DATE_FORMAT);
+    next.to = view.range[1].format(DATE_FORMAT);
+  }
+  if (view.page > 1) next.page = String(view.page);
+  if (view.focusId) next.focus = view.focusId;
+  return next;
 }
 
 /**
@@ -29,12 +53,27 @@ function defaultRange() {
 export function TimesheetList() {
   const { token } = theme.useToken();
   const navigate = useNavigate();
-  const [range, setRange] = useState(defaultRange);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const view = readTimesheetListView(searchParams);
+  const { range, page, focusId } = view;
+  const fromStr = range[0]?.format(DATE_FORMAT);
+  const toStr = range[1]?.format(DATE_FORMAT);
+
+  const setView = useCallback(
+    (changes) => {
+      const current = readTimesheetListView(searchParams);
+      setSearchParams(writeTimesheetListView({ ...current, ...changes }), { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
   const [weeks, setWeeks] = useState([]);
   const [projectNames, setProjectNames] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [notEntitled, setNotEntitled] = useState(false);
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, weeks);
 
   const load = useCallback(async (from, to) => {
     setLoading(true);
@@ -52,8 +91,8 @@ export function TimesheetList() {
   }, []);
 
   useEffect(() => {
-    load(range[0]?.format(DATE_FORMAT), range[1]?.format(DATE_FORMAT));
-  }, [load, range]);
+    load(fromStr, toStr);
+  }, [load, fromStr, toStr]);
 
   useEffect(() => {
     timesheetService
@@ -73,7 +112,10 @@ export function TimesheetList() {
       key: 'week',
       render: (start, row) => (
         <Typography.Text strong>
-          <Link to={`/hrms/timesheets/week/${start}`}>
+          <Link
+            to={`/hrms/timesheets/week/${start}`}
+            state={{ from: buildReturnUrl('/hrms/timesheets', writeTimesheetListView({ ...view, focusId: row.id })) }}
+          >
             {dayjs(start).format('D MMM YYYY')} – {dayjs(row.week_end_date || dayjs(start).add(6, 'day')).format('D MMM YYYY')}
           </Link>
         </Typography.Text>
@@ -115,14 +157,18 @@ export function TimesheetList() {
             <Button
               type="primary"
               icon={<CalendarOutlined />}
-              onClick={() => navigate(`/hrms/timesheets/week/${mondayOf(dayjs())}`)}
+              onClick={() =>
+                navigate(`/hrms/timesheets/week/${mondayOf(dayjs())}`, {
+                  state: { from: buildReturnUrl('/hrms/timesheets', writeTimesheetListView(view)) },
+                })
+              }
             >
               Open this week
             </Button>
             <DatePicker.RangePicker
               value={range}
               allowClear={false}
-              onChange={(value) => value && setRange(value)}
+              onChange={(value) => value && setView({ range: value, hasCustomRange: true, page: 1, focusId: null })}
             />
           </Space>
         }
@@ -137,7 +183,15 @@ export function TimesheetList() {
         columns={columns}
         dataSource={weeks}
         loading={loading}
-        pagination={{ pageSize: 20 }}
+        rowClassName={(row) => rowClassName(row)}
+        onRow={(row) => ({
+          ref: rowRefFor(row.id),
+        })}
+        pagination={{
+          current: page,
+          pageSize: 20,
+          onChange: (p) => setView({ page: p, focusId: null }),
+        }}
         locale={{ emptyText: 'No timesheets in this range.' }}
       />
     </Card>

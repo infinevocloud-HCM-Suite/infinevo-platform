@@ -90,7 +90,9 @@ describe('TenantList', () => {
     const acme = rowOf('Acme');
     expect(within(acme).queryByText('platform')).toBeNull();
     fireEvent.click(within(acme).getByRole('button', { name: /open acme/i }));
-    expect(mockNavigate).toHaveBeenCalledWith('/admin/tenants/tenant-acme');
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/tenants/tenant-acme', {
+      state: { from: '/admin/tenants?focus=tenant-acme' },
+    });
   });
 
   it('shows the administrator invitation in an Admin column', async () => {

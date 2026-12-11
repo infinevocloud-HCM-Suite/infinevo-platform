@@ -1,13 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Drawer, Input, Progress, Select, Space, Table, Tag, Typography, theme } from 'antd';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useCan } from '@shell/screens';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { ProjectForm } from './ProjectForm.jsx';
 import { COLOR, LABEL, PROJECT_STATUSES, errorMessage, projectService } from './projectService.js';
 import { EMPTY, formatDate, statusLabel } from '@shared/ui/format.js';
+import { buildReturnUrl, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
+
+export function readProjectListView(params) {
+  const statusParam = params.get('status');
+  return {
+    search: params.get('q') || '',
+    status: PROJECT_STATUSES.includes(statusParam) ? statusParam : undefined,
+    page: parsePositiveInt(params.get('page'), 1),
+    focusId: params.get('focus') || null,
+  };
+}
+
+export function writeProjectListView(view) {
+  const next = {};
+  if (view.search) next.q = view.search;
+  if (view.status) next.status = view.status;
+  if (view.page > 1) next.page = String(view.page);
+  if (view.focusId) next.focus = view.focusId;
+  return next;
+}
 
 /**
  * Project list (W-48.1 §5). A caller without `hrms.project.read` (a manager) sees only the projects they manage,
@@ -18,9 +38,18 @@ export function ProjectList() {
   const canReadAll = useCan('hrms.project.read');
   const canManage = useCan('hrms.project.manage');
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState(undefined);
+  const view = readProjectListView(searchParams);
+  const { search, status, page, focusId } = view;
+  const setView = useCallback(
+    (changes) => {
+      const current = readProjectListView(searchParams);
+      setSearchParams(writeProjectListView({ ...current, ...changes }), { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -28,6 +57,7 @@ export function ProjectList() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [reload, setReload] = useState(0);
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, rows);
 
   useEffect(() => {
     let live = true;
@@ -68,7 +98,12 @@ export function ProjectList() {
       dataIndex: 'name',
       render: (v, r) => (
         <Text strong>
-          <Link to={`/hrms/projects/${r.id}`}>{v}</Link>
+          <Link
+            to={`/hrms/projects/${r.id}`}
+            state={{ from: buildReturnUrl('/hrms/projects', writeProjectListView({ ...view, focusId: r.id })) }}
+          >
+            {v}
+          </Link>
         </Text>
       ),
     },
@@ -108,10 +143,12 @@ export function ProjectList() {
         />
         <Space style={{ marginBottom: token.margin }} wrap>
           <Input.Search
+            key={search}
+            defaultValue={search}
             aria-label="Search"
             placeholder="Search projects"
             allowClear
-            onSearch={setSearch}
+            onSearch={(val) => setView({ search: val || '', page: 1, focusId: null })}
             style={{ width: 240, borderRadius: 8 }}
           />
           <Select
@@ -119,7 +156,7 @@ export function ProjectList() {
             placeholder="Status"
             allowClear
             value={status}
-            onChange={setStatus}
+            onChange={(val) => setView({ status: val, page: 1, focusId: null })}
             style={{ width: 160 }}
             options={PROJECT_STATUSES.map((s) => ({ value: s, label: LABEL[s] }))}
           />
@@ -131,7 +168,15 @@ export function ProjectList() {
           loading={loading}
           columns={columns}
           dataSource={rows}
-          pagination={{ pageSize: 20 }}
+          rowClassName={(r) => rowClassName(r)}
+          onRow={(r) => ({
+            ref: rowRefFor(r.id),
+          })}
+          pagination={{
+            current: page,
+            pageSize: 20,
+            onChange: (p) => setView({ page: p, focusId: null }),
+          }}
         />
         {canManage && (
           <Drawer

@@ -14,6 +14,7 @@ import {
   responseTotal,
 } from '../timesheet/weekGrid.js';
 import { formatDate, formatDateTime, statusLabel } from '@shared/ui/format.js';
+import { buildReturnUrl, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 const { RangePicker } = DatePicker;
 
@@ -51,8 +52,7 @@ export function readReviewView(params, allowedTabs) {
   const statusParam = params.get('status');
   const status = REVIEW_STATUSES.includes(statusParam) ? statusParam : 'SUBMITTED';
 
-  const pageParam = Number.parseInt(params.get('page') || '', 10);
-  const page = Number.isInteger(pageParam) && pageParam > 0 ? pageParam : 1;
+  const page = parsePositiveInt(params.get('page'), 1);
 
   const clearedRange = params.get('range') === 'none';
   const fromDate = parseDateParam(params.get('from'));
@@ -74,6 +74,7 @@ export function readReviewView(params, allowedTabs) {
     projectId: tab === 'managed' ? params.get('projectId') || undefined : undefined,
     employeeId: params.get('employeeId') || undefined,
     page,
+    focusId: params.get('focus') || null,
   };
 }
 
@@ -93,6 +94,7 @@ export function writeReviewView(view, defaultTab) {
   if (view.tab === 'managed' && view.projectId) next.projectId = view.projectId;
   if (view.employeeId) next.employeeId = view.employeeId;
   if (view.page > 1) next.page = String(view.page);
+  if (view.focusId) next.focus = view.focusId;
   return next;
 }
 
@@ -109,7 +111,7 @@ export function ReviewPage() {
   const [params, setParams] = useSearchParams();
 
   const view = readReviewView(params, tabs);
-  const { tab, range, status, projectId, employeeId, page } = view;
+  const { tab, range, status, projectId, employeeId, page, focusId } = view;
 
   const setView = useCallback(
     (changes) => {
@@ -123,6 +125,7 @@ export function ReviewPage() {
   const [knownOptions, setKnownOptions] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, data.content);
 
   const current = TABS.find((t) => t.key === tab);
   const fromQuery = range?.[0] ? range[0].format(DATE_FORMAT) : undefined;
@@ -244,6 +247,7 @@ export function ReviewPage() {
               projectId: undefined,
               employeeId: undefined,
               page: 1,
+              focusId: null,
             })
           }
           items={tabs.map((t) => ({ key: t.key, label: t.label }))}
@@ -251,13 +255,13 @@ export function ReviewPage() {
         <Space wrap style={{ marginBottom: token.margin }}>
           <RangePicker
             value={range}
-            onChange={(nextRange) => setView({ range: nextRange, hasCustomRange: true, page: 1 })}
+            onChange={(nextRange) => setView({ range: nextRange, hasCustomRange: true, page: 1, focusId: null })}
           />
           <Select
             aria-label="Status"
             style={{ width: 160 }}
             value={status}
-            onChange={(nextStatus) => setView({ status: nextStatus, page: 1 })}
+            onChange={(nextStatus) => setView({ status: nextStatus, page: 1, focusId: null })}
             options={REVIEW_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
           />
           {isManaged && (
@@ -269,7 +273,7 @@ export function ReviewPage() {
               optionFilterProp="label"
               style={{ width: 220 }}
               value={projectId}
-              onChange={(nextProject) => setView({ projectId: nextProject, page: 1 })}
+              onChange={(nextProject) => setView({ projectId: nextProject, page: 1, focusId: null })}
               options={projectOptions}
             />
           )}
@@ -281,7 +285,7 @@ export function ReviewPage() {
             optionFilterProp="label"
             style={{ width: 220 }}
             value={employeeId}
-            onChange={(nextEmployee) => setView({ employeeId: nextEmployee, page: 1 })}
+            onChange={(nextEmployee) => setView({ employeeId: nextEmployee, page: 1, focusId: null })}
             options={employeeOptions}
           />
         </Space>
@@ -292,20 +296,22 @@ export function ReviewPage() {
           loading={loading}
           columns={columns}
           dataSource={data.content || []}
+          rowClassName={(r) => rowClassName(r)}
           onRow={(r) => ({
             onClick: () => {
-              const query = params.toString();
-              const from = query ? `/hrms/timesheet-review?${query}` : '/hrms/timesheet-review';
+              const from = buildReturnUrl('/hrms/timesheet-review', writeReviewView({ ...view, focusId: r.id }, defaultTab));
               navigate(`/hrms/timesheet-review/${r.id}`, { state: { from } });
             },
             style: { cursor: 'pointer' },
+            'data-testid': `review-row-${r.id}`,
+            ref: rowRefFor(r.id),
           })}
           pagination={{
             current: page,
             pageSize: PAGE_SIZE,
             total: data.total_elements || 0,
             showSizeChanger: false,
-            onChange: (p) => setView({ page: p }),
+            onChange: (p) => setView({ page: p, focusId: null }),
           }}
         />
       </Card>

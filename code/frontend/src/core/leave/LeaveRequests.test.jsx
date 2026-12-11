@@ -24,6 +24,7 @@ vi.mock('./leaveRequestService.js', () => ({
 vi.mock('../employee/employeeService.js', () => ({
   employeeService: {
     list: vi.fn(),
+    get: vi.fn(),
   },
 }));
 
@@ -111,7 +112,44 @@ describe('LeaveRequests component', () => {
     const recordButton = screen.getByRole('button', { name: /Record Leave/i });
     fireEvent.click(recordButton);
 
-    expect(mockNavigate).toHaveBeenCalledWith('/leave/requests/new');
+    expect(mockNavigate).toHaveBeenCalledWith('/leave/requests/new', {
+      state: { from: '/leave/requests' },
+    });
+  });
+
+  it('D-164: restores filters from URL, highlights focused row, and carries state.from on View', async () => {
+    employeeService.get.mockResolvedValue({
+      id: 'emp-1',
+      firstName: 'Bob',
+      lastName: 'Williams',
+      employeeNumber: 'E001',
+    });
+    render(
+      <MemoryRouter initialEntries={['/leave/requests?employeeId=emp-1&status=APPROVED&from=2026-10-01&to=2026-10-31&page=2&focus=req-1']}>
+        <LeaveRequests />
+      </MemoryRouter>
+    );
+
+    await waitFor(() =>
+      expect(leaveRequestService.list).toHaveBeenCalledWith({
+        employeeId: 'emp-1',
+        status: 'APPROVED',
+        from: '2026-10-01',
+        to: '2026-10-31',
+        page: 1,
+        size: 15,
+      })
+    );
+
+    const row = await screen.findByTestId('leave-request-row-req-1');
+    expect(row.className).toContain('row-focused');
+
+    fireEvent.click(screen.getByRole('button', { name: /view/i }));
+    expect(mockNavigate).toHaveBeenCalledWith('/leave/requests/req-1', {
+      state: {
+        from: '/leave/requests?employeeId=emp-1&status=APPROVED&from=2026-10-01&to=2026-10-31&page=2&focus=req-1',
+      },
+    });
   });
 
   it('labels a DRAFT request "Draft", never the raw code (D-86)', async () => {

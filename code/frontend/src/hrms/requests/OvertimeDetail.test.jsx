@@ -79,6 +79,18 @@ describe('OvertimeDetail (W-48.5 §7)', () => {
   );
 
   it(
+    'D-164: returns to filtered HR overtime log when opened from /hrms/overtime-requests/all',
+    async () => {
+      requestService.overtime.mockResolvedValueOnce(item);
+      const savedUrl = '/hrms/overtime-requests/all?from=2026-10-01&to=2026-10-31&employeeId=e1&focus=o1';
+      renderAt({ from: savedUrl });
+      const link = await screen.findByRole('link', { name: 'Back to list' });
+      expect(link.getAttribute('href')).toBe(savedUrl);
+    },
+    T
+  );
+
+  it(
     'a 404 shows NotFound',
     async () => {
       requestService.overtime.mockRejectedValueOnce({ status: 404, message: 'Not found' });

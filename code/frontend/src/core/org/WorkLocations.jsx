@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import {
   Table,
@@ -20,17 +20,33 @@ import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { workLocationService } from './workLocationService.js';
 import { invalidateMasters } from '../employee/employeeSlice.js';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
+import { buildReturnUrl, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
 export function WorkLocations() {
   const { token } = theme.useToken();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const dispatch = useDispatch();
   const canManage = useCan('core.org.manage');
 
+  const page = parsePositiveInt(searchParams.get('page'), 1);
+  const focusId = searchParams.get('focus') || null;
+  const setView = useCallback(
+    (changes) => {
+      const next = { page, focus: focusId, ...changes };
+      const out = {};
+      if (next.page > 1) out.page = String(next.page);
+      if (next.focus) out.focus = next.focus;
+      setSearchParams(out, { replace: true });
+    },
+    [page, focusId, setSearchParams]
+  );
+
   const [loading, setLoading] = useState(false);
   const [locations, setLocations] = useState([]);
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, locations);
 
   // 409 Conflict modal state
   const [conflictModal, setConflictModal] = useState({
@@ -181,7 +197,16 @@ export function WorkLocations() {
             type="text"
             size="small"
             icon={<EditOutlined />}
-            onClick={() => navigate(`/org/work-locations/${record.id}/edit`)}
+            onClick={() =>
+              navigate(`/org/work-locations/${record.id}/edit`, {
+                state: {
+                  from: buildReturnUrl('/org/work-locations', {
+                    ...(page > 1 ? { page: String(page) } : {}),
+                    focus: record.id,
+                  }),
+                },
+              })
+            }
             id={`btn-edit-location-${record.id}`}
           />
           {record.filingAddress ? (
@@ -229,7 +254,16 @@ export function WorkLocations() {
                 type="primary"
                 className="btn-spring"
                 icon={<PlusOutlined />}
-                onClick={() => navigate('/org/work-locations/new')}
+                onClick={() =>
+                  navigate('/org/work-locations/new', {
+                    state: {
+                      from: buildReturnUrl('/org/work-locations', {
+                        ...(page > 1 ? { page: String(page) } : {}),
+                        ...(focusId ? { focus: focusId } : {}),
+                      }),
+                    },
+                  })
+                }
                 id="btn-new-location"
               >
                 New Location
@@ -244,7 +278,15 @@ export function WorkLocations() {
           columns={columns}
           rowKey="id"
           loading={loading}
-          pagination={{ pageSize: 15 }}
+          rowClassName={(record) => rowClassName(record)}
+          onRow={(record) => ({
+            ref: rowRefFor(record.id),
+          })}
+          pagination={{
+            current: page,
+            pageSize: 15,
+            onChange: (p) => setView({ page: p, focus: null }),
+          }}
         />
 
         <Modal

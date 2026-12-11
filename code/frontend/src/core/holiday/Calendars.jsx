@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
-import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { useNavigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Table,
   Button,
@@ -19,6 +19,7 @@ import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { holidayCalendarService } from './holidayCalendarService.js';
 import { workLocationService } from '../org/workLocationService.js';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
+import { buildReturnUrl, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
@@ -26,6 +27,19 @@ export function Calendars() {
     const navigate = useNavigate();
   const location = useLocation();
   const params = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const page = parsePositiveInt(searchParams.get('page'), 1);
+  const focusId = searchParams.get('focus') || null;
+  const setView = useCallback(
+    (changes) => {
+      const next = { page, focus: focusId, ...changes };
+      const out = {};
+      if (next.page > 1) out.page = String(next.page);
+      if (next.focus) out.focus = next.focus;
+      setSearchParams(out, { replace: true });
+    },
+    [page, focusId, setSearchParams]
+  );
 
   const canRead = useCan('core.holiday.read');
   const canManage = useCan('core.holiday.manage');
@@ -33,6 +47,7 @@ export function Calendars() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [calendars, setCalendars] = useState([]);
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, calendars);
   const [workLocations, setWorkLocations] = useState([]);
   const [workLocationMap, setWorkLocationMap] = useState({});
 
@@ -169,7 +184,16 @@ export function Calendars() {
           <Button
             type="link"
             style={{ padding: 0 }}
-            onClick={() => navigate(`/holidays/${record.id}`)}
+            onClick={() =>
+              navigate(`/holidays/${record.id}`, {
+                state: {
+                  from: buildReturnUrl('/holidays', {
+                    ...(page > 1 ? { page: String(page) } : {}),
+                    focus: record.id,
+                  }),
+                },
+              })
+            }
             id={`link-calendar-${record.id}`}
           >
             <Text strong>{name}</Text>
@@ -223,7 +247,16 @@ export function Calendars() {
             type="link"
             size="small"
             icon={<CalendarOutlined />}
-            onClick={() => navigate(`/holidays/${record.id}`)}
+            onClick={() =>
+              navigate(`/holidays/${record.id}`, {
+                state: {
+                  from: buildReturnUrl('/holidays', {
+                    ...(page > 1 ? { page: String(page) } : {}),
+                    focus: record.id,
+                  }),
+                },
+              })
+            }
             id={`btn-view-holidays-${record.id}`}
           >
             Manage Holidays
@@ -258,7 +291,16 @@ export function Calendars() {
               <Button
                 className="btn-spring"
                 icon={<SearchOutlined />}
-                onClick={() => navigate('/holidays/lookup')}
+                onClick={() =>
+                  navigate('/holidays/lookup', {
+                    state: {
+                      from: buildReturnUrl('/holidays', {
+                        ...(page > 1 ? { page: String(page) } : {}),
+                        ...(focusId ? { focus: focusId } : {}),
+                      }),
+                    },
+                  })
+                }
                 id="btn-holiday-lookup"
               >
                 Lookup Holidays
@@ -284,7 +326,15 @@ export function Calendars() {
           columns={columns}
           rowKey="id"
           loading={loading}
-          pagination={{ pageSize: 15 }}
+          rowClassName={(record) => rowClassName(record)}
+          onRow={(record) => ({
+            ref: rowRefFor(record.id),
+          })}
+          pagination={{
+            current: page,
+            pageSize: 15,
+            onChange: (p) => setView({ page: p, focus: null }),
+          }}
         />
 
         <Drawer

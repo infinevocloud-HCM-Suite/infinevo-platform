@@ -6,6 +6,7 @@ import { employeeService } from '../employee/employeeService.js';
 vi.mock('../employee/employeeService.js', () => ({
   employeeService: {
     list: vi.fn(),
+    get: vi.fn(),
   },
 }));
 
@@ -63,5 +64,12 @@ describe('EmployeePicker (D-80)', () => {
     fireEvent.focus(input);
     fireEvent.mouseDown(input);
     expect(await screen.findByText('You do not have permission to search employees.')).toBeDefined();
+  });
+
+  it('D-164: resolves a single restored employee ID to its display label', async () => {
+    employeeService.get.mockResolvedValueOnce(ASHA);
+    render(<EmployeePicker value="emp-1" debounceMs={10} />);
+    await waitFor(() => expect(employeeService.get).toHaveBeenCalledWith('emp-1'));
+    expect(await screen.findByText('Asha Rao (EMP-001)')).toBeDefined();
   });
 });

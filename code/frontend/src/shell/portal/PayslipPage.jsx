@@ -1,12 +1,13 @@
 import { PageHeader } from '../../shared/ui/PageHeader.jsx';
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { Button, Card, Result, Skeleton, Space, Typography, theme } from 'antd';
 import { ArrowLeftOutlined, PrinterOutlined } from '@ant-design/icons';
 import { portalService } from './portalService.js';
 import { EMPTY, formatDate } from '../../shared/ui/format.js';
 import { PayslipDocument } from '../../payroll/payslip/PayslipDocument.jsx';
+import { resolveBackTarget } from '../../shared/ui/listView.js';
 
 const { Text } = Typography;
 
@@ -29,6 +30,8 @@ export function formatPeriod(period) {
 export function PayslipPage() {
   const { payrunId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const backTo = resolveBackTarget(location.state?.from, ['/me/payslips'], '/me/payslips');
   const { token } = theme.useToken();
   const [payslip, setPayslip] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -51,7 +54,7 @@ export function PayslipPage() {
   }, [load]);
 
   const back = (
-    <Button icon={<ArrowLeftOutlined />} className="btn-spring" onClick={() => navigate('/me/payslips')}>
+    <Button icon={<ArrowLeftOutlined />} className="btn-spring" onClick={() => navigate(backTo)}>
       Back to payslips
     </Button>
   );
@@ -130,7 +133,7 @@ export function PayslipPage() {
       <div className="no-print" style={{ maxWidth: 900, margin: '0 auto 16px' }}>
         <PageHeader
           title={`Payslip – ${formatPeriod(run.period || payslip.period)}`}
-          onBack={() => navigate('/me/payslips')}
+          onBack={() => navigate(backTo)}
           backLabel="Back to payslips"
           actions={
             <Space>

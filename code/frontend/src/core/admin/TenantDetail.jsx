@@ -1,6 +1,6 @@
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   Card, Descriptions, Switch, Select, Form, Input, Button, Tabs, Tag, Typography, Space, Skeleton,
@@ -19,6 +19,7 @@ import {
 } from './platform.js';
 import { applyResultText } from './countryTemplates.js';
 import { formatDate, formatDateTime, statusLabel } from '@shared/ui/format.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 // W-114.24: token counts in Indian grouping (1,24,500).
 const countFormat = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
@@ -47,6 +48,7 @@ const LOCKING_STATUSES = ['SUSPENDED', 'CANCELLED'];
 export function TenantDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useDispatch();
   const { token } = theme.useToken();
   const session = useSelector((state) => state.impersonation?.session ?? null);
@@ -556,7 +558,7 @@ export function TenantDetail() {
     <Card variant="borderless">
       <PageHeader
         title={tenant.name}
-        onBack={() => navigate('/admin/tenants')}
+        onBack={() => navigate(resolveBackTarget(location.state?.from, ['/admin/tenants'], '/admin/tenants'))}
         backLabel="Tenants"
       />
       <Tabs

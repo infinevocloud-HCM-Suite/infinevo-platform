@@ -1,14 +1,36 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, DatePicker, Drawer, Space, Table, Tag, Typography, theme } from 'antd';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useCan } from '@shell/screens';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { requestService } from './requestService.js';
 import { RegularizationForm } from './RegularizationForm.jsx';
 import { FMT, MAX_RANGE_DAYS, STATUS_COLOR, presets, spanDays, stamp, timeOf } from './range.js';
 import { formatDate, statusLabel } from '@shared/ui/format.js';
+import { buildReturnUrl, parseIsoDate, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
+
+function readMyRegularizationsView(params) {
+  const from = parseIsoDate(params.get('from'));
+  const to = parseIsoDate(params.get('to'));
+  return {
+    range: from && to ? [from, to] : null,
+    page: parsePositiveInt(params.get('page'), 1),
+    focusId: params.get('focus') || null,
+  };
+}
+
+function writeMyRegularizationsView(view) {
+  const next = {};
+  if (view.range?.[0] && view.range?.[1]) {
+    next.from = view.range[0].format(FMT);
+    next.to = view.range[1].format(FMT);
+  }
+  if (view.page > 1) next.page = String(view.page);
+  if (view.focusId) next.focus = view.focusId;
+  return next;
+}
 
 /** The caller's regularization requests, newest first, and a form to ask for one (W-48.5 §5). */
 export function MyRegularizations() {
@@ -16,17 +38,32 @@ export function MyRegularizations() {
   const canMark = useCan('hrms.attendance.mark');
   const canReadAll = useCan('core.attendance.read');
   const navigate = useNavigate();
-  const [range, setRange] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const view = readMyRegularizationsView(searchParams);
+  const { range, page, focusId } = view;
+  const fromStr = range?.[0] ? range[0].format(FMT) : null;
+  const toStr = range?.[1] ? range[1].format(FMT) : null;
+
+  const setView = useCallback(
+    (changes) => {
+      const current = readMyRegularizationsView(searchParams);
+      setSearchParams(writeMyRegularizationsView({ ...current, ...changes }), { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(false);
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, rows);
 
-  const load = useCallback(async (r) => {
+  const load = useCallback(async (from, to) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await requestService.myRegularizations(r[0].format(FMT), r[1].format(FMT));
+      const data = await requestService.myRegularizations(from, to);
       const list = Array.isArray(data) ? [...data] : [];
       list.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
       setRows(list);
@@ -39,8 +76,8 @@ export function MyRegularizations() {
   }, []);
 
   useEffect(() => {
-    if (range) load(range);
-  }, [load, range]);
+    if (fromStr && toStr) load(fromStr, toStr);
+  }, [load, fromStr, toStr]);
 
   const onRange = (value) => {
     if (!value || !value[0] || !value[1]) return;
@@ -48,7 +85,7 @@ export function MyRegularizations() {
       setError(`Pick at most ${MAX_RANGE_DAYS} days.`);
       return;
     }
-    setRange([value[0], value[1]]);
+    setView({ range: [value[0], value[1]], page: 1, focusId: null });
   };
 
   const columns = [
@@ -97,7 +134,19 @@ export function MyRegularizations() {
             columns={columns}
             dataSource={rows}
             loading={loading}
-            onRow={(r) => ({ onClick: () => navigate(`/hrms/regularizations/${r.id}`), style: { cursor: 'pointer' } })}
+            rowClassName={(r) => rowClassName(r)}
+            pagination={{
+              current: page,
+              onChange: (p) => setView({ page: p, focusId: null }),
+            }}
+            onRow={(r) => ({
+              onClick: () => {
+                const from = buildReturnUrl('/hrms/regularizations', writeMyRegularizationsView({ ...view, focusId: r.id }));
+                navigate(`/hrms/regularizations/${r.id}`, { state: { from } });
+              },
+              style: { cursor: 'pointer' },
+              ref: rowRefFor(r.id),
+            })}
             locale={{ emptyText: range ? 'No requests in this range' : 'Pick a range to load requests' }}
           />
         </Space>
@@ -105,7 +154,7 @@ export function MyRegularizations() {
           <RegularizationForm
             onSaved={() => {
               setOpen(false);
-              if (range) load(range);
+              if (fromStr && toStr) load(fromStr, toStr);
             }}
           />
         </Drawer>

@@ -143,7 +143,22 @@ describe('ReviewPage (W-48.3 §7)', () => {
     fireEvent.click(await screen.findByText('Person 0'));
     const from = await screen.findByTestId('detail-from');
     expect(from.textContent).toBe(
-      '/hrms/timesheet-review?status=APPROVED&projectId=p-1&employeeId=e-1&page=2&range=none'
+      '/hrms/timesheet-review?range=none&status=APPROVED&projectId=p-1&employeeId=e-1&page=2&focus=ts-0'
+    );
+  }, 60000);
+
+  it('D-164: highlights focused row from URL and clears focus when filter changes', async () => {
+    grant('hrms.timesheet.read');
+    renderPage('/hrms/timesheet-review?status=APPROVED&focus=ts-1');
+    const row = await screen.findByTestId('review-row-ts-1');
+    expect(row.className).toContain('row-focused');
+
+    const statusSelect = screen.getByRole('combobox', { name: 'Status' });
+    fireEvent.mouseDown(statusSelect);
+    await waitFor(() => expect(document.querySelector('.ant-select-item-option[title="Rejected"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('.ant-select-item-option[title="Rejected"]'));
+    await waitFor(() =>
+      expect(screen.getByTestId('review-row-ts-1').className).not.toContain('row-focused')
     );
   }, 60000);
 });

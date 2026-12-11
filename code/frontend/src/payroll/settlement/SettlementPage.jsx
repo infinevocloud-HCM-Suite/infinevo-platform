@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Alert, Button, Card, Popconfirm, Skeleton, Space, Tooltip, Typography, message, theme } from 'antd';
 import {
   CalculatorOutlined,
@@ -20,6 +20,7 @@ import { settlementService } from './settlementService.js';
 import { employeeTitle, unpaidSalaryWarning } from './settlementLabels.js';
 import { STATEMENT_PRINT_CSS, SettlementStatement } from './SettlementStatement.jsx';
 import { CancelModal, DetailsModal, LineAddModal, LineEditModal } from './SettlementModals.jsx';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
@@ -35,6 +36,8 @@ const PAY_RUN_NEXT_STEP =
 export function SettlementPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const backTo = resolveBackTarget(location.state?.from, ['/payroll/settlements'], '/payroll/settlements');
   const { token } = theme.useToken();
   const canManage = useCan('payroll.settlement.manage');
   const canApprove = useCan('payroll.settlement.approve');
@@ -107,7 +110,7 @@ export function SettlementPage() {
     return result;
   };
 
-  const back = () => navigate('/payroll/settlements');
+  const back = () => navigate(backTo);
 
   if (loading) {
     return (

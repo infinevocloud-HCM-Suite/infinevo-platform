@@ -1,6 +1,7 @@
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Formik, Form as FormikForm } from 'formik';
 import * as Yup from 'yup';
 import { Card, Row, Col, Input, Select, Switch, Button, Typography, Space, Spin, Modal, theme } from 'antd';
@@ -31,7 +32,9 @@ export function EmploymentTypeForm() {
   const canManage = useCan('core.org.manage');
   const { token } = theme.useToken();
   const navigate = useNavigate();
+  const location = useLocation();
   const { id } = useParams();
+  const backTo = resolveBackTarget(location.state?.from, ['/org/employment-types'], '/org/employment-types');
 
   const isEdit = Boolean(id);
   const [loading, setLoading] = useState(isEdit);
@@ -100,7 +103,7 @@ export function EmploymentTypeForm() {
         await employmentTypeService.create(payload);
         await successMsg('Type Created', `${payload.name} has been created.`);
       }
-      navigate('/org/employment-types');
+      navigate(backTo);
     } catch (err) {
       await errorMsg(err);
     } finally {
@@ -147,7 +150,7 @@ export function EmploymentTypeForm() {
         <PageHeader
           title={isEdit ? 'Edit Employment Type' : 'New Employment Type'}
           subtitle="The nature decides whether salary payroll pays the people who hold this type."
-          onBack={() => navigate('/org/employment-types')}
+          onBack={() => navigate(backTo)}
           backLabel="Back to Employment Types"
         />
 
@@ -258,7 +261,7 @@ export function EmploymentTypeForm() {
               </Row>
 
               <div style={{ marginTop: token.marginLG, display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-                <Button className="btn-spring" onClick={() => navigate('/org/employment-types')}>
+                <Button className="btn-spring" onClick={() => navigate(backTo)}>
                   Cancel
                 </Button>
                 <Button

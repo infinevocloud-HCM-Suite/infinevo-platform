@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import PropTypes from 'prop-types';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Table, Tag, Button, Space, Modal, Input, Typography, theme } from 'antd';
 import {
   CheckCircleOutlined,
@@ -15,6 +15,7 @@ import { portalService } from '@shell/portal/portalService.js';
 import { leaveRequestService } from '../leave/leaveRequestService.js';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { EMPTY, formatDate } from '@shared/ui/format.js';
+import { buildReturnUrl, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 const { TextArea } = Input;
 const { Text } = Typography;
@@ -31,10 +32,25 @@ const STATUS_CONFIG = {
 
 export function MyRequests({ requests: propRequests, onRefresh }) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { token } = theme.useToken();
+
+  const page = parsePositiveInt(searchParams.get('page'), 1);
+  const focusId = searchParams.get('focus') || null;
+  const setView = useCallback(
+    (changes) => {
+      const next = { page, focus: focusId, ...changes };
+      const out = {};
+      if (next.page > 1) out.page = String(next.page);
+      if (next.focus) out.focus = next.focus;
+      setSearchParams(out, { replace: true });
+    },
+    [page, focusId, setSearchParams]
+  );
 
   const [requests, setRequests] = useState(propRequests || []);
   const [loading, setLoading] = useState(!propRequests);
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, requests);
   const [actionModalOpen, setActionModalOpen] = useState(false);
   const [modalActionType, setModalActionType] = useState(null); // 'withdraw' | 'cancel'
   const [targetRequestId, setTargetRequestId] = useState(null);
@@ -178,7 +194,16 @@ export function MyRequests({ requests: propRequests, onRefresh }) {
               size="small"
               className="btn-spring"
               icon={<EyeOutlined />}
-              onClick={() => navigate(`/me/leave/requests/${record.id}`)}
+              onClick={() =>
+                navigate(`/me/leave/requests/${record.id}`, {
+                  state: {
+                    from: buildReturnUrl('/me/leave', {
+                      ...(page > 1 ? { page: String(page) } : {}),
+                      focus: record.id,
+                    }),
+                  },
+                })
+              }
               id={`btn-view-${record.id}`}
             >
               View
@@ -236,7 +261,15 @@ export function MyRequests({ requests: propRequests, onRefresh }) {
         columns={columns}
         rowKey={(r, index) => r.id || index}
         loading={loading}
-        pagination={{ pageSize: 10 }}
+        rowClassName={(r) => rowClassName(r)}
+        onRow={(r) => ({
+          ref: rowRefFor(r.id),
+        })}
+        pagination={{
+          current: page,
+          pageSize: 10,
+          onChange: (p) => setView({ page: p, focus: null }),
+        }}
         locale={{ emptyText: 'No leave requests submitted yet.' }}
         style={{ border: `1px solid ${token.colorBorderSecondary}`, borderRadius: token.borderRadiusLG, overflow: 'hidden' }}
       />

@@ -1,6 +1,6 @@
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Card,
   Table,
@@ -21,21 +21,47 @@ import { errorMsg } from '@shared/ui/msgHelper.js';
 import { leaveConsumptionService } from './leaveConsumptionService.js';
 import { employeeService } from '../employee/employeeService.js';
 import { EMPTY, formatDate, formatDateTime, formatMonth } from '@shared/ui/format.js';
+import { buildReturnUrl, parsePositiveInt, resolveBackTarget, useRowFocus } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
 export function EmployeeLeave() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canRead = useCan('core.leave.read');
   const { token } = theme.useToken();
 
-  const [employee, setEmployee] = useState(null);
-  const [selectedYear, setSelectedYear] = useState(dayjs().year());
-  const [selectedMonth, setSelectedMonth] = useState(dayjs().format('YYYY-MM'));
+  const employeeBackTo = resolveBackTarget(location.state?.from, ['/employees', '/users'], `/employees/${id}`);
+  const defaultYear = dayjs().year();
+  const defaultMonth = dayjs().format('YYYY-MM');
+  const selectedYear = parsePositiveInt(searchParams.get('year'), defaultYear);
+  const monthParam = searchParams.get('month');
+  const selectedMonth = monthParam && /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : defaultMonth;
+  const focusId = searchParams.get('focus') || null;
 
+  const setView = useCallback(
+    (changes) => {
+      const next = {
+        year: selectedYear,
+        month: selectedMonth,
+        focus: focusId,
+        ...changes,
+      };
+      const out = {};
+      if (next.year !== defaultYear) out.year = String(next.year);
+      if (next.month !== defaultMonth) out.month = next.month;
+      if (next.focus) out.focus = next.focus;
+      setSearchParams(out, { replace: true });
+    },
+    [selectedYear, selectedMonth, focusId, defaultYear, defaultMonth, setSearchParams]
+  );
+
+  const [employee, setEmployee] = useState(null);
   const [consumptionLoading, setConsumptionLoading] = useState(false);
   const [consumptionRows, setConsumptionRows] = useState([]);
+  const { isFocusedRow, focusedRowRef } = useRowFocus(focusId, consumptionLoading, consumptionRows);
 
   const [lopLoading, setLopLoading] = useState(false);
   const [lopData, setLopData] = useState(null);
@@ -124,7 +150,14 @@ export function EmployeeLeave() {
           <Button
             type="link"
             size="small"
-            onClick={() => navigate(`/leave/requests/${reqId}`)}
+            onClick={() => {
+              const out = {};
+              if (selectedYear !== defaultYear) out.year = String(selectedYear);
+              if (selectedMonth !== defaultMonth) out.month = selectedMonth;
+              out.focus = reqId;
+              const from = buildReturnUrl(`/employees/${id}/leave`, out);
+              navigate(`/leave/requests/${reqId}`, { state: { from } });
+            }}
           >
             {reqId.substring(0, 8)}...
           </Button>
@@ -172,7 +205,7 @@ export function EmployeeLeave() {
               : 'Employee Leave & LOP'
           }
           count={employee?.employeeNumber}
-          onBack={() => navigate(`/employees/${id}`)}
+          onBack={() => navigate(`/employees/${id}`, { state: { from: employeeBackTo } })}
           backLabel="Back"
         />
 
@@ -186,7 +219,7 @@ export function EmployeeLeave() {
               picker="month"
               value={dayjs(selectedMonth, 'YYYY-MM')}
               onChange={(d) => {
-                if (d) setSelectedMonth(d.format('YYYY-MM'));
+                if (d) setView({ month: d.format('YYYY-MM'), focus: null });
               }}
               format="YYYY-MM"
               allowClear={false}
@@ -232,7 +265,7 @@ export function EmployeeLeave() {
               picker="year"
               value={dayjs(String(selectedYear), 'YYYY')}
               onChange={(d) => {
-                if (d) setSelectedYear(d.year());
+                if (d) setView({ year: d.year(), focus: null });
               }}
               format="YYYY"
               allowClear={false}
@@ -245,6 +278,10 @@ export function EmployeeLeave() {
             dataSource={consumptionRows}
             loading={consumptionLoading}
             pagination={{ pageSize: 10 }}
+            rowClassName={(r) => (isFocusedRow(r?.leaveRequestId) ? 'row-focused' : '')}
+            onRow={(r) => ({
+              ref: isFocusedRow(r?.leaveRequestId) ? focusedRowRef : undefined,
+            })}
           />
         </Card>
       </Space>

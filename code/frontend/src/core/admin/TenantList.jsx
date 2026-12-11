@@ -1,12 +1,13 @@
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Table, Tag, Button, Space, Typography, Card } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { LoadError } from '@shared/ui/LoadError.jsx';
 import { tenantService } from './tenantService.js';
 import { isPlatformTenant, STATUS_COLORS, employeesText, overLimit } from './platform.js';
 import { formatDate, statusLabel } from '@shared/ui/format.js';
+import { buildReturnUrl, useRowFocus } from '@shared/ui/listView.js';
 
 
 
@@ -31,12 +32,15 @@ export function adminInvitationLabel(invitation) {
  */
 export function TenantList() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const focusId = searchParams.get('focus') || null;
 
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   // A failed read shows an error with Retry and no rows, never an empty list (D-85).
   const [loadError, setLoadError] = useState(null);
   const alive = useRef(true);
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, rows);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -126,7 +130,11 @@ export function TenantList() {
         isPlatformTenant(row.tenant_id) ? null : (
           <Button
             type="link"
-            onClick={() => navigate(`/admin/tenants/${row.tenant_id}`)}
+            onClick={() =>
+              navigate(`/admin/tenants/${row.tenant_id}`, {
+                state: { from: buildReturnUrl('/admin/tenants', { focus: row.tenant_id }) },
+              })
+            }
             aria-label={`Open ${row.name}`}
           >
             Open
@@ -153,6 +161,10 @@ export function TenantList() {
           columns={columns}
           dataSource={rows}
           loading={loading}
+          rowClassName={(row) => rowClassName(row, 'tenant_id')}
+          onRow={(row) => ({
+            ref: rowRefFor(row.tenant_id),
+          })}
           pagination={false}
         />
       )}

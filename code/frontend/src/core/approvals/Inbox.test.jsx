@@ -104,7 +104,9 @@ describe('Inbox component', () => {
     );
     await waitFor(() => expect(document.getElementById('btn-view-item-step-101')).toBeTruthy(), { timeout: 5000 });
     fireEvent.click(document.getElementById('btn-view-item-step-101'));
-    expect(mockNavigate).toHaveBeenCalledWith('/leave/requests/item-leave-1', { state: { from: '/approvals' } });
+    expect(mockNavigate).toHaveBeenCalledWith('/leave/requests/item-leave-1', {
+      state: { from: '/approvals?focus=step-101' },
+    });
   });
 
   it('renders rows across two flow types, names the subject from the response, displays steps and sets pendingCount', async () => {
@@ -524,6 +526,27 @@ describe('Inbox component', () => {
       expect(screen.getByText('Select 50 or fewer')).toBeDefined();
       expect(document.getElementById('btn-bulk-approve').disabled).toBe(true);
       expect(document.getElementById('btn-bulk-reject').disabled).toBe(true);
+    });
+  });
+
+  it('D-164: restores search, flowType, page, and focused row from URL, and forwards them on View Item', async () => {
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={['/approvals?q=Alice&flowType=LEAVE&page=1&focus=step-101']}>
+          <Inbox />
+        </MemoryRouter>
+      </Provider>
+    );
+
+    await waitFor(() => expect(approvalService.pending).toHaveBeenCalledWith(0, 100));
+    const row = await screen.findByTestId('approval-row-step-101');
+    expect(row.className).toContain('row-focused');
+    expect(document.getElementById('input-employee-filter').value).toBe('Alice');
+    expect(screen.queryByText('Travel Expense')).toBeNull();
+
+    fireEvent.click(document.getElementById('btn-view-item-step-101'));
+    expect(mockNavigate).toHaveBeenCalledWith('/leave/requests/item-leave-1', {
+      state: { from: '/approvals?q=Alice&flowType=LEAVE&focus=step-101' },
     });
   });
 });

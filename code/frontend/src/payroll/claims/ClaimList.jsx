@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card, Col, DatePicker, Result, Row, Select, Table, Tag, Typography } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { useCan } from '@shell/screens';
@@ -10,26 +10,66 @@ import { readError } from '../tax/apiError.js';
 import { EMPTY, formatDate, formatMonth } from '@shared/ui/format.js';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { MoneyText } from '@shared/ui/MoneyText.jsx';
+import { buildReturnUrl, parseIsoDate, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
 
+const DEFAULT_PAGE_SIZE = 25;
+
+export function readClaimListView(params) {
+  const from = parseIsoDate(params.get('from'));
+  const to = parseIsoDate(params.get('to'));
+  return {
+    page: parsePositiveInt(params.get('page'), 1),
+    pageSize: parsePositiveInt(params.get('size'), DEFAULT_PAGE_SIZE),
+    employeeId: params.get('employeeId') || undefined,
+    status: params.get('status') || undefined,
+    range: from && to ? [from, to] : null,
+    focusId: params.get('focus') || null,
+  };
+}
+
+export function writeClaimListView(view) {
+  const next = {};
+  if (view.employeeId) next.employeeId = view.employeeId;
+  if (view.status) next.status = view.status;
+  if (view.range?.[0] && view.range?.[1]) {
+    next.from = view.range[0].format('YYYY-MM-DD');
+    next.to = view.range[1].format('YYYY-MM-DD');
+  }
+  if (view.page > 1) next.page = String(view.page);
+  if (view.pageSize !== DEFAULT_PAGE_SIZE) next.size = String(view.pageSize);
+  if (view.focusId) next.focus = view.focusId;
+  return next;
+}
+
 /** `/payroll/claims` (W-47.4 §5): the officer's claim list. No mock rows on failure (DEBT-031). */
 export function ClaimList() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   // The picker searches core's employee directory (`GET /v1/employees`, core.employee.read). A role
   // that reads claims but not the directory - finance - would get a 403 behind an empty picker, so
   // the filter is shown only to a role that can fill it (D-82). Each row still names its employee.
   const canSearchEmployees = useCan('core.employee.read');
+  const view = readClaimListView(searchParams);
+  const { page, pageSize, employeeId, status, range, focusId } = view;
+  const fromStr = range?.[0] ? range[0].format('YYYY-MM-DD') : undefined;
+  const toStr = range?.[1] ? range[1].format('YYYY-MM-DD') : undefined;
+
+  const setView = useCallback(
+    (changes) => {
+      const current = readClaimListView(searchParams);
+      setSearchParams(writeClaimListView({ ...current, ...changes }), { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
-  const [employeeId, setEmployeeId] = useState(undefined);
-  const [status, setStatus] = useState(undefined);
-  const [range, setRange] = useState(null);
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, rows);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -38,8 +78,8 @@ export function ClaimList() {
       const data = await claimService.list({
         employeeId,
         status,
-        from: range?.[0] ? range[0].format('YYYY-MM-DD') : undefined,
-        to: range?.[1] ? range[1].format('YYYY-MM-DD') : undefined,
+        from: fromStr,
+        to: toStr,
         page: page - 1,
         size: pageSize,
       });
@@ -52,7 +92,7 @@ export function ClaimList() {
     } finally {
       setLoading(false);
     }
-  }, [employeeId, status, range, page, pageSize]);
+  }, [employeeId, status, fromStr, toStr, page, pageSize]);
 
   useEffect(() => {
     load();
@@ -107,10 +147,7 @@ export function ClaimList() {
               <EmployeeSelect
                 ariaLabel="Employee filter"
                 value={employeeId}
-                onChange={(v) => {
-                  setEmployeeId(v);
-                  setPage(1);
-                }}
+                onChange={(v) => setView({ employeeId: v, page: 1, focusId: null })}
                 style={{ width: '100%' }}
               />
             </Col>
@@ -123,10 +160,7 @@ export function ClaimList() {
               placeholder="All statuses"
               options={CLAIM_STATUS_OPTIONS}
               value={status}
-              onChange={(v) => {
-                setStatus(v);
-                setPage(1);
-              }}
+              onChange={(v) => setView({ status: v, page: 1, focusId: null })}
               style={{ width: '100%' }}
             />
           </Col>
@@ -135,10 +169,7 @@ export function ClaimList() {
             <RangePicker
               value={range}
               format="YYYY-MM-DD"
-              onChange={(v) => {
-                setRange(v);
-                setPage(1);
-              }}
+              onChange={(v) => setView({ range: v, page: 1, focusId: null })}
               style={{ width: '100%' }}
             />
           </Col>
@@ -164,19 +195,22 @@ export function ClaimList() {
             dataSource={rows}
             columns={columns}
             loading={loading}
+            rowClassName={(record) => rowClassName(record)}
             onRow={(record) => ({
-              onClick: () => navigate(`/payroll/claims/${record.id}`),
+              onClick: () => {
+                const from = buildReturnUrl('/payroll/claims', writeClaimListView({ ...view, focusId: record.id }));
+                navigate(`/payroll/claims/${record.id}`, { state: { from } });
+              },
               style: { cursor: 'pointer' },
+              'data-testid': `claim-row-${record.id}`,
+              ref: rowRefFor(record.id),
             })}
             pagination={{
               current: page,
               pageSize,
               total,
               showSizeChanger: true,
-              onChange: (p, ps) => {
-                setPage(p);
-                setPageSize(ps);
-              },
+              onChange: (p, ps) => setView({ page: ps === pageSize ? p : 1, pageSize: ps, focusId: null }),
             }}
           />
         </Card>

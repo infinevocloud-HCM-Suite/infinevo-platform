@@ -13,6 +13,7 @@ import { DecideModal } from '../../core/approvals/DecideModal.jsx';
 import { approvalService } from '../../core/approvals/approvalService.js';
 import { decrementPendingCount } from '../../core/approvals/approvalSlice.js';
 import { successMsg } from '@shared/ui/msgHelper.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 /** The one project line an approver decides (W-48.3 §5), opened from the approvals inbox. */
 export function EntryView() {
@@ -79,7 +80,18 @@ export function EntryView() {
     );
   };
 
-  const back = <Link to="/approvals">Back to approvals</Link>;
+  const backTo = resolveBackTarget(
+    location.state?.from,
+    ['/approvals', '/hrms/timesheet-review'],
+    '/approvals'
+  );
+  const backState = location.state?.reviewFrom ? { from: location.state.reviewFrom } : undefined;
+  const backLabel = backTo.startsWith('/hrms/timesheet-review') ? 'Back to week' : 'Back to approvals';
+  const back = (
+    <Link to={backTo} state={backState}>
+      {backLabel}
+    </Link>
+  );
   if (error) return <Alert type="error" message={error} action={back} />;
   if (!entry) return <Spin />;
 
@@ -124,7 +136,7 @@ export function EntryView() {
       <Card className="saas-card" variant="borderless">
         <PageHeader
           title={entry.project_name || entry.project_id}
-          onBack={() => navigate('/approvals')}
+          onBack={() => navigate(backTo, backState ? { state: backState } : undefined)}
           actions={extra}
         />
         <Descriptions size="small" column={3} style={{ marginBottom: token.margin }}>

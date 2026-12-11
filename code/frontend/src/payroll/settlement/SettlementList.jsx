@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card, Select, Space, Table, Typography, theme } from 'antd';
 import { PlusOutlined, ReloadOutlined, WarningOutlined } from '@ant-design/icons';
 import { useCan } from '@shell/screens';
@@ -18,6 +18,7 @@ import {
   unpaidSalaryShort,
   unpaidSalaryWarning,
 } from './settlementLabels.js';
+import { buildReturnUrl, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
@@ -25,15 +26,45 @@ const { Text } = Typography;
  * Final settlements (W-90 §10): every settlement of the company with its status and what is paid
  * or still owed by the employee. "Start settlement" needs `payroll.settlement.manage`.
  */
+const VALID_STATUSES = new Set(STATUS_OPTIONS.map((o) => o.value));
+
+export function readSettlementListView(params) {
+  const status = params.get('status');
+  return {
+    status: VALID_STATUSES.has(status) ? status : 'ALL',
+    page: parsePositiveInt(params.get('page'), 1),
+    focusId: params.get('focus') || null,
+  };
+}
+
+export function writeSettlementListView(view) {
+  const next = {};
+  if (view.status && view.status !== 'ALL') next.status = view.status;
+  if (view.page > 1) next.page = String(view.page);
+  if (view.focusId) next.focus = view.focusId;
+  return next;
+}
+
 export function SettlementList() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { token } = theme.useToken();
   const canManage = useCan('payroll.settlement.manage');
+
+  const view = readSettlementListView(searchParams);
+  const { status, page, focusId } = view;
+  const setView = useCallback(
+    (changes) => {
+      const current = readSettlementListView(searchParams);
+      setSearchParams(writeSettlementListView({ ...current, ...changes }), { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
 
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
-  const [status, setStatus] = useState('ALL');
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, rows);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -58,7 +89,14 @@ export function SettlementList() {
       title: 'Employee',
       key: 'employee',
       render: (_, row) => (
-        <Link to={`/payroll/settlements/${encodeURIComponent(row.id)}`}>{employeeTitle(row.employee)}</Link>
+        <Link
+          to={`/payroll/settlements/${encodeURIComponent(row.id)}`}
+          state={{
+            from: buildReturnUrl('/payroll/settlements', writeSettlementListView({ ...view, focusId: row.id })),
+          }}
+        >
+          {employeeTitle(row.employee)}
+        </Link>
       ),
     },
     {
@@ -138,7 +176,7 @@ export function SettlementList() {
             aria-label="Status"
             options={STATUS_OPTIONS}
             value={status}
-            onChange={setStatus}
+            onChange={(val) => setView({ status: val, page: 1, focusId: null })}
             style={{ width: 180 }}
           />
         </Space>
@@ -153,7 +191,20 @@ export function SettlementList() {
             columns={columns}
             rowKey="id"
             loading={loading}
-            pagination={rows.length > 20 ? { pageSize: 20, showSizeChanger: false } : false}
+            rowClassName={(row) => rowClassName(row)}
+            onRow={(row) => ({
+              ref: rowRefFor(row.id),
+            })}
+            pagination={
+              rows.length > 20
+                ? {
+                    current: page,
+                    pageSize: 20,
+                    showSizeChanger: false,
+                    onChange: (p) => setView({ page: p, focusId: null }),
+                  }
+                : false
+            }
             scroll={{ x: 'max-content' }}
             locale={{
               emptyText:

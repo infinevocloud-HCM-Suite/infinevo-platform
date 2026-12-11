@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Table,
   Button,
@@ -18,6 +18,7 @@ import { useCan } from '@shell/screens';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { employmentTypeService, natureLabel } from './employmentTypeService.js';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
+import { buildReturnUrl, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
@@ -33,11 +34,26 @@ const toUpdate = (record, active) => ({
 export function EmploymentTypes() {
   const { token } = theme.useToken();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canManage = useCan('core.org.manage');
+
+  const page = parsePositiveInt(searchParams.get('page'), 1);
+  const focusId = searchParams.get('focus') || null;
+  const setView = useCallback(
+    (changes) => {
+      const next = { page, focus: focusId, ...changes };
+      const out = {};
+      if (next.page > 1) out.page = String(next.page);
+      if (next.focus) out.focus = next.focus;
+      setSearchParams(out, { replace: true });
+    },
+    [page, focusId, setSearchParams]
+  );
 
   const [loading, setLoading] = useState(false);
   const [types, setTypes] = useState([]);
   const [conflictModal, setConflictModal] = useState({ open: false, message: '', record: null });
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, types);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -205,7 +221,16 @@ export function EmploymentTypes() {
             size="small"
             icon={<EditOutlined />}
             aria-label={`Edit ${record.name}`}
-            onClick={() => navigate(`/org/employment-types/${record.id}/edit`)}
+            onClick={() =>
+              navigate(`/org/employment-types/${record.id}/edit`, {
+                state: {
+                  from: buildReturnUrl('/org/employment-types', {
+                    ...(page > 1 ? { page: String(page) } : {}),
+                    focus: record.id,
+                  }),
+                },
+              })
+            }
             id={`btn-edit-type-${record.id}`}
           />
           {record.defaultType ? (
@@ -255,7 +280,16 @@ export function EmploymentTypes() {
                 type="primary"
                 className="btn-spring"
                 icon={<PlusOutlined />}
-                onClick={() => navigate('/org/employment-types/new')}
+                onClick={() =>
+                  navigate('/org/employment-types/new', {
+                    state: {
+                      from: buildReturnUrl('/org/employment-types', {
+                        ...(page > 1 ? { page: String(page) } : {}),
+                        ...(focusId ? { focus: focusId } : {}),
+                      }),
+                    },
+                  })
+                }
                 id="btn-new-type"
               >
                 New Type
@@ -270,7 +304,15 @@ export function EmploymentTypes() {
           columns={columns}
           rowKey="id"
           loading={loading}
-          pagination={{ pageSize: 15 }}
+          rowClassName={(record) => rowClassName(record)}
+          onRow={(record) => ({
+            ref: rowRefFor(record.id),
+          })}
+          pagination={{
+            current: page,
+            pageSize: 15,
+            onChange: (p) => setView({ page: p, focus: null }),
+          }}
         />
 
         <Modal

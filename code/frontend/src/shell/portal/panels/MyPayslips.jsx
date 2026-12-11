@@ -1,11 +1,12 @@
 import { MoneyText } from '../../../shared/ui/MoneyText.jsx';
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Card, Empty, Result, Space, Table, theme } from 'antd';
 import { DollarOutlined } from '@ant-design/icons';
 import { portalService } from '../portalService.js';
 import { formatPeriod } from '../PayslipPage.jsx';
 import { formatDate } from '../../../shared/ui/format.js';
+import { buildReturnUrl, parsePositiveInt, useRowFocus } from '../../../shared/ui/listView.js';
 
 const PAGE_SIZE = 12;
 
@@ -15,8 +16,22 @@ const PAGE_SIZE = 12;
  */
 export function MyPayslips() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { token } = theme.useToken();
-  const [page, setPage] = useState(0);
+  const uiPage = parsePositiveInt(searchParams.get('page'), 1);
+  const page = uiPage - 1;
+  const focusId = searchParams.get('focus') || null;
+  const setView = useCallback(
+    (changes) => {
+      const next = { page: uiPage, focus: focusId, ...changes };
+      const out = {};
+      if (next.page > 1) out.page = String(next.page);
+      if (next.focus) out.focus = next.focus;
+      setSearchParams(out, { replace: true });
+    },
+    [uiPage, focusId, setSearchParams]
+  );
+
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -40,6 +55,7 @@ export function MyPayslips() {
   const rows = Array.isArray(result?.content) ? result.content : [];
   const total = result?.totalElements ?? rows.length;
   const size = result?.size || PAGE_SIZE;
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, rows);
 
   const columns = [
     { title: 'Period', dataIndex: 'period', key: 'period', render: (period) => formatPeriod(period) },
@@ -56,7 +72,20 @@ export function MyPayslips() {
       key: 'view',
       align: 'right',
       render: (_, row) => (
-        <Button size="small" className="btn-spring" onClick={() => navigate(`/me/payslips/${encodeURIComponent(row.payrun_id)}`)}>
+        <Button
+          size="small"
+          className="btn-spring"
+          onClick={() =>
+            navigate(`/me/payslips/${encodeURIComponent(row.payrun_id)}`, {
+              state: {
+                from: buildReturnUrl('/me/payslips', {
+                  ...(uiPage > 1 ? { page: String(uiPage) } : {}),
+                  focus: row.payrun_id,
+                }),
+              },
+            })
+          }
+        >
           View
         </Button>
       ),
@@ -87,6 +116,10 @@ export function MyPayslips() {
         columns={columns}
         dataSource={rows}
         loading={loading}
+        rowClassName={(row) => rowClassName(row, 'payrun_id')}
+        onRow={(row) => ({
+          ref: rowRefFor(row.payrun_id),
+        })}
         pagination={
           total > size
             ? {
@@ -94,7 +127,7 @@ export function MyPayslips() {
                 pageSize: size,
                 total,
                 showSizeChanger: false,
-                onChange: (next) => setPage(next - 1),
+                onChange: (next) => setView({ page: next, focus: null }),
               }
             : false
         }

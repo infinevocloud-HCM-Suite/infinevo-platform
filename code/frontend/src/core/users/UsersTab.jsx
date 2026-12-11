@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Table, Tag, Button, Space, Input, Drawer, Form, Select, Alert, Popconfirm, Typography, message, theme } from 'antd';
 import { useCan } from '@shell/screens';
 import { userService } from './userService.js';
+import { buildReturnUrl, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
@@ -14,12 +15,32 @@ const { Text } = Typography;
 export function UsersTab() {
   const { token } = theme.useToken();
   const canAssign = useCan('core.role.assign');
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const q = searchParams.get('q') || '';
+  const page = parsePositiveInt(searchParams.get('page'), 1);
+  const focusId = searchParams.get('focus') || null;
+  const tab = searchParams.get('tab');
+
+  const setView = useCallback(
+    (changes) => {
+      const next = { q, page, focus: focusId, ...changes };
+      const out = {};
+      if (tab && tab !== 'users') out.tab = tab;
+      if (next.q) out.q = next.q;
+      if (next.page > 1) out.page = String(next.page);
+      if (next.focus) out.focus = next.focus;
+      setSearchParams(out, { replace: true });
+    },
+    [q, page, focusId, tab, setSearchParams]
+  );
 
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [q, setQ] = useState('');
+  const [searchInput, setSearchInput] = useState(q);
   const [busyId, setBusyId] = useState(null);
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, users);
 
   const [editing, setEditing] = useState(null);
   const [roles, setRoles] = useState([]);
@@ -41,8 +62,9 @@ export function UsersTab() {
   }, []);
 
   useEffect(() => {
-    load('');
-  }, [load]);
+    setSearchInput(q);
+    load(q);
+  }, [load, q]);
 
   const openRoles = async (user) => {
     setEditing(user);
@@ -126,7 +148,24 @@ export function UsersTab() {
     {
       title: 'Employee',
       key: 'employee',
-      render: (_, u) => (u.employeeId ? <Link to={`/employees/${u.employeeId}`}>{u.employeeNumber}</Link> : '—'),
+      render: (_, u) =>
+        u.employeeId ? (
+          <Link
+            to={`/employees/${u.employeeId}`}
+            state={{
+              from: buildReturnUrl('/users', {
+                ...(tab && tab !== 'users' ? { tab } : {}),
+                ...(q ? { q } : {}),
+                ...(page > 1 ? { page: String(page) } : {}),
+                focus: u.id,
+              }),
+            }}
+          >
+            {u.employeeNumber}
+          </Link>
+        ) : (
+          '—'
+        ),
     },
     {
       title: 'Status',
@@ -180,9 +219,13 @@ export function UsersTab() {
         id="input-user-search"
         placeholder="Search by name or email"
         allowClear
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onSearch={(value) => load(value)}
+        value={searchInput}
+        onChange={(e) => {
+          const val = e.target.value;
+          setSearchInput(val);
+          if (!val) setView({ q: '', page: 1, focus: null });
+        }}
+        onSearch={(value) => setView({ q: value.trim(), page: 1, focus: null })}
         style={{ maxWidth: 320, marginBottom: 16 }}
       />
       {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
@@ -192,7 +235,15 @@ export function UsersTab() {
         columns={columns}
         dataSource={users}
         loading={loading}
-        pagination={{ pageSize: 20 }}
+        rowClassName={(record) => rowClassName(record)}
+        onRow={(record) => ({
+          ref: rowRefFor(record.id),
+        })}
+        pagination={{
+          current: page,
+          pageSize: 20,
+          onChange: (p) => setView({ page: p, focus: null }),
+        }}
         locale={{ emptyText: 'No users found' }}
         scroll={{ x: true }}
       />

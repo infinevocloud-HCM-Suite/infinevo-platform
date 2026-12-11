@@ -13,6 +13,7 @@ import { requestService } from './requestService.js';
 import { backLink } from './RegularizationDetail.jsx';
 import { STATUS_COLOR, stamp } from './range.js';
 import { formatDate, formatMoney, formatMonth, humanize, statusLabel } from '@shared/ui/format.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 /** One overtime request (W-48.5 §5). Displays request details and inline approval controls for approvers. */
 export function OvertimeDetail() {
@@ -80,6 +81,11 @@ export function OvertimeDetail() {
     );
   };
 
+  const backTo = resolveBackTarget(
+    location.state?.from,
+    ['/approvals', '/hrms/overtime-requests/all', '/hrms/overtime-requests'],
+    '/hrms/overtime-requests'
+  );
   const back = backLink(location, '/hrms/overtime-requests');
   if (error?.status === 404) return <NotFound />;
   if (error) return <Alert type="error" message={error.message || 'Could not load the request'} action={back} />;
@@ -122,10 +128,7 @@ export function OvertimeDetail() {
       <Card className="saas-card" variant="borderless">
         <PageHeader
           title="Overtime request"
-          onBack={() => {
-            if (location.state?.from === '/approvals') navigate('/approvals');
-            else navigate('/hrms/overtime-requests');
-          }}
+          onBack={() => navigate(backTo)}
           actions={extra}
         />
         <Descriptions size="small" column={2} bordered>

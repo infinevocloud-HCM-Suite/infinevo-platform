@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Table,
   Button,
@@ -20,6 +20,7 @@ import { EMPTY, formatDate } from '@shared/ui/format.js';
 import { leaveRequestService } from './leaveRequestService.js';
 import { EmployeePicker } from './EmployeePicker.jsx';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
+import { buildReturnUrl, parseIsoDate, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -34,62 +35,113 @@ const STATUS_TAGS = {
   CANCELLED: { color: 'purple', label: 'Cancelled' },
 };
 
+const LEAVE_STATUSES = ['DRAFT', 'SUBMITTED', 'PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CANCELLED'];
+const DEFAULT_PAGE_SIZE = 15;
+
+export function readLeaveRequestsView(params) {
+  const from = parseIsoDate(params.get('from'));
+  const to = parseIsoDate(params.get('to'));
+  const status = params.get('status');
+  return {
+    employeeFilter: params.get('employeeId') || null,
+    statusFilter: LEAVE_STATUSES.includes(status) ? status : null,
+    dateRange: from && to ? [from, to] : null,
+    page: parsePositiveInt(params.get('page'), 1),
+    pageSize: parsePositiveInt(params.get('size'), DEFAULT_PAGE_SIZE),
+    focusId: params.get('focus') || null,
+  };
+}
+
+export function writeLeaveRequestsView(view) {
+  const next = {};
+  if (view.employeeFilter) next.employeeId = view.employeeFilter;
+  if (view.statusFilter) next.status = view.statusFilter;
+  if (view.dateRange?.[0] && view.dateRange?.[1]) {
+    next.from = view.dateRange[0].format('YYYY-MM-DD');
+    next.to = view.dateRange[1].format('YYYY-MM-DD');
+  }
+  if (view.page > 1) next.page = String(view.page);
+  if (view.pageSize !== DEFAULT_PAGE_SIZE) next.size = String(view.pageSize);
+  if (view.focusId) next.focus = view.focusId;
+  return next;
+}
+
 export function LeaveRequests() {
   const { token } = theme.useToken();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canRead = useCan('core.leave.read');
   const canManage = useCan('core.leave.manage');
 
+  const view = readLeaveRequestsView(searchParams);
+  const { employeeFilter, statusFilter, dateRange, page, pageSize, focusId } = view;
+  const fromDate = dateRange?.[0] ? dateRange[0].format('YYYY-MM-DD') : undefined;
+  const toDate = dateRange?.[1] ? dateRange[1].format('YYYY-MM-DD') : undefined;
+
+  const setView = useCallback(
+    (changes) => {
+      const current = readLeaveRequestsView(searchParams);
+      setSearchParams(writeLeaveRequestsView({ ...current, ...changes }), { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
   const [loading, setLoading] = useState(false);
   const [requests, setRequests] = useState([]);
-  const [pagination, setPagination] = useState({ current: 1, pageSize: 15, total: 0 });
-
-  // Filters
-  const [employeeFilter, setEmployeeFilter] = useState(null);
-  const [statusFilter, setStatusFilter] = useState(null);
-  const [dateRange, setDateRange] = useState(null);
+  const [total, setTotal] = useState(0);
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, requests);
 
   // D-80: each row arrives with employeeName and leaveTypeName, read by the server in one batch per
   // page; the screen no longer loads a page of employees to label rows and misses everyone past it.
 
   const loadRequests = useCallback(
-    async (page = 1, pageSize = 15) => {
+    async (targetPage = page, targetPageSize = pageSize) => {
       setLoading(true);
       try {
         const params = {
-          page: page - 1,
-          size: pageSize,
+          page: targetPage - 1,
+          size: targetPageSize,
         };
         if (employeeFilter) params.employeeId = employeeFilter;
         if (statusFilter) params.status = statusFilter;
-        if (dateRange && dateRange[0] && dateRange[1]) {
-          params.from = dateRange[0].format('YYYY-MM-DD');
-          params.to = dateRange[1].format('YYYY-MM-DD');
+        if (fromDate && toDate) {
+          params.from = fromDate;
+          params.to = toDate;
         }
 
         const data = await leaveRequestService.list(params);
         const content = Array.isArray(data) ? data : data?.content || [];
-        const total = data?.totalElements ?? content.length;
+        const totalCount = data?.totalElements ?? content.length;
 
         setRequests(content);
-        setPagination({ current: page, pageSize, total });
+        setTotal(totalCount);
       } catch (err) {
         await errorMsg(err);
       } finally {
         setLoading(false);
       }
     },
-    [employeeFilter, statusFilter, dateRange]
+    [employeeFilter, statusFilter, fromDate, toDate, page, pageSize]
   );
 
   useEffect(() => {
     if (canRead) {
-      loadRequests(1, pagination.pageSize);
+      loadRequests(page, pageSize);
     }
-  }, [canRead, loadRequests, pagination.pageSize]);
+  }, [canRead, loadRequests, page, pageSize]);
 
   const handleTableChange = (newPagination) => {
-    loadRequests(newPagination.current, newPagination.pageSize);
+    const nextSize = newPagination.pageSize || pageSize;
+    setView({
+      page: nextSize === pageSize ? newPagination.current : 1,
+      pageSize: nextSize,
+      focusId: null,
+    });
+  };
+
+  const openDetail = (id) => {
+    const from = buildReturnUrl('/leave/requests', writeLeaveRequestsView({ ...view, focusId: id }));
+    navigate(`/leave/requests/${id}`, { state: { from } });
   };
 
   if (!canRead) {
@@ -155,7 +207,7 @@ export function LeaveRequests() {
         <Button
           type="link"
           icon={<EyeOutlined />}
-          onClick={() => navigate(`/leave/requests/${record.id}`)}
+          onClick={() => openDetail(record.id)}
         >
           View
         </Button>
@@ -169,14 +221,18 @@ export function LeaveRequests() {
         <PageHeader
           title="Leave Requests"
           subtitle="Monitor and administer organizational leave applications and status tracking"
-          count={`${pagination.total} leave requests`}
+          count={`${total} leave requests`}
           actions={
             canManage && (
               <Button
                 type="primary"
                 className="btn-spring"
                 icon={<PlusOutlined />}
-                onClick={() => navigate('/leave/requests/new')}
+                onClick={() =>
+                  navigate('/leave/requests/new', {
+                    state: { from: buildReturnUrl('/leave/requests', writeLeaveRequestsView(view)) },
+                  })
+                }
               >
                 Record Leave
               </Button>
@@ -201,7 +257,7 @@ export function LeaveRequests() {
                 ariaLabel="Filter by employee"
                 style={{ width: '100%' }}
                 value={employeeFilter}
-                onChange={(v) => setEmployeeFilter(v ?? null)}
+                onChange={(v) => setView({ employeeFilter: v ?? null, page: 1, focusId: null })}
               />
             </Col>
             <Col xs={24} sm={8} md={6}>
@@ -210,7 +266,7 @@ export function LeaveRequests() {
                 placeholder="Filter by status"
                 style={{ width: '100%' }}
                 value={statusFilter}
-                onChange={setStatusFilter}
+                onChange={(val) => setView({ statusFilter: val ?? null, page: 1, focusId: null })}
                 options={[
                   { value: 'DRAFT', label: 'Draft' },
                   { value: 'PENDING', label: 'Pending Approval' },
@@ -225,7 +281,7 @@ export function LeaveRequests() {
               <RangePicker
                 style={{ width: '100%' }}
                 value={dateRange}
-                onChange={setDateRange}
+                onChange={(val) => setView({ dateRange: val ?? null, page: 1, focusId: null })}
                 format="YYYY-MM-DD"
               />
             </Col>
@@ -234,7 +290,7 @@ export function LeaveRequests() {
                 type="primary"
                 className="btn-spring"
                 icon={<SearchOutlined />}
-                onClick={() => loadRequests(1, pagination.pageSize)}
+                onClick={() => loadRequests(page, pageSize)}
               >
                 Filter
               </Button>
@@ -248,7 +304,12 @@ export function LeaveRequests() {
           columns={columns}
           dataSource={requests}
           loading={loading}
-          pagination={pagination}
+          pagination={{ current: page, pageSize, total }}
+          rowClassName={(record) => rowClassName(record)}
+          onRow={(record) => ({
+            'data-testid': `leave-request-row-${record.id}`,
+            ref: rowRefFor(record.id),
+          })}
           onChange={handleTableChange}
         />
       </Card>

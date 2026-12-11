@@ -96,19 +96,42 @@ export function EmployeePicker({
   };
 
   useEffect(() => {
-    if (!multiple || !Array.isArray(value)) return;
-    value
-      .filter((empId) => !named.current.has(empId) && !labels[empId] && !options.some((o) => o.value === empId))
-      .forEach(async (empId) => {
-        named.current.add(empId);
-        try {
-          const emp = await employeeService.get(empId);
-          setLabels((prev) => ({ ...prev, [empId]: employeeOptionLabel(emp) }));
-        } catch {
-          // left as its id; the server still holds the row
+    if (multiple) {
+      if (!Array.isArray(value)) return;
+      value
+        .filter((empId) => !named.current.has(empId) && !labels[empId] && !options.some((o) => o.value === empId))
+        .forEach(async (empId) => {
+          named.current.add(empId);
+          try {
+            const emp = await employeeService.get(empId);
+            setLabels((prev) => ({ ...prev, [empId]: employeeOptionLabel(emp) }));
+          } catch {
+            // left as its id; the server still holds the row
+          }
+        });
+      return;
+    }
+    if (!value || chosen?.value === value || named.current.has(value) || options.some((o) => o.value === value)) {
+      return;
+    }
+    const namedSet = named.current;
+    namedSet.add(value);
+    let live = true;
+    Promise.resolve()
+      .then(() => employeeService.get(value))
+      .then((emp) => {
+        if (live && emp?.id === value) {
+          setChosen({ value: emp.id, label: employeeOptionLabel(emp) });
         }
+      })
+      .catch(() => {
+        // left as its id if unreadable
       });
-  }, [multiple, value, labels, options]);
+    return () => {
+      live = false;
+      namedSet.delete(value);
+    };
+  }, [multiple, value, labels, options, chosen]);
 
   const handleChange = (next, option) => {
     if (multiple) {

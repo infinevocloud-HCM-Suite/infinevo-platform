@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { configure, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ProjectList } from './ProjectList.jsx';
 import { projectService } from './projectService.js';
 import { useCan } from '@shell/screens';
@@ -39,10 +39,18 @@ function grant(...actions) {
   useCan.mockImplementation((a) => actions.includes(a));
 }
 
-const renderList = () =>
+function ProjectDetailSpy() {
+  const location = useLocation();
+  return <div data-testid="project-from">{location.state?.from || ''}</div>;
+}
+
+const renderList = (initialEntry = '/hrms/projects') =>
   render(
-    <MemoryRouter>
-      <ProjectList />
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <Routes>
+        <Route path="/hrms/projects" element={<ProjectList />} />
+        <Route path="/hrms/projects/:id" element={<ProjectDetailSpy />} />
+      </Routes>
     </MemoryRouter>
   );
 
@@ -67,5 +75,23 @@ describe('ProjectList (W-48.1 §7)', () => {
     expect(await screen.findByRole('button', { name: 'New project' })).toBeTruthy();
     await waitFor(() => expect(projectService.list).toHaveBeenCalled());
     expect(projectService.list.mock.calls[0][0].managed).toBeUndefined();
+  }, 60000);
+
+  it('D-164: restores search/status from URL, highlights focused row, and passes state.from on link click', async () => {
+    grant('hrms.project.read');
+    renderList('/hrms/projects?q=Apollo&status=STARTED&focus=p1');
+    await waitFor(() =>
+      expect(projectService.list).toHaveBeenCalledWith({
+        status: 'STARTED',
+        search: 'Apollo',
+        managed: undefined,
+      })
+    );
+    const link = await screen.findByRole('link', { name: 'Apollo' });
+    expect(link.closest('tr').className).toContain('row-focused');
+    fireEvent.click(link);
+    expect((await screen.findByTestId('project-from')).textContent).toBe(
+      '/hrms/projects?q=Apollo&status=STARTED&focus=p1'
+    );
   }, 60000);
 });

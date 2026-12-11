@@ -12,13 +12,15 @@ import { successMsg } from '@shared/ui/msgHelper.js';
 import { requestService } from './requestService.js';
 import { STATUS_COLOR, stamp, timeOf } from './range.js';
 import { EMPTY, formatDate } from '@shared/ui/format.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
-/** The back link: to the inbox when opened from it, else to the list (W-48.5 §5). */
+/** The back link: to the inbox or filtered list when opened from it, else to the default list (W-48.5 §5). */
 export function backLink(location, list) {
-  return location.state?.from === '/approvals' ? (
-    <Link to="/approvals">Back to approvals</Link>
+  const target = resolveBackTarget(location.state?.from, ['/approvals', `${list}/all`, list], list);
+  return target.startsWith('/approvals') ? (
+    <Link to={target}>Back to approvals</Link>
   ) : (
-    <Link to={list}>Back to list</Link>
+    <Link to={target}>Back to list</Link>
   );
 }
 
@@ -90,6 +92,11 @@ export function RegularizationDetail() {
     );
   };
 
+  const backTo = resolveBackTarget(
+    location.state?.from,
+    ['/approvals', '/hrms/regularizations/all', '/hrms/regularizations'],
+    '/hrms/regularizations'
+  );
   const back = backLink(location, '/hrms/regularizations');
   if (error?.status === 404) return <NotFound />;
   if (error) return <Alert type="error" message={error.message || 'Could not load the request'} action={back} />;
@@ -132,10 +139,7 @@ export function RegularizationDetail() {
       <Card className="saas-card" variant="borderless">
         <PageHeader
           title="Regularization"
-          onBack={() => {
-            if (location.state?.from === '/approvals') navigate('/approvals');
-            else navigate('/hrms/regularizations');
-          }}
+          onBack={() => navigate(backTo)}
           actions={extra}
         />
         <Descriptions size="small" column={2} bordered>

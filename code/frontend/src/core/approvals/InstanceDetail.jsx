@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import { useEffect, useState, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Card,
   Descriptions,
@@ -23,6 +23,7 @@ import { approvalService } from './approvalService.js';
 import { useEmployeeSearch } from './useEmployeeSearch.js';
 import { getItemRoute } from './itemRoutes.js';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
@@ -43,6 +44,8 @@ export function InstanceDetail({ instanceId: propInstanceId } = {}) {
   const instanceId = propInstanceId || params?.instanceId;
   const { token } = theme.useToken();
   const navigate = useNavigate();
+  const location = useLocation();
+  const backTo = resolveBackTarget(location.state?.from, ['/approvals'], '/approvals');
   const canManage = useCan('core.approval.manage');
 
   const [loading, setLoading] = useState(false);
@@ -162,7 +165,7 @@ export function InstanceDetail({ instanceId: propInstanceId } = {}) {
       <Card className="saas-card" variant="borderless" loading={loading}>
         <PageHeader
           title="Approval Instance Details"
-          onBack={() => navigate('/approvals')}
+          onBack={() => navigate(backTo)}
           backLabel="Inbox"
           backProps={{ id: 'btn-back-to-inbox' }}
           actions={
@@ -207,7 +210,7 @@ export function InstanceDetail({ instanceId: propInstanceId } = {}) {
                       className="btn-spring"
                       id="btn-view-subject-item"
                       style={{ padding: 0, height: 'auto' }}
-                      onClick={() => navigate(getItemRoute(instance.flowType, instance.subjectId), { state: { from: '/approvals' } })}
+                      onClick={() => navigate(getItemRoute(instance.flowType, instance.subjectId), { state: { from: backTo } })}
                     >
                       {instance.summary || `${instance.subjectTable} #${instance.subjectId}`}
                     </Button>

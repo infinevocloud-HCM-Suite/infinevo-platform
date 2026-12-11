@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -23,6 +23,7 @@ import dayjs from 'dayjs';
 import { NotEntitled, useCan } from '@shell/screens';
 import { successMsg } from '@shared/ui/msgHelper.js';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 import { timesheetService } from './timesheetService.js';
 import {
   DAY_LIMIT_HUNDREDTHS,
@@ -210,6 +211,8 @@ export function TimesheetWeek() {
 function WeekGrid({ weekStart }) {
   const { token } = theme.useToken();
   const navigate = useNavigate();
+  const location = useLocation();
+  const backTo = resolveBackTarget(location.state?.from, ['/hrms/timesheets'], '/hrms/timesheets');
   const canSubmit = useCan('hrms.timesheet.submit');
   const dates = useMemo(() => weekDates(weekStart), [weekStart]);
 
@@ -589,14 +592,14 @@ function WeekGrid({ weekStart }) {
     <Card variant="borderless" data-testid="timesheet-week">
       <PageHeader
         title={mode === 'new' ? 'Add New Timesheet' : 'Timesheet'}
-        onBack={() => navigate('/hrms/timesheets')}
+        onBack={() => navigate(backTo)}
         backLabel="All weeks"
         actions={
           <Space>
             <Tag color={STATUS_COLOR[weekStatus]} data-testid="week-status">
               {STATUS_LABEL[weekStatus] || weekStatus}
             </Tag>
-            <Link to="/hrms/timesheets">All weeks</Link>
+            <Link to={backTo}>All weeks</Link>
           </Space>
         }
       />
@@ -619,19 +622,19 @@ function WeekGrid({ weekStart }) {
         <Button
           icon={<LeftOutlined />}
           aria-label="Previous week"
-          onClick={() => navigate(weekPath(addWeeks(weekStart, -1)))}
+          onClick={() => navigate(weekPath(addWeeks(weekStart, -1)), { state: location.state })}
         />
         <DatePicker
           value={dayjs(weekStart)}
           allowClear={false}
           format="[Week of] D MMM YYYY"
           disabledDate={(d) => d.day() !== 1}
-          onChange={(d) => d && navigate(weekPath(mondayOf(d)))}
+          onChange={(d) => d && navigate(weekPath(mondayOf(d)), { state: location.state })}
         />
         <Button
           icon={<RightOutlined />}
           aria-label="Next week"
-          onClick={() => navigate(weekPath(addWeeks(weekStart, 1)))}
+          onClick={() => navigate(weekPath(addWeeks(weekStart, 1)), { state: location.state })}
         />
       </Space>
 
@@ -757,7 +760,7 @@ function WeekGrid({ weekStart }) {
 
         {anyEditable && (
           <Space wrap style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end' }}>
-            <Button onClick={() => navigate('/hrms/timesheets')} disabled={busy}>
+            <Button onClick={() => navigate(backTo)} disabled={busy}>
               Cancel
             </Button>
             {mode === 'draft' && (

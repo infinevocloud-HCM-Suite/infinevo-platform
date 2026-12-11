@@ -1,6 +1,6 @@
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { Formik, Form as FormikForm } from 'formik';
 import * as Yup from 'yup';
@@ -21,6 +21,7 @@ import { useCan, NotEntitled, NotFound } from '@shell/screens';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { workLocationService } from './workLocationService.js';
 import { invalidateMasters } from '../employee/employeeSlice.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
@@ -50,6 +51,8 @@ export function WorkLocationForm() {
   const canManage = useCan('core.org.manage');
   const { token } = theme.useToken();
   const navigate = useNavigate();
+  const location = useLocation();
+  const backTo = resolveBackTarget(location.state?.from, ['/org/work-locations'], '/org/work-locations');
   const { id } = useParams();
   const dispatch = useDispatch();
 
@@ -144,7 +147,7 @@ export function WorkLocationForm() {
         dispatch(invalidateMasters());
         await successMsg('Location Created', `${payload.name} has been created.`);
       }
-      navigate('/org/work-locations');
+      navigate(backTo);
     } catch (err) {
       await errorMsg(err);
     } finally {
@@ -166,7 +169,7 @@ export function WorkLocationForm() {
         <PageHeader
           title={isEdit ? 'Edit Work Location' : 'New Work Location'}
           subtitle="Configure physical address and statutory filing settings for this office."
-          onBack={() => navigate('/org/work-locations')}
+          onBack={() => navigate(backTo)}
           backLabel="Back to Work Locations"
         />
 
@@ -378,7 +381,7 @@ export function WorkLocationForm() {
             </Row>
 
             <div style={{ marginTop: token.marginLG, display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-              <Button className="btn-spring" onClick={() => navigate('/org/work-locations')}>Cancel</Button>
+              <Button className="btn-spring" onClick={() => navigate(backTo)}>Cancel</Button>
               <Button
                 type="primary"
                 className="btn-spring"

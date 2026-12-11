@@ -6,6 +6,7 @@ import { reviewService } from './reviewService.js';
 import { STATUS_COLOR, STATUS_LABEL, formatHundredths } from '../timesheet/weekGrid.js';
 import { collectDescriptions, dayTotals, gridColumns, sumRows, taskRows } from './reviewGrid.js';
 import { formatDate, statusLabel } from '@shared/ui/format.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 /** One week, read-only (W-48.3 §5): project and task rows, Mon to Sun, totals, rejection reasons. */
 export function WeekView() {
@@ -17,10 +18,7 @@ export function WeekView() {
   const [error, setError] = useState(null);
 
   // D-162: return to the filtered review list URL passed from ReviewPage, falling back safely.
-  const backTo =
-    typeof location.state?.from === 'string' && location.state.from.startsWith('/hrms/timesheet-review')
-      ? location.state.from
-      : '/hrms/timesheet-review';
+  const backTo = resolveBackTarget(location.state?.from, ['/hrms/timesheet-review'], '/hrms/timesheet-review');
 
   useEffect(() => {
     let live = true;
@@ -61,7 +59,11 @@ export function WeekView() {
         </Descriptions>
         <Space wrap style={{ marginBottom: token.margin }}>
           {(sheet.projects || []).map((p) => (
-            <Link key={p.id} to={`/hrms/timesheet-review/entries/${p.id}`}>
+            <Link
+              key={p.id}
+              to={`/hrms/timesheet-review/entries/${p.id}`}
+              state={{ from: `/hrms/timesheet-review/${id}`, reviewFrom: backTo }}
+            >
               <Tag color={STATUS_COLOR[p.status]} style={{ cursor: 'pointer' }}>
                 {p.project_name || p.project_id}: {STATUS_LABEL[p.status] || statusLabel(p.status)}
               </Tag>

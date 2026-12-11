@@ -1,6 +1,6 @@
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { useEffect, useState, useCallback, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Table,
   Button,
@@ -28,6 +28,7 @@ import { useCan, NotEntitled } from '@shell/screens';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { holidayCalendarService } from './holidayCalendarService.js';
 import { formatDate } from '@shared/ui/format.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
@@ -35,6 +36,8 @@ export function CalendarHolidays() {
 
   const { id: calendarId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const backTo = resolveBackTarget(location.state?.from, ['/holidays'], '/holidays');
 
   const canRead = useCan('core.holiday.read');
   const canManage = useCan('core.holiday.manage');
@@ -236,7 +239,7 @@ export function CalendarHolidays() {
           title={calendar?.name || 'Calendar Holidays'}
           subtitle="Manage specific holidays and restricted dates observed for this calendar."
           count={calendar?.isDefault ? 'Default Calendar' : undefined}
-          onBack={() => navigate('/holidays')}
+          onBack={() => navigate(backTo)}
           backLabel="Calendars"
           backProps={{ id: 'btn-back-calendars' }}
           actions={

@@ -27,6 +27,7 @@ import { approvalService } from '../approvals/approvalService.js';
 import { useEmployeeSearch } from '../approvals/useEmployeeSearch.js';
 import { portalService } from '@shell/portal/portalService.js';
 import { formatDate } from '@shared/ui/format.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -241,8 +242,12 @@ export function LeaveRequestDetail({ readOnly = false, backPath = null }) {
   const statusConfig = STATUS_TAGS[request.status] || { color: 'default', label: request.status };
   const isPortal = location.pathname.startsWith('/me');
   const isReadOnly = readOnly || isPortal;
-  const effectiveBackPath =
-    backPath || (isPortal ? '/me/leave' : canReadAll ? '/leave/requests' : '/approvals');
+  const defaultBackPath = backPath || (isPortal ? '/me/leave' : canReadAll ? '/leave/requests' : '/approvals');
+  const effectiveBackPath = resolveBackTarget(
+    location.state?.from,
+    ['/leave/requests', '/approvals', '/me/leave', '/employees/'],
+    defaultBackPath
+  );
 
   // D-54: In HRMS workflows, "Withdraw" is strictly an employee self-service action allowing applicants
   // to pull back their own pending request before an approval decision is made. Administrators and

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import {
   Table,
@@ -23,6 +23,7 @@ import { getItemRoute } from './itemRoutes.js';
 import { flowTypesFor } from './flowTypes.js';
 import { formatDate, humanize } from '@shared/ui/format.js';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
+import { buildReturnUrl, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
@@ -61,9 +62,32 @@ const BULK_FLOW_TYPES = new Set([
   'TIMESHEET',
 ]);
 
+const DEFAULT_PAGE_SIZE = 15;
+
+export function readInboxView(params) {
+  return {
+    page: parsePositiveInt(params.get('page'), 1),
+    pageSize: parsePositiveInt(params.get('size'), DEFAULT_PAGE_SIZE),
+    flowTypeFilter: params.get('flowType') || null,
+    nameFilter: params.get('q') || '',
+    focusId: params.get('focus') || null,
+  };
+}
+
+export function writeInboxView(view) {
+  const next = {};
+  if (view.nameFilter) next.q = view.nameFilter;
+  if (view.flowTypeFilter) next.flowType = view.flowTypeFilter;
+  if (view.page > 1) next.page = String(view.page);
+  if (view.pageSize !== DEFAULT_PAGE_SIZE) next.size = String(view.pageSize);
+  if (view.focusId) next.focus = view.focusId;
+  return next;
+}
+
 export function Inbox() {
   const { token } = theme.useToken();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const dispatch = useDispatch();
   const canDecide = useCan('core.approval.decide');
   const hasHrms = useHasModule('HRMS');
@@ -76,16 +100,21 @@ export function Inbox() {
     [hasHrms, hasPayroll],
   );
 
+  const view = readInboxView(searchParams);
+  const { page, pageSize, flowTypeFilter, nameFilter, focusId } = view;
+  const setView = useCallback(
+    (changes) => {
+      const current = readInboxView(searchParams);
+      setSearchParams(writeInboxView({ ...current, ...changes }), { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
+
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
-  const [flowTypeFilter, setFlowTypeFilter] = useState(null);
-  // Founder 2026-11-27: find a person's requests by name. While a filter is on, the inbox loads the
-  // server's largest page (100) and filters it here, so a match is not lost on a page not loaded.
-  const [nameFilter, setNameFilter] = useState('');
   const filtering = Boolean(flowTypeFilter) || nameFilter.trim() !== '';
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, data);
 
   // Decide modal state
   const [decideModal, setDecideModal] = useState({
@@ -193,20 +222,23 @@ export function Inbox() {
     {
       title: 'Subject / Ref',
       key: 'itemRef',
-      render: (_, record) => (
-        <Space direction="vertical" size={2}>
-          <Link to={`/approvals/${record.instanceId}`} id={`link-instance-${record.id}`}>
-            <Text strong>{formatSummary(record.summary || record.itemRef) || `Instance #${record.instanceId?.substring(0, 8)}`}</Text>
-          </Link>
-          {record.subjectEmployeeId && (
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              {record.subjectEmployeeName
-                ? `Employee: ${record.subjectEmployeeName}`
-                : `Employee ID: ${record.subjectEmployeeId}`}
-            </Text>
-          )}
-        </Space>
-      ),
+      render: (_, record) => {
+        const from = buildReturnUrl('/approvals', writeInboxView({ ...view, focusId: record.id }));
+        return (
+          <Space direction="vertical" size={2}>
+            <Link to={`/approvals/${record.instanceId}`} state={{ from }} id={`link-instance-${record.id}`}>
+              <Text strong>{formatSummary(record.summary || record.itemRef) || `Instance #${record.instanceId?.substring(0, 8)}`}</Text>
+            </Link>
+            {record.subjectEmployeeId && (
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {record.subjectEmployeeName
+                  ? `Employee: ${record.subjectEmployeeName}`
+                  : `Employee ID: ${record.subjectEmployeeId}`}
+              </Text>
+            )}
+          </Space>
+        );
+      },
     },
     {
       title: 'Step',
@@ -270,7 +302,10 @@ export function Inbox() {
                 type="link"
                 size="small"
                 icon={<EyeOutlined />}
-                onClick={() => navigate(itemRoute, { state: { from: '/approvals' } })}
+                onClick={() => {
+                  const from = buildReturnUrl('/approvals', writeInboxView({ ...view, focusId: record.id }));
+                  navigate(itemRoute, { state: { from } });
+                }}
                 id={`btn-view-item-${record.id}`}
               >
                 View Item
@@ -301,7 +336,7 @@ export function Inbox() {
             style={{ width: 220 }}
             value={nameFilter}
             onChange={(e) => {
-              setNameFilter(e.target.value);
+              setView({ nameFilter: e.target.value, page: 1, focusId: null });
               clearSelection();
             }}
           />
@@ -312,7 +347,7 @@ export function Inbox() {
             style={{ width: 220 }}
             value={flowTypeFilter}
             onChange={(val) => {
-              setFlowTypeFilter(val);
+              setView({ flowTypeFilter: val ?? null, page: 1, focusId: null });
               clearSelection();
             }}
             options={filterOptions}
@@ -380,6 +415,11 @@ export function Inbox() {
         columns={columns}
         rowKey="id"
         loading={loading}
+        rowClassName={(record) => rowClassName(record)}
+        onRow={(record) => ({
+          'data-testid': `approval-row-${record.id}`,
+          ref: rowRefFor(record.id),
+        })}
         rowSelection={
           canDecide
             ? {
@@ -404,9 +444,10 @@ export function Inbox() {
         pagination={
           filtering
             ? {
+                current: page,
                 pageSize,
-                onChange: (_, s) => {
-                  setPageSize(s);
+                onChange: (p, s) => {
+                  setView({ page: s === pageSize ? p : 1, pageSize: s, focusId: null });
                   clearSelection();
                 },
               }
@@ -415,8 +456,7 @@ export function Inbox() {
                 pageSize,
                 total,
                 onChange: (p, s) => {
-                  setPage(p);
-                  setPageSize(s);
+                  setView({ page: s === pageSize ? p : 1, pageSize: s, focusId: null });
                   clearSelection();
                 },
               }

@@ -200,4 +200,23 @@ describe('RunList component (W-47.2 §7)', () => {
       expect(payrunService.list).toHaveBeenLastCalledWith(expect.objectContaining({ runType: 'FINAL_SETTLEMENT' }))
     );
   });
+
+  it('D-164: restores status/type/page/focus from URL and highlights focused row', async () => {
+    render(
+      <MemoryRouter initialEntries={['/payroll/runs?status=COMPUTED&type=REGULAR&page=2&focus=run-1']}>
+        <RunList />
+      </MemoryRouter>
+    );
+
+    await waitFor(() =>
+      expect(payrunService.list).toHaveBeenCalledWith({
+        status: 'COMPUTED',
+        runType: 'REGULAR',
+        page: 1,
+        size: 20,
+      })
+    );
+    const row = await screen.findByTestId('payrun-row-run-1');
+    expect(row.className).toContain('row-focused');
+  });
 });

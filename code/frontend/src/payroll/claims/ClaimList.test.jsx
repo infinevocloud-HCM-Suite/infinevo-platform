@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { ClaimList } from './ClaimList.jsx';
 import { claimService } from './claimService.js';
 import * as useCanModule from '@shell/screens';
@@ -9,6 +9,7 @@ vi.mock('./claimService.js', () => ({
   claimService: {
     list: vi.fn(),
     searchEmployees: vi.fn(),
+    getEmployee: vi.fn(),
   },
 }));
 
@@ -24,12 +25,17 @@ const ROW = {
   posted_period: '2026-10',
 };
 
-const renderList = () =>
+function DetailSpy() {
+  const location = useLocation();
+  return <div data-testid="claim-detail-from">{location.state?.from || ''}</div>;
+}
+
+const renderList = (initialEntry = '/payroll/claims') =>
   render(
-    <MemoryRouter initialEntries={['/payroll/claims']}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/payroll/claims" element={<ClaimList />} />
-        <Route path="/payroll/claims/:id" element={<div>detail page</div>} />
+        <Route path="/payroll/claims/:id" element={<><div>detail page</div><DetailSpy /></>} />
       </Routes>
     </MemoryRouter>
   );
@@ -131,5 +137,26 @@ describe('ClaimList (W-47.4 §7)', () => {
     expect(screen.queryByText('Asha Rao')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(await screen.findByText('Asha Rao')).toBeDefined();
+  });
+
+  it('D-164: restores filters from URL, highlights focused row, and passes state.from on row click', async () => {
+    renderList('/payroll/claims?employeeId=emp-1&status=APPROVED&from=2026-09-01&to=2026-09-30&page=2&focus=claim-1');
+    await waitFor(() =>
+      expect(claimService.list).toHaveBeenCalledWith({
+        employeeId: 'emp-1',
+        status: 'APPROVED',
+        from: '2026-09-01',
+        to: '2026-09-30',
+        page: 1,
+        size: 25,
+      })
+    );
+    const row = await screen.findByTestId('claim-row-claim-1');
+    expect(row.className).toContain('row-focused');
+
+    fireEvent.click(row);
+    expect((await screen.findByTestId('claim-detail-from')).textContent).toBe(
+      '/payroll/claims?employeeId=emp-1&status=APPROVED&from=2026-09-01&to=2026-09-30&page=2&focus=claim-1'
+    );
   });
 });

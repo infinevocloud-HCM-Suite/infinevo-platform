@@ -20,6 +20,7 @@ import { TerminateModal } from './TerminateModal.jsx';
 import { employeeInvitationService } from '../invitation/employeeInvitationService.js';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { formatDate, statusLabel } from '@shared/ui/format.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 const { Title, Text } = Typography;
 
@@ -35,12 +36,8 @@ export function EmployeePage() {
   const location = useLocation();
   const dispatch = useDispatch();
   const { token } = theme.useToken();
-  // D-139: the list that opened this page hands over its URL (page, filters, this row) in router
-  // state; the back arrow returns there. Opened directly, there is none and the plain list is next.
-  const backTo =
-    typeof location.state?.from === 'string' && location.state.from.startsWith('/employees')
-      ? location.state.from
-      : '/employees';
+  // D-139 / D-164: return to the filtered list URL (employees or users) that opened this page.
+  const backTo = resolveBackTarget(location.state?.from, ['/employees', '/users'], '/employees');
 
   const canUpdate = useCan('core.employee.update');
   const canDelete = useCan('core.employee.delete');
@@ -349,7 +346,7 @@ export function EmployeePage() {
             {canReadLeave && (
               <Button
                 icon={<CalendarOutlined />}
-                onClick={() => navigate(`/employees/${id}/leave`)}
+                onClick={() => navigate(`/employees/${id}/leave`, { state: { from: backTo } })}
                 id="btn-employee-leave"
                 className="btn-spring"
               >

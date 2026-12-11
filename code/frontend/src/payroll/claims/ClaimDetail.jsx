@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, Descriptions, Result, Skeleton, Space, Tag, Typography } from 'antd';
 import { NotFound } from '@shell/screens';
 import { claimService } from './claimService.js';
@@ -8,6 +8,7 @@ import { claimStatus, formatAmount } from './claimLabels.js';
 import { EMPTY, formatDate } from '@shared/ui/format.js';
 import { readError } from '../tax/apiError.js';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
@@ -71,6 +72,9 @@ ClaimDescriptions.propTypes = {
 export function ClaimDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const backTo = resolveBackTarget(location.state?.from, ['/payroll/claims', '/approvals'], '/payroll/claims');
+  const backLabel = backTo.startsWith('/approvals') ? 'Approvals' : 'Claims';
   const [claim, setClaim] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -124,8 +128,8 @@ export function ClaimDetail() {
       <PageHeader
         title="Reimbursement claim"
         subtitle={claim?.employee_name ? `${claim.employee_name} · ${claim.component_name || ''}` : undefined}
-        onBack={() => navigate('/payroll/claims')}
-        backLabel="Claims"
+        onBack={() => navigate(backTo)}
+        backLabel={backLabel}
       />
       <Card variant="borderless" className="saas-card">
         <ClaimDescriptions claim={claim} showApprovalLink />

@@ -15,7 +15,7 @@ import {
   Tag,
   theme,
 } from 'antd';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { useCan } from '@shell/screens';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { ProjectForm } from './ProjectForm.jsx';
@@ -23,12 +23,15 @@ import { TeamTab } from './TeamTab.jsx';
 import { TasksTab } from './TasksTab.jsx';
 import { COLOR, LABEL, PROJECT_STATUSES, errorMessage, projectService } from './projectService.js';
 import { formatDate } from '@shared/ui/format.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 /** One project (W-48.1 §5): header with status, progress and delete; Details, Team and Tasks tabs. */
 export function ProjectPage() {
   const { token } = theme.useToken();
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const backTo = resolveBackTarget(location.state?.from, ['/hrms/projects'], '/hrms/projects');
   const canManage = useCan('hrms.project.manage');
 
   const [project, setProject] = useState(null);
@@ -70,7 +73,7 @@ export function ProjectPage() {
   const remove = () =>
     act(async () => {
       await projectService.remove(id);
-      navigate('/hrms/projects');
+      navigate(backTo);
     }, 'Could not delete the project');
   const save = async (body) => {
     setSaving(true);
@@ -108,7 +111,7 @@ export function ProjectPage() {
       <Card className="saas-card" variant="borderless">
         <PageHeader
           title={project.name}
-          onBack={() => navigate('/hrms/projects')}
+          onBack={() => navigate(backTo)}
           actions={
             <Space wrap>
               <Tag color={COLOR[project.status]} style={{ borderRadius: 6, fontWeight: 500 }}>

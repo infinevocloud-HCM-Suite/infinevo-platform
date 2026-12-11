@@ -1,6 +1,6 @@
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { useEffect, useState, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Table,
   Button,
@@ -21,6 +21,7 @@ import { errorMsg } from '@shared/ui/msgHelper.js';
 import { holidayService } from './holidayService.js';
 import { workLocationService } from '../org/workLocationService.js';
 import { formatDate } from '@shared/ui/format.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -28,6 +29,8 @@ const { RangePicker } = DatePicker;
 export function HolidayLookup() {
   const { token } = theme.useToken();
   const navigate = useNavigate();
+  const location = useLocation();
+  const backTo = resolveBackTarget(location.state?.from, ['/holidays'], '/holidays');
   const canRead = useCan('core.holiday.read');
 
   const [loadingLocations, setLoadingLocations] = useState(false);
@@ -150,7 +153,7 @@ export function HolidayLookup() {
         <PageHeader
           title="Holiday Range Lookup"
           subtitle="Query applicable holidays exactly as the leave and pay run engines resolve them for a given location and period."
-          onBack={() => navigate('/holidays')}
+          onBack={() => navigate(backTo)}
           backLabel="Calendars"
           backProps={{ id: 'btn-back-calendars' }}
         />

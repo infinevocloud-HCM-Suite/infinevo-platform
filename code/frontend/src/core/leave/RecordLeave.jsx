@@ -1,6 +1,6 @@
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Card, Form, Button, Space } from 'antd';
 
 import { useCan, NotEntitled } from '@shell/screens';
@@ -8,11 +8,14 @@ import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { LeaveRequestFields, normalizeDocumentIds } from './LeaveRequestFields.jsx';
 import { leaveRequestService } from './leaveRequestService.js';
 import { leaveTypeService } from './leaveTypeService.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 
 
 export function RecordLeave() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const backTo = resolveBackTarget(location.state?.from, ['/leave/requests'], '/leave/requests');
   const canManage = useCan('core.leave.manage');
 
   const [form] = Form.useForm();
@@ -53,7 +56,7 @@ export function RecordLeave() {
       await successMsg(
         `Leave recorded successfully (${days ? `${days} working day(s)` : 'Approved'})`
       );
-      navigate('/leave/requests');
+      navigate(backTo);
     } catch (err) {
       await errorMsg(err);
     } finally {
@@ -72,7 +75,7 @@ export function RecordLeave() {
           <PageHeader
             title="Record Leave on Behalf of Employee"
             subtitle="Recording leave on behalf creates an immediately approved leave request with no approval workflow."
-            onBack={() => navigate('/leave/requests')}
+            onBack={() => navigate(backTo)}
             backLabel="Back"
           />
 
@@ -95,7 +98,7 @@ export function RecordLeave() {
                 <Button type="primary" className="btn-spring" htmlType="submit" loading={submitting}>
                   Record Leave
                 </Button>
-                <Button className="btn-spring" onClick={() => navigate('/leave/requests')}>
+                <Button className="btn-spring" onClick={() => navigate(backTo)}>
                   Cancel
                 </Button>
               </Space>

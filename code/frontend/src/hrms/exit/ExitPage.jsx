@@ -29,6 +29,7 @@ import { EMPTY, formatDate, formatDateTime, orEmpty } from '@shared/ui/format.js
 import { errorMsg, successMsg } from '@shared/ui/msgHelper.js';
 import { exitService } from './exitService.js';
 import { LETTER_TITLES, letterPath, nextStepText, reasonLabel } from './exitLabels.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
@@ -80,8 +81,9 @@ export function ExitPage() {
     load();
   }, [load]);
 
-  const fromApprovals = location.state?.from === '/approvals';
-  const back = () => navigate(fromApprovals ? '/approvals' : '/hrms/exits');
+  const backTo = resolveBackTarget(location.state?.from, ['/approvals', '/hrms/exits'], '/hrms/exits');
+  const fromApprovals = backTo.startsWith('/approvals');
+  const back = () => navigate(backTo);
 
   if (loading) {
     return (

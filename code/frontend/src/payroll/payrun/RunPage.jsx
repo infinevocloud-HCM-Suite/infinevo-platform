@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   Card,
@@ -23,6 +23,7 @@ import {
   theme,
 } from 'antd';
 import { successMsg } from '@shared/ui/msgHelper.js';
+import { resolveBackTarget } from '@shared/ui/listView.js';
 import { BankFileDrawer } from './BankFileDrawer.jsx';
 import { BankFileHistory } from './BankFileHistory.jsx';
 import { PfEcrDrawer } from './PfEcrDrawer.jsx';
@@ -108,6 +109,8 @@ export function RunPage() {
   const { token } = theme.useToken();
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const backTo = resolveBackTarget(location.state?.from, ['/payroll/runs'], '/payroll/runs');
   const dispatch = useDispatch();
 
   const canExecute = useCan('payroll.run.execute');
@@ -399,7 +402,7 @@ export function RunPage() {
                   Retry
                 </Button>
               )}
-              <Button onClick={() => navigate('/payroll/runs')}>Back to runs</Button>
+              <Button onClick={() => navigate(backTo)}>Back to runs</Button>
             </Space>
           }
         />
@@ -457,14 +460,14 @@ export function RunPage() {
       <Breadcrumb
         style={{ marginBottom: 16 }}
         items={[
-          { title: <a onClick={() => navigate('/payroll/runs')}>Pay Runs</a> },
+          { title: <a onClick={() => navigate(backTo)}>Pay Runs</a> },
           { title: `${formatMonth(run.period)} (${typeTag.label})` },
         ]}
       />
 
       <PageHeader
         title={`Pay Run — ${formatMonth(run.period)}`}
-        onBack={() => navigate('/payroll/runs')}
+        onBack={() => navigate(backTo)}
         backLabel="Runs"
         actions={
           <Space wrap>

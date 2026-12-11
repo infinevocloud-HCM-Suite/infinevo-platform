@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
   Table,
   Button,
@@ -23,6 +23,7 @@ import { MidYearBanner } from '../priorpayroll/MidYearBanner.jsx';
 import { EMPTY, formatDate, formatMonth, humanize, statusLabel } from '@shared/ui/format.js';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 import { MoneyText } from '@shared/ui/MoneyText.jsx';
+import { buildReturnUrl, parsePositiveInt, useRowFocus } from '@shared/ui/listView.js';
 
 const { Text } = Typography;
 
@@ -60,19 +61,52 @@ const STATUS_COLOR_MAP = {
   CANCELLED: 'default',
 };
 
+const VALID_RUN_STATUSES = ['ALL', 'DRAFT', 'LOCKED', 'COMPUTING', 'COMPUTED', 'FAILED', 'APPROVED', 'PAID', 'CANCELLED'];
+const VALID_RUN_TYPES = ['ALL', 'REGULAR', 'OFF_CYCLE', 'FINAL_SETTLEMENT'];
+const DEFAULT_PAGE_SIZE = 20;
+
+export function readRunListView(params) {
+  const status = params.get('status');
+  const type = params.get('type');
+  return {
+    page: parsePositiveInt(params.get('page'), 1),
+    pageSize: parsePositiveInt(params.get('size'), DEFAULT_PAGE_SIZE),
+    statusFilter: VALID_RUN_STATUSES.includes(status) ? status : 'ALL',
+    typeFilter: VALID_RUN_TYPES.includes(type) ? type : 'ALL',
+    focusId: params.get('focus') || null,
+  };
+}
+
+export function writeRunListView(view) {
+  const next = {};
+  if (view.statusFilter && view.statusFilter !== 'ALL') next.status = view.statusFilter;
+  if (view.typeFilter && view.typeFilter !== 'ALL') next.type = view.typeFilter;
+  if (view.page > 1) next.page = String(view.page);
+  if (view.pageSize !== DEFAULT_PAGE_SIZE) next.size = String(view.pageSize);
+  if (view.focusId) next.focus = view.focusId;
+  return next;
+}
+
 export function RunList() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canExecute = useCan('payroll.run.execute');
+
+  const view = readRunListView(searchParams);
+  const { page, pageSize, statusFilter, typeFilter, focusId } = view;
+  const setView = useCallback(
+    (changes) => {
+      const current = readRunListView(searchParams);
+      setSearchParams(writeRunListView({ ...current, ...changes }), { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
 
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [typeFilter, setTypeFilter] = useState('ALL');
   const [loadError, setLoadError] = useState(null);
+  const { rowClassName, rowRefFor } = useRowFocus(focusId, loading, data);
 
   // New run modal state
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -243,10 +277,7 @@ export function RunList() {
               <Select
                 options={STATUS_OPTIONS}
                 value={statusFilter}
-                onChange={(val) => {
-                  setStatusFilter(val);
-                  setPage(1);
-                }}
+                onChange={(val) => setView({ statusFilter: val, page: 1, focusId: null })}
                 style={{ width: 160 }}
               />
             </Space>
@@ -262,10 +293,7 @@ export function RunList() {
                   { label: 'Final settlement', value: 'FINAL_SETTLEMENT' },
                 ]}
                 value={typeFilter}
-                onChange={(val) => {
-                  setTypeFilter(val);
-                  setPage(1);
-                }}
+                onChange={(val) => setView({ typeFilter: val, page: 1, focusId: null })}
               />
             </Space>
           </Col>
@@ -290,18 +318,21 @@ export function RunList() {
           columns={columns}
           rowKey="id"
           loading={loading}
+          rowClassName={(record) => rowClassName(record)}
           onRow={(record) => ({
-            onClick: () => navigate(`/payroll/runs/${record.id}`),
+            onClick: () => {
+              const from = buildReturnUrl('/payroll/runs', writeRunListView({ ...view, focusId: record.id }));
+              navigate(`/payroll/runs/${record.id}`, { state: { from } });
+            },
             style: { cursor: 'pointer' },
+            'data-testid': `payrun-row-${record.id}`,
+            ref: rowRefFor(record.id),
           })}
           pagination={{
             current: page,
             pageSize,
             total,
-            onChange: (p, ps) => {
-              setPage(p);
-              setPageSize(ps);
-            },
+            onChange: (p, ps) => setView({ page: ps === pageSize ? p : 1, pageSize: ps, focusId: null }),
             showSizeChanger: true,
           }}
         />
