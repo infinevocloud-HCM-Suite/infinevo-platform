@@ -259,6 +259,12 @@ public class EscalationServiceImpl implements EscalationService {
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("No pending step found for instance " + instanceId));
 
+        Optional<ApprovalStep> escalatedEarlierStep = findEscalatedEarlierStep(steps, pendingStep, targetEmployeeId);
+        if (escalatedEarlierStep.isPresent()) {
+            return reopenEscalatedStep(
+                    tenantId, steps, escalatedEarlierStep.get(), pendingStep, targetEmployeeId, request.reason());
+        }
+
         pendingStep.setReassignedFromEmployeeId(pendingStep.getAssigneeEmployeeId());
         pendingStep.setAssigneeEmployeeId(targetEmployeeId);
         pendingStep.setReassignReason(request.reason());
@@ -270,6 +276,57 @@ public class EscalationServiceImpl implements EscalationService {
         }
 
         ApprovalStep saved = stepRepository.save(pendingStep);
+        return ApprovalStepResponse.from(saved);
+    }
+
+    private Optional<ApprovalStep> findEscalatedEarlierStep(
+            List<ApprovalStep> steps, ApprovalStep pendingStep, UUID targetEmployeeId) {
+        if (pendingStep.getStepIndex() <= 0) {
+            return Optional.empty();
+        }
+        return steps.stream()
+                .filter(s -> s.getStepIndex() < pendingStep.getStepIndex())
+                .filter(s -> s.getDecision() == ApprovalDecision.APPROVED
+                        && "Escalated to next approver".equals(s.getComment())
+                        && s.getEscalatedFromEmployeeId() != null)
+                .filter(s -> targetEmployeeId.equals(s.getEscalatedFromEmployeeId())
+                        || targetEmployeeId.equals(s.getAssigneeEmployeeId()))
+                .findFirst();
+    }
+
+    private ApprovalStepResponse reopenEscalatedStep(
+            UUID tenantId,
+            List<ApprovalStep> steps,
+            ApprovalStep targetStep,
+            ApprovalStep pendingStep,
+            UUID targetEmployeeId,
+            String reason) {
+        List<ApprovalStep> downstreamSteps = steps.stream()
+                .filter(s -> s.getStepIndex() > targetStep.getStepIndex())
+                .filter(s -> s.getDecision() == null || "Escalated to next approver".equals(s.getComment()))
+                .toList();
+
+        if (emailTokenInvalidator != null) {
+            emailTokenInvalidator.invalidateForStep(tenantId, targetStep.getId());
+            for (ApprovalStep downstream : downstreamSteps) {
+                emailTokenInvalidator.invalidateForStep(tenantId, downstream.getId());
+            }
+        }
+
+        if (!downstreamSteps.isEmpty()) {
+            stepRepository.deleteAll(downstreamSteps);
+        }
+
+        targetStep.setDecision(null);
+        targetStep.setDecidedAt(null);
+        targetStep.setComment(null);
+        targetStep.setReassignedFromEmployeeId(pendingStep.getAssigneeEmployeeId());
+        targetStep.setAssigneeEmployeeId(targetEmployeeId);
+        targetStep.setReassignReason(reason);
+        targetStep.setEscalationWarningSentAt(null);
+        targetStep.setUpdatedAt(Instant.now());
+
+        ApprovalStep saved = stepRepository.save(targetStep);
         return ApprovalStepResponse.from(saved);
     }
 

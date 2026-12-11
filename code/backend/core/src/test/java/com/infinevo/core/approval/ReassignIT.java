@@ -65,6 +65,9 @@ class ReassignIT extends AbstractIntegrationTest {
     private ApprovalInstanceRepository instanceRepository;
 
     @Autowired
+    private EscalationService escalationService;
+
+    @Autowired
     private EmployeeService employeeService;
 
     @Autowired
@@ -177,6 +180,122 @@ class ReassignIT extends AbstractIntegrationTest {
                         .content(objectMapper.writeValueAsString(decideReq))
                         .with(jwt().jwt(b ->
                                 b.subject(newApproverSub.toString()).claim("tenant_id", tenantId.toString()))))
+                .andExpect(status().isOk());
+
+        TenantContext.set(tenantId);
+        ApprovalInstance completed =
+                tx.execute(status -> instanceRepository.findById(instanceId).orElseThrow());
+        assertThat(completed.getStatus()).isEqualTo(InstanceStatus.APPROVED);
+    }
+
+    @Test
+    @DisplayName("reassigning back to an escalated first-stage approver preserves the 2nd and 3rd stages in sequence")
+    void reassignBackToEscalatedFirstApproverPreservesSubsequentStages() throws Exception {
+        // Link login for originalApproverEmpId (Stage 0: Manager) so they can decide via HTTP
+        UUID managerSub = UUID.randomUUID();
+        UUID managerAccountId = AuthzTestSchema.insertMember(tenantId, managerSub, "manager@reassign.test");
+        AuthzTestSchema.grant(tenantId, managerAccountId, AuthzTestSchema.roleId(tenantId, "tenant-admin"));
+        employeeService.linkLogin(originalApproverEmpId, managerAccountId);
+
+        // Create 3rd approver (Stage 2: Admin)
+        UUID thirdApproverSub = UUID.randomUUID();
+        UUID thirdAccountId = AuthzTestSchema.insertMember(tenantId, thirdApproverSub, "third@reassign.test");
+        AuthzTestSchema.grant(tenantId, thirdAccountId, AuthzTestSchema.roleId(tenantId, "tenant-admin"));
+        UUID thirdApproverEmpId = AuthzTestSchema.insertEmployee(tenantId, "EMP-305", "ThirdApprover");
+        employeeService.linkLogin(thirdApproverEmpId, thirdAccountId);
+
+        // Configure 3-stage LEAVE workflow: Manager -> HR (newApproverEmpId) -> Admin (thirdApproverEmpId)
+        ApprovalTestSchema.clearDefinitions();
+        definitionService.saveDefinition(
+                tenantId,
+                ApprovalFlowType.LEAVE,
+                new ApprovalDefinitionRequest(
+                        StepOrdering.SEQUENTIAL,
+                        CommentScope.PER_STEP,
+                        LocalDate.of(2024, 1, 1),
+                        List.of(
+                                new ApprovalStepDefinition(
+                                        ApproverKind.NAMED_EMPLOYEE, originalApproverEmpId.toString(), 3, false),
+                                new ApprovalStepDefinition(
+                                        ApproverKind.NAMED_EMPLOYEE, newApproverEmpId.toString(), 3, false),
+                                new ApprovalStepDefinition(
+                                        ApproverKind.NAMED_EMPLOYEE, thirdApproverEmpId.toString(), 3, false))));
+
+        SubjectRef subject = new SubjectRef("core.leave_request", UUID.randomUUID());
+        UUID instanceId = approvalService.start(ApprovalFlowType.LEAVE, subject, requesterEmpId);
+
+        // Escalate overdue step 0 (Manager -> HR) by evaluating 10 days in the future
+        TenantContext.set(tenantId);
+        int escalated = tx.execute(status ->
+                escalationService.escalateOverdueSteps(tenantId, LocalDate.now().plusDays(10)));
+        assertThat(escalated).isEqualTo(1);
+
+        // Verify step 1 is pending with HR (newApproverEmpId)
+        List<ApprovalStep> afterEscalation = tx.execute(
+                status -> stepRepository.findByTenantIdAndInstanceIdOrderByStepIndexAsc(tenantId, instanceId));
+        assertThat(afterEscalation).hasSize(2);
+        assertThat(afterEscalation.get(1).getAssigneeEmployeeId()).isEqualTo(newApproverEmpId);
+        assertThat(afterEscalation.get(1).getDecision()).isNull();
+
+        // HR reassigns back to Manager (originalApproverEmpId)
+        ApprovalReassignRequest reassignReq =
+                new ApprovalReassignRequest(originalApproverEmpId, "Reassign back to manager");
+        mvc.perform(post("/api/v1/approvals/" + instanceId + "/reassign")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(reassignReq))
+                        .with(jwt().jwt(b -> b.subject(adminSub.toString()).claim("tenant_id", tenantId.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stepIndex").value(0))
+                .andExpect(jsonPath("$.assigneeEmployeeId").value(originalApproverEmpId.toString()));
+
+        // Manager approves step 0 -> should advance to HR (step 1), NOT skip to Admin
+        TenantContext.set(tenantId);
+        List<ApprovalStep> afterReassign = tx.execute(
+                status -> stepRepository.findByTenantIdAndInstanceIdOrderByStepIndexAsc(tenantId, instanceId));
+        assertThat(afterReassign).hasSize(1);
+        UUID step0Id = afterReassign.get(0).getId();
+
+        mvc.perform(post("/api/v1/approvals/steps/" + step0Id + "/decide")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new ApprovalDecideRequest(ApprovalDecision.APPROVED, "Manager approved")))
+                        .with(jwt().jwt(b -> b.subject(managerSub.toString()).claim("tenant_id", tenantId.toString()))))
+                .andExpect(status().isOk());
+
+        TenantContext.set(tenantId);
+        List<ApprovalStep> afterManagerApproval = tx.execute(
+                status -> stepRepository.findByTenantIdAndInstanceIdOrderByStepIndexAsc(tenantId, instanceId));
+        assertThat(afterManagerApproval).hasSize(2);
+        ApprovalStep step1 = afterManagerApproval.get(1);
+        assertThat(step1.getStepIndex()).isEqualTo(1);
+        assertThat(step1.getAssigneeEmployeeId()).isEqualTo(newApproverEmpId);
+        assertThat(step1.getDecision()).isNull();
+
+        // HR approves step 1 -> should advance to Admin (step 2)
+        mvc.perform(post("/api/v1/approvals/steps/" + step1.getId() + "/decide")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new ApprovalDecideRequest(ApprovalDecision.APPROVED, "HR approved")))
+                        .with(jwt().jwt(b ->
+                                b.subject(newApproverSub.toString()).claim("tenant_id", tenantId.toString()))))
+                .andExpect(status().isOk());
+
+        TenantContext.set(tenantId);
+        List<ApprovalStep> afterHrApproval = tx.execute(
+                status -> stepRepository.findByTenantIdAndInstanceIdOrderByStepIndexAsc(tenantId, instanceId));
+        assertThat(afterHrApproval).hasSize(3);
+        ApprovalStep step2 = afterHrApproval.get(2);
+        assertThat(step2.getStepIndex()).isEqualTo(2);
+        assertThat(step2.getAssigneeEmployeeId()).isEqualTo(thirdApproverEmpId);
+        assertThat(step2.getDecision()).isNull();
+
+        // Admin approves step 2 -> instance becomes APPROVED
+        mvc.perform(post("/api/v1/approvals/steps/" + step2.getId() + "/decide")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new ApprovalDecideRequest(ApprovalDecision.APPROVED, "Admin approved")))
+                        .with(jwt().jwt(b ->
+                                b.subject(thirdApproverSub.toString()).claim("tenant_id", tenantId.toString()))))
                 .andExpect(status().isOk());
 
         TenantContext.set(tenantId);

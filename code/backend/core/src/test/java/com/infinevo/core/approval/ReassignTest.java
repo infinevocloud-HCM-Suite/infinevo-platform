@@ -154,4 +154,59 @@ class ReassignTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Target cannot be the requester");
     }
+
+    @Test
+    @DisplayName("reassigning back to an escalated first-stage approver reopens step 0 and clears downstream steps")
+    void reassignBackToEscalatedFirstApproverReopensStepZero() {
+        UUID hrId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+
+        ApprovalInstance instance = new ApprovalInstance(
+                tenantId,
+                ApprovalFlowType.LEAVE,
+                UUID.randomUUID(),
+                new SubjectRef("core.leave_request", UUID.randomUUID()),
+                requesterId);
+        instance.setStatus(InstanceStatus.PENDING);
+
+        ApprovalStep step0 =
+                new ApprovalStep(tenantId, instanceId, 0, null, ApproverKind.REPORTING_MANAGER, initialAssigneeId);
+        step0.setDecision(ApprovalDecision.APPROVED);
+        step0.setComment("Escalated to next approver");
+        step0.setEscalatedFromEmployeeId(initialAssigneeId);
+        step0.setDecidedAt(java.time.Instant.now().minusSeconds(7200));
+
+        ApprovalStep step1 = new ApprovalStep(tenantId, instanceId, 1, null, ApproverKind.ROLE, hrId);
+        step1.setDecision(ApprovalDecision.APPROVED);
+        step1.setComment("Escalated to next approver");
+        step1.setEscalatedFromEmployeeId(hrId);
+        step1.setDecidedAt(java.time.Instant.now().minusSeconds(3600));
+
+        ApprovalStep step2 = new ApprovalStep(tenantId, instanceId, 2, null, ApproverKind.ROLE, adminId);
+        step2.setEscalatedFromEmployeeId(hrId);
+
+        Employee managerEmp = mock(Employee.class);
+        when(managerEmp.getId()).thenReturn(initialAssigneeId);
+        when(managerEmp.getTenantId()).thenReturn(tenantId);
+        when(managerEmp.isDeleted()).thenReturn(false);
+
+        when(employeeRepository.findById(initialAssigneeId)).thenReturn(Optional.of(managerEmp));
+        when(instanceRepository.findByTenantIdAndId(tenantId, instanceId)).thenReturn(Optional.of(instance));
+        when(stepRepository.findByTenantIdAndInstanceIdOrderByStepIndexAsc(tenantId, instanceId))
+                .thenReturn(List.of(step0, step1, step2));
+        when(stepRepository.save(any(ApprovalStep.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ApprovalReassignRequest request = new ApprovalReassignRequest(initialAssigneeId, "Send back to manager");
+        ApprovalStepResponse response = escalationService.reassign(tenantId, instanceId, request);
+
+        assertThat(response.stepIndex()).isEqualTo(0);
+        assertThat(response.assigneeEmployeeId()).isEqualTo(initialAssigneeId);
+        assertThat(step0.getDecision()).isNull();
+        assertThat(step0.getDecidedAt()).isNull();
+        assertThat(step0.getComment()).isNull();
+        assertThat(step0.getReassignedFromEmployeeId()).isEqualTo(adminId);
+        assertThat(step0.getReassignReason()).isEqualTo("Send back to manager");
+        verify(stepRepository).deleteAll(List.of(step1, step2));
+        verify(stepRepository).save(step0);
+    }
 }
