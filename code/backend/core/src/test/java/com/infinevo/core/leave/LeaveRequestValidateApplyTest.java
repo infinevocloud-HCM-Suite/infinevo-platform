@@ -186,6 +186,27 @@ class LeaveRequestValidateApplyTest {
     }
 
     @Test
+    @DisplayName("a policy needing a document above 2 days refuses 3 days with none and allows 2 days")
+    void documentRequiredAboveThreshold() {
+        withPolicy(p -> {
+            p.setRequiresDocument(true);
+            p.setDocumentRequiredAfterDays(new BigDecimal("2.00"));
+        });
+
+        // setUp stubs workingDays = 2.00 -> allowed without document
+        LeaveApplyCheck twoDays = service.validateApply(tenantId, employeeId, request(from.plusDays(1), false, null));
+        assertThat(twoDays.workingDays()).isEqualByComparingTo("2.00");
+
+        // 3.00 days > 2.00 -> both refuse
+        when(workingDayCalculator.calculateWorkingDays(any(), any(), anyBoolean(), any(), any()))
+                .thenReturn(new BigDecimal("3.00"));
+        bothRefuse(
+                request(from.plusDays(2), false, null),
+                IllegalArgumentException.class,
+                "requires supporting documents when leave exceeds 2 day(s)");
+    }
+
+    @Test
     @DisplayName("over the policy's maximum days per application: both refuse")
     void overMaxDays() {
         withPolicy(p -> p.setMaxDaysPerApplication(new BigDecimal("1.00")));

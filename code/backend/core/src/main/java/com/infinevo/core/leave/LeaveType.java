@@ -12,6 +12,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -226,5 +227,20 @@ public class LeaveType {
 
     public void setUpdatedBy(String updatedBy) {
         this.updatedBy = updatedBy;
+    }
+
+    /** Returns true if this leave type represents Sick Leave (by code SL/SICK or name containing "sick"). */
+    public static boolean isSickLeaveType(String code, String name) {
+        if (code != null) {
+            String normalizedCode = code.trim().toUpperCase(Locale.ROOT);
+            if ("SL".equals(normalizedCode) || "SICK".equals(normalizedCode)) {
+                return true;
+            }
+        }
+        return name != null && name.toLowerCase(Locale.ROOT).contains("sick");
+    }
+
+    public boolean isSickLeave() {
+        return isSickLeaveType(code, name);
     }
 }

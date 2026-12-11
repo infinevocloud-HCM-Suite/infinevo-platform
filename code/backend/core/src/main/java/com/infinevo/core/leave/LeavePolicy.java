@@ -70,6 +70,9 @@ public class LeavePolicy {
     @Column(name = "requires_document", nullable = false)
     private boolean requiresDocument;
 
+    @Column(name = "document_required_after_days", precision = 10, scale = 2)
+    private BigDecimal documentRequiredAfterDays;
+
     @Column(name = "past_booking_limit_days")
     private Integer pastBookingLimitDays;
 
@@ -239,6 +242,29 @@ public class LeavePolicy {
 
     public void setRequiresDocument(boolean requiresDocument) {
         this.requiresDocument = requiresDocument;
+    }
+
+    public BigDecimal getDocumentRequiredAfterDays() {
+        return documentRequiredAfterDays;
+    }
+
+    public void setDocumentRequiredAfterDays(BigDecimal documentRequiredAfterDays) {
+        this.documentRequiredAfterDays = documentRequiredAfterDays;
+    }
+
+    /**
+     * Returns true if supporting documents are required for an application of {@code workingDays} days.
+     * When {@code documentRequiredAfterDays} is null, any application under a document-requiring policy
+     * needs an attachment; when set, only applications strictly exceeding the threshold require one.
+     */
+    public boolean isDocumentRequiredForDays(BigDecimal workingDays) {
+        if (!requiresDocument) {
+            return false;
+        }
+        if (documentRequiredAfterDays == null) {
+            return true;
+        }
+        return workingDays != null && workingDays.compareTo(documentRequiredAfterDays) > 0;
     }
 
     public Integer getPastBookingLimitDays() {

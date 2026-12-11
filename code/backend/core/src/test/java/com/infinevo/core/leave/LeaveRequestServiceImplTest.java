@@ -373,4 +373,100 @@ class LeaveRequestServiceImplTest {
         LeaveRequestResponse resp = service.withdraw(tenantId, reqId, employeeId, "No longer needed");
         assertThat(resp.status()).isEqualTo(LeaveRequestStatus.WITHDRAWN);
     }
+
+    @Test
+    @DisplayName("Sick Leave within document threshold succeeds without attachment; exceeding threshold fails")
+    void sickLeaveDocumentThresholdEnforced() {
+        LocalDate from = LocalDate.now().plusDays(2);
+        LocalDate twoDaysTo = from.plusDays(1);
+        LocalDate threeDaysTo = from.plusDays(2);
+
+        LeaveType sl = createLeaveType("SL", "Sick Leave");
+        sl.setId(leaveTypeId);
+        when(leaveTypeRepository.findByTenantIdAndId(tenantId, leaveTypeId)).thenReturn(Optional.of(sl));
+        when(leaveTypeRepository.findByTenantIdAndIdIn(eq(tenantId), any())).thenReturn(List.of(sl));
+        when(leaveEligibilityService.isEligible(tenantId, employeeId, leaveTypeId, from))
+                .thenReturn(true);
+
+        LeavePolicy policy = createLeavePolicy(new BigDecimal("12.00"));
+        policy.setRequiresDocument(true);
+        policy.setDocumentRequiredAfterDays(new BigDecimal("2.00"));
+        when(leavePolicyRepository
+                        .findFirstByTenantIdAndLeaveTypeIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescCreatedAtDesc(
+                                any(), any(), any()))
+                .thenReturn(Optional.of(policy));
+        when(leaveRequestRepository.findOverlapping(any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of());
+        when(leaveRequestRepository.save(any(LeaveRequest.class))).thenAnswer(inv -> {
+            LeaveRequest saved = inv.getArgument(0);
+            if (saved.getId() == null) {
+                saved.setId(UUID.randomUUID());
+            }
+            return saved;
+        });
+        when(approvalService.start(eq(ApprovalFlowType.LEAVE), any(), eq(employeeId)))
+                .thenReturn(UUID.randomUUID());
+
+        // 2 days <= 2d threshold -> succeeds without document
+        when(workingDayCalculator.calculateWorkingDays(eq(from), eq(twoDaysTo), eq(false), eq(policy), any()))
+                .thenReturn(new BigDecimal("2.00"));
+        LeaveApplyRequest twoDayReq =
+                new LeaveApplyRequest(leaveTypeId, from, twoDaysTo, false, null, "Fever", null, true);
+        LeaveRequestResponse twoDayResp = service.createRequest(tenantId, employeeId, twoDayReq);
+        assertThat(twoDayResp.status()).isEqualTo(LeaveRequestStatus.PENDING);
+
+        // 3 days > 2d threshold -> fails without document
+        when(workingDayCalculator.calculateWorkingDays(eq(from), eq(threeDaysTo), eq(false), eq(policy), any()))
+                .thenReturn(new BigDecimal("3.00"));
+        LeaveApplyRequest threeDayNoDoc =
+                new LeaveApplyRequest(leaveTypeId, from, threeDaysTo, false, null, "Fever", null, true);
+        assertThatThrownBy(() -> service.createRequest(tenantId, employeeId, threeDayNoDoc))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("requires supporting documents when leave exceeds 2 day(s)");
+
+        // 3 days > 2d threshold -> succeeds with document
+        LeaveApplyRequest threeDayWithDoc = new LeaveApplyRequest(
+                leaveTypeId, from, threeDaysTo, false, null, "Fever", List.of(UUID.randomUUID()), true);
+        LeaveRequestResponse threeDayResp = service.createRequest(tenantId, employeeId, threeDayWithDoc);
+        assertThat(threeDayResp.status()).isEqualTo(LeaveRequestStatus.PENDING);
+    }
+
+    @Test
+    @DisplayName("Submitting a DRAFT Sick Leave exceeding document threshold without attachment fails")
+    void submitDraftEnforcesDocumentThreshold() {
+        UUID reqId = UUID.randomUUID();
+        LocalDate from = LocalDate.now().plusDays(2);
+        LeaveRequest draft = new LeaveRequest(
+                tenantId,
+                employeeId,
+                leaveTypeId,
+                from,
+                from.plusDays(3),
+                false,
+                null,
+                new BigDecimal("4.00"),
+                "Medical",
+                LeaveRequestStatus.DRAFT,
+                null,
+                false);
+        draft.setId(reqId);
+
+        LeavePolicy policy = createLeavePolicy(new BigDecimal("12.00"));
+        policy.setRequiresDocument(true);
+        policy.setDocumentRequiredAfterDays(new BigDecimal("3.00"));
+
+        when(leaveRequestRepository.findByIdAndTenantId(reqId, tenantId)).thenReturn(Optional.of(draft));
+        when(leaveRequestRepository.findOverlapping(any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of());
+        when(leavePolicyRepository
+                        .findFirstByTenantIdAndLeaveTypeIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescCreatedAtDesc(
+                                any(), any(), any()))
+                .thenReturn(Optional.of(policy));
+        when(leaveRequestDocumentRepository.findByTenantIdAndLeaveRequestId(tenantId, reqId))
+                .thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.submit(tenantId, reqId, employeeId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("requires supporting documents when leave exceeds 3 day(s)");
+    }
 }

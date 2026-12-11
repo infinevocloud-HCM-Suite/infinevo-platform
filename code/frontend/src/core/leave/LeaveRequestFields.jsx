@@ -4,6 +4,7 @@ import { Form, Select, DatePicker, Switch, Input, Row, Col, Upload, Button, mess
 import { UploadOutlined } from '@ant-design/icons';
 import { documentService } from '../document/documentService.js';
 import { EmployeePicker } from './EmployeePicker.jsx';
+import { getSickLeaveDocumentRule } from './leavePolicyUtils.js';
 
 const { TextArea } = Input;
 
@@ -81,6 +82,15 @@ export function LeaveRequestFields({
   onHalfDayChange,
 }) {
   const [fileList, setFileList] = useState([]);
+  const selectedLeaveTypeId = Form.useWatch('leaveTypeId', form);
+  const selectedFromDate = Form.useWatch('fromDate', form);
+  const selectedToDate = Form.useWatch('toDate', form);
+  const selectedLeaveType = leaveTypes.find((t) => t.id === selectedLeaveTypeId);
+  const docRule = getSickLeaveDocumentRule(selectedLeaveType, {
+    fromDate: selectedFromDate,
+    toDate: selectedToDate,
+    isHalfDay,
+  });
 
   const handleCustomUpload = async ({ file, onSuccess, onError }) => {
     try {
@@ -196,16 +206,20 @@ export function LeaveRequestFields({
       <Form.Item
         name="documentIds"
         label="Supporting Documents / Attachments"
-        extra="Upload supporting documents (PDF, JPG, PNG) if required by the leave policy."
+        required={docRule.requiredNow}
+        extra={docRule.hint || 'Upload supporting documents (PDF, JPG, PNG) if required by the leave policy.'}
         getValueFromEvent={normalizeDocumentIds}
         rules={[
           {
-            validator: () => {
+            validator: (_, value) => {
               if (fileList.some((f) => f.status === 'uploading')) {
                 return Promise.reject(new Error('Please wait for the document to finish uploading.'));
               }
               if (fileList.some((f) => f.status === 'error')) {
                 return Promise.reject(new Error('Document upload failed. Please remove or re-upload the document.'));
+              }
+              if (docRule.requiredNow && normalizeDocumentIds(value).length === 0) {
+                return Promise.reject(new Error(docRule.hint || 'Supporting document is required'));
               }
               return Promise.resolve();
             },

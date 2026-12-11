@@ -158,4 +158,30 @@ describe('LeaveTypes component', () => {
       );
     });
   });
+
+  it('shows Sick Leave document threshold tag in policy summary', async () => {
+    leaveTypeService.list.mockResolvedValue([
+      {
+        id: 'type-2',
+        name: 'Sick Leave',
+        code: 'SL',
+        isPaid: true,
+        unit: 'DAYS',
+        allowHalfDay: true,
+        isActive: true,
+        policy: {
+          annualDays: 12,
+          exceedBalanceMode: 'noLimit',
+          requiresDocument: true,
+          documentRequiredAfterDays: 2,
+        },
+      },
+    ]);
+
+    render(<LeaveTypes />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Doc > 2d')).toBeDefined();
+    });
+  });
 });

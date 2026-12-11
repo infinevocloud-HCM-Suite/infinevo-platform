@@ -282,4 +282,99 @@ class LeavePolicyValidationTest {
         org.assertj.core.api.Assertions.assertThatCode(() -> LeavePolicyValidator.validate(request))
                 .doesNotThrowAnyException();
     }
+
+    @Test
+    @DisplayName("documentRequiredAfterDays without requiresDocument=true is refused")
+    void documentThresholdWithoutRequiresDocumentIsRefused() {
+        LeavePolicyRequest request = new LeavePolicyRequest(
+                BigDecimal.valueOf(12),
+                false,
+                null,
+                null,
+                false,
+                null,
+                false,
+                null,
+                null,
+                false,
+                BigDecimal.valueOf(2),
+                null,
+                null,
+                false,
+                false,
+                ExceedBalanceMode.NO_LIMIT,
+                null,
+                false,
+                null,
+                null,
+                EFFECTIVE_DATE,
+                List.of());
+
+        assertThatThrownBy(() -> LeavePolicyValidator.validate(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("documentRequiredAfterDays must be null when requiresDocument is false");
+    }
+
+    @Test
+    @DisplayName("non-positive documentRequiredAfterDays is refused")
+    void nonPositiveDocumentThresholdIsRefused() {
+        LeavePolicyRequest request = new LeavePolicyRequest(
+                BigDecimal.valueOf(12),
+                false,
+                null,
+                null,
+                false,
+                null,
+                false,
+                null,
+                null,
+                true,
+                BigDecimal.ZERO,
+                null,
+                null,
+                false,
+                false,
+                ExceedBalanceMode.NO_LIMIT,
+                null,
+                false,
+                null,
+                null,
+                EFFECTIVE_DATE,
+                List.of());
+
+        assertThatThrownBy(() -> LeavePolicyValidator.validate(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("documentRequiredAfterDays must be positive");
+    }
+
+    @Test
+    @DisplayName("positive documentRequiredAfterDays with requiresDocument=true is accepted")
+    void positiveDocumentThresholdIsAccepted() {
+        LeavePolicyRequest request = new LeavePolicyRequest(
+                BigDecimal.valueOf(12),
+                false,
+                null,
+                null,
+                false,
+                null,
+                false,
+                null,
+                null,
+                true,
+                BigDecimal.valueOf(2),
+                null,
+                null,
+                false,
+                false,
+                ExceedBalanceMode.NO_LIMIT,
+                null,
+                false,
+                null,
+                null,
+                EFFECTIVE_DATE,
+                List.of());
+
+        org.assertj.core.api.Assertions.assertThatCode(() -> LeavePolicyValidator.validate(request))
+                .doesNotThrowAnyException();
+    }
 }

@@ -69,6 +69,17 @@ public final class LeavePolicyValidator {
             }
         }
 
+        // Document threshold validation
+        if (request.documentRequiredAfterDays() != null) {
+            if (!Boolean.TRUE.equals(request.requiresDocument())) {
+                throw new IllegalArgumentException(
+                        "documentRequiredAfterDays must be null when requiresDocument is false");
+            }
+            if (request.documentRequiredAfterDays().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("documentRequiredAfterDays must be positive");
+            }
+        }
+
         // Eligibility dimensions validation
         if (request.eligibility() != null) {
             java.util.Set<String> seen = new java.util.HashSet<>();

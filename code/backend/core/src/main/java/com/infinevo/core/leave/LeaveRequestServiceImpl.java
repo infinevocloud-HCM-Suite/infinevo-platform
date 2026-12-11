@@ -282,7 +282,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
                         .findFirstByTenantIdAndLeaveTypeIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescCreatedAtDesc(
                                 tenantId, leaveTypeId, fromDate);
 
-        validatePolicyConstraints(policyOpt.orElse(null), fromDate, request.documentIds());
+        validatePolicyConstraints(policyOpt.orElse(null), fromDate);
         validateDocuments(tenantId, employeeId, request.documentIds());
 
         UUID workLocationId = employeeRepository
@@ -293,6 +293,8 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
 
         BigDecimal workingDays = workingDayCalculator.calculateWorkingDays(
                 fromDate, toDate, isHalfDay, policyOpt.orElse(null), workLocationId);
+
+        validateDocumentRequirement(policyOpt.orElse(null), workingDays, request.documentIds());
 
         if (policyOpt.isPresent() && policyOpt.get().getMaxDaysPerApplication() != null) {
             BigDecimal maxDays = policyOpt.get().getMaxDaysPerApplication();
@@ -361,7 +363,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
                         .findFirstByTenantIdAndLeaveTypeIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescCreatedAtDesc(
                                 tenantId, leaveTypeId, fromDate);
 
-        validatePolicyConstraints(policyOpt.orElse(null), fromDate, request.documentIds());
+        validatePolicyConstraints(policyOpt.orElse(null), fromDate);
         validateDocuments(tenantId, employeeId, request.documentIds());
 
         UUID workLocationId = employeeRepository
@@ -372,6 +374,8 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
 
         BigDecimal workingDays = workingDayCalculator.calculateWorkingDays(
                 fromDate, toDate, isHalfDay, policyOpt.orElse(null), workLocationId);
+
+        validateDocumentRequirement(policyOpt.orElse(null), workingDays, request.documentIds());
 
         checkOverlap(tenantId, employeeId, fromDate, toDate, null);
 
@@ -433,7 +437,8 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
                         .map(LeaveRequestDocument::getDocumentId)
                         .toList();
 
-        validatePolicyConstraints(policyOpt.orElse(null), req.getFromDate(), docIds);
+        validatePolicyConstraints(policyOpt.orElse(null), req.getFromDate());
+        validateDocumentRequirement(policyOpt.orElse(null), req.getWorkingDays(), docIds);
         validateDocuments(tenantId, req.getEmployeeId(), docIds);
         validateBalanceLimit(
                 policyOpt.orElse(null),
@@ -661,7 +666,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
         }
     }
 
-    private void validatePolicyConstraints(LeavePolicy policy, LocalDate fromDate, List<UUID> docIds) {
+    private void validatePolicyConstraints(LeavePolicy policy, LocalDate fromDate) {
         if (policy == null) {
             return;
         }
@@ -679,7 +684,19 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
                         "Request exceeds past booking limit of " + policy.getPastBookingLimitDays() + " days");
             }
         }
-        if (policy.isRequiresDocument() && (docIds == null || docIds.isEmpty())) {
+    }
+
+    private void validateDocumentRequirement(LeavePolicy policy, BigDecimal workingDays, List<UUID> docIds) {
+        if (policy == null || !policy.isDocumentRequiredForDays(workingDays)) {
+            return;
+        }
+        if (docIds == null || docIds.isEmpty()) {
+            BigDecimal threshold = policy.getDocumentRequiredAfterDays();
+            if (threshold != null) {
+                String daysText = threshold.stripTrailingZeros().toPlainString();
+                throw new IllegalArgumentException(
+                        "Leave policy requires supporting documents when leave exceeds " + daysText + " day(s)");
+            }
             throw new IllegalArgumentException("Leave policy requires supporting documents to be attached");
         }
     }

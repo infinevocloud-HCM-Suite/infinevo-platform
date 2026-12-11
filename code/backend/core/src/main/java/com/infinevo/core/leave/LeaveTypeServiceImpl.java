@@ -191,9 +191,13 @@ public class LeaveTypeServiceImpl implements LeaveTypeService {
         LeavePolicyValidator.validate(request);
 
         // Verify leave type exists
-        leaveTypeRepository
+        LeaveType leaveType = leaveTypeRepository
                 .findByTenantIdAndId(tenantId, leaveTypeId)
                 .orElseThrow(() -> new IllegalArgumentException("Leave type not found with ID: " + leaveTypeId));
+
+        if (request.documentRequiredAfterDays() != null && !leaveType.isSickLeave()) {
+            throw new IllegalArgumentException("documentRequiredAfterDays is only supported for Sick Leave policies");
+        }
 
         LeavePolicy policy = new LeavePolicy();
         policy.setTenantId(tenantId);
@@ -207,7 +211,10 @@ public class LeaveTypeServiceImpl implements LeaveTypeService {
         policy.setCarryForwardEnabled(request.carryForwardEnabled());
         policy.setCarryForwardCap(request.carryForwardCap());
         policy.setCarryForwardExpiresAfterMonths(request.carryForwardExpiresAfterMonths());
-        policy.setRequiresDocument(Boolean.TRUE.equals(request.requiresDocument()));
+        boolean requiresDoc = Boolean.TRUE.equals(request.requiresDocument());
+        policy.setRequiresDocument(requiresDoc);
+        policy.setDocumentRequiredAfterDays(
+                requiresDoc && leaveType.isSickLeave() ? request.documentRequiredAfterDays() : null);
         policy.setPastBookingLimitDays(request.pastBookingLimitDays());
         policy.setFutureBookingLimitDays(request.futureBookingLimitDays());
         policy.setIncludeWeekend(request.includeWeekend());

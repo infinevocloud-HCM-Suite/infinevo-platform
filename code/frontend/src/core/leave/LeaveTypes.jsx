@@ -21,6 +21,7 @@ import { useCan, NotEntitled } from '@shell/screens';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { leaveTypeService } from './leaveTypeService.js';
 import { PolicyForm } from './PolicyForm.jsx';
+import { getDocumentRequirementSummary, isSickLeaveType } from './leavePolicyUtils.js';
 import { formatDate, humanize } from '@shared/ui/format.js';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 
@@ -193,12 +194,16 @@ export function LeaveTypes() {
           return <Typography.Text type="secondary">Not configured</Typography.Text>;
         }
         const p = record.policy;
+        const docSummary = isSickLeaveType(record) ? getDocumentRequirementSummary(p) : null;
         return (
           <Space direction="vertical" size={2}>
             <span>{p.annualDays} days/yr</span>
-            <Tag color={p.exceedBalanceMode === 'markAsLOP' ? 'red' : 'blue'}>
-              {EXCEED_BALANCE_LABELS[p.exceedBalanceMode || 'noLimit'] || p.exceedBalanceMode}
-            </Tag>
+            <Space size={4} wrap>
+              <Tag color={p.exceedBalanceMode === 'markAsLOP' ? 'red' : 'blue'}>
+                {EXCEED_BALANCE_LABELS[p.exceedBalanceMode || 'noLimit'] || p.exceedBalanceMode}
+              </Tag>
+              {docSummary && <Tag color="purple">{docSummary}</Tag>}
+            </Space>
           </Space>
         );
       },

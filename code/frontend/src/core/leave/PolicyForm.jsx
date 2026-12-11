@@ -12,12 +12,14 @@ import {
   Col,
   Divider,
   Typography,
+  Radio,
 } from 'antd';
 import { leaveTypeService } from './leaveTypeService.js';
 import { departmentService } from '../org/departmentService.js';
 import { designationService } from '../org/designationService.js';
 import { workLocationService } from '../org/workLocationService.js';
 import { EmployeePicker } from './EmployeePicker.jsx';
+import { isSickLeaveType, parseDocumentPolicyFields } from './leavePolicyUtils.js';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { formatDate } from '@shared/ui/format.js';
 
@@ -31,11 +33,16 @@ const { Text } = Typography;
  */
 
 export function PolicyForm({ leaveType, onSuccess, onCancel }) {
+  const isSickLeave = isSickLeaveType(leaveType);
+  const initialDocState = parseDocumentPolicyFields(leaveType?.policy);
+
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
   const [exceedMode, setExceedMode] = useState(leaveType?.policy?.exceedBalanceMode || 'noLimit');
   const [accrualOn, setAccrualOn] = useState(Boolean(leaveType?.policy?.accrualEnabled));
   const [carryForwardOn, setCarryForwardOn] = useState(Boolean(leaveType?.policy?.carryForwardEnabled));
+  const [requiresDocOn, setRequiresDocOn] = useState(initialDocState.requiresDocument);
+  const [docThresholdMode, setDocThresholdMode] = useState(initialDocState.docThresholdMode);
 
   const [departments, setDepartments] = useState([]);
   const [designations, setDesignations] = useState([]);
@@ -66,6 +73,9 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
       setExceedMode(p.exceedBalanceMode || 'noLimit');
       setAccrualOn(Boolean(p.accrualEnabled));
       setCarryForwardOn(Boolean(p.carryForwardEnabled));
+      const docFields = parseDocumentPolicyFields(p);
+      setRequiresDocOn(docFields.requiresDocument);
+      setDocThresholdMode(docFields.docThresholdMode);
 
       form.setFieldsValue({
         annualDays: p.annualDays,
@@ -81,6 +91,9 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
         carryForwardEnabled: p.carryForwardEnabled,
         carryForwardCap: p.carryForwardCap,
         carryForwardExpiresAfterMonths: p.carryForwardExpiresAfterMonths,
+        requiresDocument: docFields.requiresDocument,
+        docThresholdMode: docFields.docThresholdMode,
+        customDocumentDays: docFields.customDocumentDays,
         exceedBalanceMode: p.exceedBalanceMode || 'noLimit',
         exceedBalanceLimitDays: p.exceedBalanceLimitDays,
         pastBookingLimitDays: p.pastBookingLimitDays ?? undefined,
@@ -92,6 +105,10 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
       });
     } else {
       setExceedMode('noLimit');
+      setAccrualOn(false);
+      setCarryForwardOn(false);
+      setRequiresDocOn(false);
+      setDocThresholdMode('always');
       form.setFieldsValue({
         annualDays: 12,
         effectiveFrom: undefined,
@@ -100,6 +117,9 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
         resetEnabled: true,
         resetFrequency: 'yearly',
         carryForwardEnabled: false,
+        requiresDocument: false,
+        docThresholdMode: 'always',
+        customDocumentDays: undefined,
         exceedBalanceMode: 'noLimit',
         pastBookingLimitDays: undefined,
         gender: 'ALL',
@@ -122,6 +142,15 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
           ...(values.employeeIds || []).map((id) => ({ dimension: 'employee', valueId: id })),
         ];
 
+        let documentRequiredAfterDays = null;
+        if (isSickLeave && values.requiresDocument) {
+          if (values.docThresholdMode === 'custom') {
+            documentRequiredAfterDays = values.customDocumentDays ?? null;
+          } else if (values.docThresholdMode && values.docThresholdMode !== 'always') {
+            documentRequiredAfterDays = Number(values.docThresholdMode);
+          }
+        }
+
         const payload = {
           annualDays: values.annualDays,
           effectiveFrom: values.effectiveFrom ? values.effectiveFrom.format('YYYY-MM-DD') : null,
@@ -135,6 +164,10 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
           carryForwardExpiresAfterMonths: values.carryForwardEnabled
             ? values.carryForwardExpiresAfterMonths
             : null,
+          requiresDocument: isSickLeave
+            ? Boolean(values.requiresDocument)
+            : Boolean(leaveType?.policy?.requiresDocument),
+          documentRequiredAfterDays,
           exceedBalanceMode: values.exceedBalanceMode,
           exceedBalanceLimitDays:
             values.exceedBalanceMode === 'yearEndLimit' ? values.exceedBalanceLimitDays : null,
@@ -153,7 +186,7 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
         setSaving(false);
       }
     },
-    [leaveType, onSuccess]
+    [leaveType, isSickLeave, onSuccess]
   );
 
   return (
@@ -315,6 +348,74 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
           </Form.Item>
         </Col>
       </Row>
+
+      {isSickLeave && (
+        <>
+          <Divider />
+          <Text strong>Sick Leave Document Rules</Text>
+          <Row gutter={16} style={{ marginTop: 8 }}>
+            <Col span={8}>
+              <Form.Item
+                name="requiresDocument"
+                label="Document Required"
+                valuePropName="checked"
+              >
+                <Switch
+                  data-testid="requires-document-switch"
+                  onChange={(checked) => setRequiresDocOn(checked)}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          {requiresDocOn && (
+            <Row gutter={16}>
+              <Col span={24}>
+                <Form.Item
+                  name="docThresholdMode"
+                  label="Require Supporting Document When Sick Leave Exceeds"
+                  rules={[{ required: true, message: 'Please select document threshold' }]}
+                >
+                  <Radio.Group
+                    optionType="button"
+                    buttonStyle="solid"
+                    onChange={(e) => setDocThresholdMode(e.target.value)}
+                    data-testid="doc-threshold-options"
+                    style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}
+                  >
+                    <Radio.Button value="always">Always</Radio.Button>
+                    <Radio.Button value="1">More than 1d</Radio.Button>
+                    <Radio.Button value="2">More than 2d</Radio.Button>
+                    <Radio.Button value="3">More than 3d</Radio.Button>
+                    <Radio.Button value="4">More than 4d</Radio.Button>
+                    <Radio.Button value="custom">Custom</Radio.Button>
+                  </Radio.Group>
+                </Form.Item>
+              </Col>
+              {docThresholdMode === 'custom' && (
+                <Col span={12}>
+                  <Form.Item
+                    name="customDocumentDays"
+                    label="Custom Days Threshold (More Than)"
+                    rules={[
+                      { required: true, message: 'Please enter number of days' },
+                      { type: 'number', min: 0.5, message: 'Threshold must be greater than 0 days' },
+                    ]}
+                    extra="Document will be required when applied working days exceed this number"
+                  >
+                    <InputNumber
+                      data-testid="custom-document-days"
+                      min={0.5}
+                      max={365}
+                      style={{ width: '100%' }}
+                      placeholder="e.g. 5"
+                    />
+                  </Form.Item>
+                </Col>
+              )}
+            </Row>
+          )}
+        </>
+      )}
 
       <Divider />
 

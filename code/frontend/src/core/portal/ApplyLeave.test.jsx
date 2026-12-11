@@ -342,4 +342,78 @@ describe('ApplyLeave component (W-46.5 §7)', () => {
       expect(screen.queryByTestId('leave-row-error-1')).toBeNull();
     });
   });
+
+  it('requires document on Sick Leave exceeding policy day threshold and allows within threshold', async () => {
+    leaveTypeService.eligible.mockResolvedValue([
+      {
+        id: 'type-sl',
+        code: 'SL',
+        name: 'Sick Leave',
+        policy: {
+          requiresDocument: true,
+          documentRequiredAfterDays: 2,
+          includeWeekend: false,
+        },
+      },
+    ]);
+    leaveRequestService.create.mockResolvedValue({ id: 'req-sl-1', status: 'PENDING' });
+
+    // 3 weekdays (Mon Oct 12 - Wed Oct 14, 2026) > 2d threshold -> blocked without document
+    const { unmount } = render(
+      <MemoryRouter>
+        <ApplyLeave
+          initialValues={{
+            leaveTypeId: 'type-sl',
+            fromDate: dayjs('2026-10-12'),
+            toDate: dayjs('2026-10-14'),
+            reason: 'High fever',
+          }}
+        />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Supporting document required when Sick Leave exceeds 2 day\(s\)/i)).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Supporting document required when Sick Leave exceeds 2 day\(s\)/i).length).toBeGreaterThan(1);
+    });
+    expect(leaveRequestService.create).not.toHaveBeenCalled();
+
+    unmount();
+
+    // 2 weekdays (Mon Oct 12 - Tue Oct 13, 2026) <= 2d threshold -> submits without document
+    render(
+      <MemoryRouter>
+        <ApplyLeave
+          initialValues={{
+            leaveTypeId: 'type-sl',
+            fromDate: dayjs('2026-10-12'),
+            toDate: dayjs('2026-10-13'),
+            reason: 'Short rest',
+          }}
+        />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('leave-row-0')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /submit/i }));
+
+    await waitFor(() => {
+      expect(leaveRequestService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          leaveTypeId: 'type-sl',
+          fromDate: '2026-10-12',
+          toDate: '2026-10-13',
+          submit: true,
+        })
+      );
+    });
+  });
 });

@@ -9,6 +9,7 @@ import { portalService } from '@shell/portal/portalService.js';
 import { leaveTypeService } from '../leave/leaveTypeService.js';
 import { leaveRequestService } from '../leave/leaveRequestService.js';
 import { LeaveAttachmentUpload, normalizeDocumentIds } from '../leave/LeaveRequestFields.jsx';
+import { getSickLeaveDocumentRule } from '../leave/leavePolicyUtils.js';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 
@@ -49,7 +50,13 @@ function LeaveRowCard({
   errorText,
   token,
 }) {
+  const leaveTypeId = Form.useWatch(['rows', field.name, 'leaveTypeId'], form);
+  const fromDate = Form.useWatch(['rows', field.name, 'fromDate'], form);
+  const toDate = Form.useWatch(['rows', field.name, 'toDate'], form);
   const isHalfDay = Boolean(Form.useWatch(['rows', field.name, 'isHalfDay'], form));
+
+  const selectedLeaveType = leaveTypes.find((t) => t.id === leaveTypeId);
+  const docRule = getSickLeaveDocumentRule(selectedLeaveType, { fromDate, toDate, isHalfDay });
 
   return (
     <Card
@@ -159,8 +166,19 @@ function LeaveRowCard({
       <Form.Item
         name={[field.name, 'documentIds']}
         label="Supporting Documents / Attachments"
-        extra="Upload supporting documents (PDF, JPG, PNG) if required by the leave policy."
+        required={docRule.requiredNow}
+        extra={docRule.hint || 'Upload supporting documents (PDF, JPG, PNG) if required by the leave policy.'}
         getValueFromEvent={normalizeDocumentIds}
+        rules={[
+          {
+            validator: (_, value) => {
+              if (docRule.requiredNow && normalizeDocumentIds(value).length === 0) {
+                return Promise.reject(new Error(docRule.hint || 'Supporting document is required'));
+              }
+              return Promise.resolve();
+            },
+          },
+        ]}
         style={{ marginBottom: 0 }}
       >
         <LeaveAttachmentUpload buttonId={index === 0 ? 'btn-leave-attach-document' : `btn-leave-attach-document-${index}`} />

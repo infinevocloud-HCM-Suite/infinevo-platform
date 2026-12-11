@@ -207,4 +207,69 @@ describe('PolicyForm component', () => {
       );
     });
   });
+
+  it('does not show Sick Leave document options for non-Sick leave types', () => {
+    render(<PolicyForm leaveType={dummyLeaveType} />);
+    expect(screen.queryByText(/Sick Leave Document Rules/i)).toBeNull();
+    expect(screen.queryByTestId('requires-document-switch')).toBeNull();
+  });
+
+  it('shows document threshold buttons for Sick Leave and saves selected > 2d threshold', async () => {
+    leaveTypeService.savePolicy.mockResolvedValueOnce({ success: true });
+    render(<PolicyForm leaveType={{ id: 'type-sl', name: 'Sick Leave', code: 'SL', policy: null }} />);
+
+    expect(screen.getByText(/Sick Leave Document Rules/i)).toBeDefined();
+    fireEvent.click(screen.getByTestId('requires-document-switch'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('doc-threshold-options')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('More than 2d'));
+    fireEvent.click(screen.getByRole('button', { name: /Save Policy/i }));
+
+    await waitFor(() => {
+      expect(leaveTypeService.savePolicy).toHaveBeenCalledWith(
+        'type-sl',
+        expect.objectContaining({
+          requiresDocument: true,
+          documentRequiredAfterDays: 2,
+        })
+      );
+    });
+  });
+
+  it('hydrates existing Sick Leave policy with custom threshold and allows editing', async () => {
+    leaveTypeService.savePolicy.mockResolvedValueOnce({ success: true });
+    const existingSl = {
+      id: 'type-sl',
+      name: 'Sick Leave',
+      code: 'SL',
+      policy: {
+        ...dummyLeaveType.policy,
+        requiresDocument: true,
+        documentRequiredAfterDays: 6,
+      },
+    };
+
+    render(<PolicyForm leaveType={existingSl} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('custom-document-days')).toBeDefined();
+    });
+    expect(screen.getByTestId('custom-document-days').value).toBe('6');
+
+    fireEvent.change(screen.getByTestId('custom-document-days'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Policy/i }));
+
+    await waitFor(() => {
+      expect(leaveTypeService.savePolicy).toHaveBeenCalledWith(
+        'type-sl',
+        expect.objectContaining({
+          requiresDocument: true,
+          documentRequiredAfterDays: 5,
+        })
+      );
+    });
+  });
 });
