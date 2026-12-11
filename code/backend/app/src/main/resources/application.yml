@@ -173,3 +173,10 @@ invitation:
 payslip:
   link:
     base-url: ${PAYSLIP_LINK_BASE_URL}
+
+approval:
+  email-action:
+    secret: ${APPROVAL_EMAIL_ACTION_SECRET:${DOCUMENT_LINK_SECRET}}
+    base-url: ${APPROVAL_EMAIL_ACTION_BASE_URL:}
+  portal:
+    base-url: ${APPROVAL_PORTAL_BASE_URL:}

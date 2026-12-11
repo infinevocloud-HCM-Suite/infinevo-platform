@@ -96,8 +96,13 @@ public class ApprovalService {
         this.permissionService = permissionService;
     }
 
-    /** Modules that title their requests for the inbox; none in a test that builds the service by hand. */
+    /**
+     * Modules that title their requests for the inbox; none in a test that builds the service by hand.
+     */
     private Map<ApprovalFlowType, ApprovalSummaryProvider> summaryProviders = Map.of();
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ApprovalEmailTokenInvalidator emailTokenInvalidator;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setSummaryProviders(List<ApprovalSummaryProvider> providers) {
@@ -286,6 +291,47 @@ public class ApprovalService {
                 request.comment(),
                 request.approvedAmount(),
                 currentEmployee);
+    }
+
+    /**
+     * Records a decision authenticated by a single-use signed email action token (without a SecurityContext session).
+     */
+    @Transactional
+    public InstanceStatus decideViaEmailToken(
+            UUID tenantId, UUID stepId, UUID approverEmployeeId, ApprovalDecision decision, String comment) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(stepId, "stepId must not be null");
+        Objects.requireNonNull(approverEmployeeId, "approverEmployeeId must not be null");
+        Objects.requireNonNull(decision, "decision must not be null");
+
+        ApprovalStep step = stepRepository
+                .findByTenantIdAndId(tenantId, stepId)
+                .orElseThrow(() -> new NoSuchElementException("No approval step found with id " + stepId));
+
+        if (step.getDecision() != null) {
+            throw new IllegalStateException("This step has already been decided");
+        }
+        if (step.getAssigneeEmployeeId() == null
+                || !step.getAssigneeEmployeeId().equals(approverEmployeeId)) {
+            throw new AccessDeniedException("This approval step is no longer assigned to you");
+        }
+
+        ApprovalInstance instance = instanceRepository
+                .findByTenantIdAndId(tenantId, step.getInstanceId())
+                .orElseThrow(() -> new NoSuchElementException("Approval instance not found: " + step.getInstanceId()));
+        if (instance.getStatus() != InstanceStatus.PENDING) {
+            throw new IllegalStateException("Approval instance is no longer pending");
+        }
+
+        ApprovalDefinition definition = definitionRepository
+                .findById(instance.getDefinitionId())
+                .orElseThrow(() ->
+                        new IllegalStateException("Approval definition not found: " + instance.getDefinitionId()));
+
+        verifySequentialOrdering(tenantId, step, instance, definition, Collections.emptySet());
+
+        applyStepDecision(tenantId, step, instance, definition, decision, comment, null, Optional.empty());
+        return instance.getStatus();
     }
 
     /**
@@ -579,6 +625,7 @@ public class ApprovalService {
         step.setComment(comment);
         step.setDecidedAt(Instant.now());
         stepRepository.save(step);
+        invalidateStepTokens(tenantId, step.getId());
 
         if (decision == ApprovalDecision.REJECTED) {
             instance.setStatus(InstanceStatus.REJECTED);
@@ -594,6 +641,7 @@ public class ApprovalService {
                     s.setComment("Instance rejected");
                     s.setDecidedAt(Instant.now());
                     stepRepository.save(s);
+                    invalidateStepTokens(tenantId, s.getId());
                 }
             }
             outcomeDispatcher.dispatchAfterCommit(instance.getId());
@@ -861,6 +909,7 @@ public class ApprovalService {
                         step.setComment(reason != null && !reason.isBlank() ? "Withdrawn: " + reason : "Withdrawn");
                         step.setDecidedAt(Instant.now());
                         stepRepository.save(step);
+                        invalidateStepTokens(tenantId, step.getId());
                     }
                 }
             }
@@ -892,9 +941,16 @@ public class ApprovalService {
                     step.setComment(comment);
                     step.setDecidedAt(now);
                     stepRepository.save(step);
+                    invalidateStepTokens(tenantId, step.getId());
                 }
             }
         });
+    }
+
+    private void invalidateStepTokens(UUID tenantId, UUID stepId) {
+        if (emailTokenInvalidator != null) {
+            emailTokenInvalidator.invalidateForStep(tenantId, stepId);
+        }
     }
 
     @Transactional

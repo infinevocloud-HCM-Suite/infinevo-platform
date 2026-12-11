@@ -168,6 +168,7 @@ public class ApprovalDefinitionService {
                     step.getEscalateAfterDays(), // defaults to 3 if null
                     step.getPerItem() // defaults to false if null
                     );
+            copy.setEscalationTarget(step.getEscalationTarget());
             normalized.add(copy);
         }
         return normalized;

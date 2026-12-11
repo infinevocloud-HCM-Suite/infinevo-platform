@@ -68,7 +68,8 @@ final class NotificationTestSchema {
                         "core/V096__scheduled_report_notification.sql",
                         "core/V146__timesheet_escalation_notification.sql",
                         "core/V291__exit_cleared_notification.sql",
-                        "core/V303__letter_issued_notification.sql"
+                        "core/V303__letter_issued_notification.sql",
+                        "core/V306__approval_escalation_warning_notification.sql"
                     }) {
                         executeResource(conn, "db/migration/" + script);
                     }

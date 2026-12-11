@@ -2,21 +2,30 @@ package com.infinevo.core.approval;
 
 import com.infinevo.core.employee.Employee;
 import com.infinevo.core.employee.EmployeeRepository;
+import com.infinevo.core.notification.NotificationEvent;
+import com.infinevo.core.notification.NotificationService;
 import com.infinevo.core.org.ReportingLineService;
 import com.infinevo.shared.tenant.TenantContext;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,12 +36,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class EscalationServiceImpl implements EscalationService {
 
+    private static final Logger log = LoggerFactory.getLogger(EscalationServiceImpl.class);
+    private static final String DEFAULT_PORTAL_URL = "/approvals";
+
     private final ApprovalInstanceRepository instanceRepository;
     private final ApprovalDefinitionRepository definitionRepository;
     private final ApprovalStepRepository stepRepository;
     private final EmployeeRepository employeeRepository;
     private final ReportingLineService reportingLineService;
     private final HolidayQueryService holidayQueryService;
+
+    private NotificationService notificationService;
+    private ApprovalEmailActionService emailActionService;
+    private ApprovalEmailTokenInvalidator emailTokenInvalidator;
+    private CoreApproverResolver approverResolver;
+    private DelegationService delegationService;
+    private Map<ApprovalFlowType, ApprovalSubjectDetailsProvider> subjectDetailsProviders = Map.of();
+    private String portalBaseUrl = DEFAULT_PORTAL_URL;
 
     @Autowired
     public EscalationServiceImpl(
@@ -50,6 +70,50 @@ public class EscalationServiceImpl implements EscalationService {
         this.reportingLineService =
                 Objects.requireNonNull(reportingLineService, "reportingLineService must not be null");
         this.holidayQueryService = holidayQueryService != null ? holidayQueryService : new DefaultHolidayQueryService();
+    }
+
+    @Autowired(required = false)
+    void setNotificationService(NotificationService notificationService) {
+        this.notificationService = notificationService;
+    }
+
+    @Autowired(required = false)
+    void setEmailActionService(ApprovalEmailActionService emailActionService) {
+        this.emailActionService = emailActionService;
+    }
+
+    @Autowired(required = false)
+    void setEmailTokenInvalidator(ApprovalEmailTokenInvalidator emailTokenInvalidator) {
+        this.emailTokenInvalidator = emailTokenInvalidator;
+    }
+
+    @Autowired(required = false)
+    void setApproverResolver(CoreApproverResolver approverResolver) {
+        this.approverResolver = approverResolver;
+    }
+
+    @Autowired(required = false)
+    void setDelegationService(DelegationService delegationService) {
+        this.delegationService = delegationService;
+    }
+
+    @Autowired(required = false)
+    void setSubjectDetailsProviders(List<ApprovalSubjectDetailsProvider> providers) {
+        Map<ApprovalFlowType, ApprovalSubjectDetailsProvider> map = new EnumMap<>(ApprovalFlowType.class);
+        if (providers != null) {
+            for (ApprovalSubjectDetailsProvider provider : providers) {
+                if (provider != null && provider.flowType() != null) {
+                    map.put(provider.flowType(), provider);
+                }
+            }
+        }
+        this.subjectDetailsProviders = Map.copyOf(map);
+    }
+
+    @Autowired(required = false)
+    void setPortalBaseUrl(@Value("${approval.portal.base-url:}") String portalBaseUrl) {
+        this.portalBaseUrl =
+                (portalBaseUrl != null && !portalBaseUrl.isBlank()) ? portalBaseUrl.trim() : DEFAULT_PORTAL_URL;
     }
 
     @Override
@@ -86,9 +150,10 @@ public class EscalationServiceImpl implements EscalationService {
                 }
 
                 int threshold = ApprovalStepDefinition.DEFAULT_ESCALATE_AFTER_DAYS;
+                List<ApprovalStepDefinition> stepDefs = Collections.emptyList();
                 Optional<ApprovalDefinition> defOpt = definitionRepository.findById(instance.getDefinitionId());
-                if (defOpt.isPresent()) {
-                    List<ApprovalStepDefinition> stepDefs = defOpt.get().getSteps();
+                if (defOpt.isPresent() && defOpt.get().getSteps() != null) {
+                    stepDefs = defOpt.get().getSteps();
                     if (step.getStepIndex() >= 0 && step.getStepIndex() < stepDefs.size()) {
                         Integer days = stepDefs.get(step.getStepIndex()).getEscalateAfterDays();
                         if (days != null) {
@@ -116,18 +181,40 @@ public class EscalationServiceImpl implements EscalationService {
                         holidayQueryService.holidaysBetween(workLocationId, fromDate, evaluationDate);
 
                 int workingDays = countWorkingDays(fromDate, evaluationDate, holidays);
+
+                if (threshold >= 2
+                        && step.getEscalationWarningSentAt() == null
+                        && workingDays >= (threshold - 1)
+                        && workingDays <= threshold) {
+                    sendPreEscalationWarning(tenantId, instance, step, stepDefs, empOpt.orElse(null));
+                }
+
                 if (workingDays > threshold) {
-                    // Overdue! Escalate one level up via ReportingLineService
-                    List<Employee> chain = reportingLineService.chainAbove(assigneeId, evaluationDate);
-                    step.setEscalatedFromEmployeeId(assigneeId);
-                    if (chain != null && !chain.isEmpty() && chain.get(0) != null) {
-                        step.setAssigneeEmployeeId(chain.get(0).getId());
-                    } else {
-                        // An approver with no manager above yields unassignable rather than looping
-                        step.setAssigneeEmployeeId(null);
+                    if (emailTokenInvalidator != null) {
+                        emailTokenInvalidator.invalidateForStep(tenantId, step.getId());
                     }
-                    step.setUpdatedAt(Instant.now());
-                    stepRepository.save(step);
+                    if (shouldEscalateToNextStep(instance, step, stepDefs)) {
+                        escalateToNextStep(tenantId, instance, step, stepDefs, evaluationDate, empOpt.orElse(null));
+                    } else {
+                        // Overdue! Escalate one level up via ReportingLineService
+                        List<Employee> chain = reportingLineService.chainAbove(assigneeId, evaluationDate);
+                        step.setEscalatedFromEmployeeId(assigneeId);
+                        if (chain != null && !chain.isEmpty() && chain.get(0) != null) {
+                            Employee nextManager = chain.get(0);
+                            step.setAssigneeEmployeeId(nextManager.getId());
+                            step.setEscalationWarningSentAt(null);
+                            notifyEscalatedApprover(
+                                    tenantId,
+                                    instance,
+                                    nextManager.getId(),
+                                    displayName(empOpt.orElse(null), "Previous approver"));
+                        } else {
+                            // An approver with no manager above yields unassignable rather than looping
+                            step.setAssigneeEmployeeId(null);
+                        }
+                        step.setUpdatedAt(Instant.now());
+                        stepRepository.save(step);
+                    }
                     escalatedCount++;
                 }
             }
@@ -175,10 +262,223 @@ public class EscalationServiceImpl implements EscalationService {
         pendingStep.setReassignedFromEmployeeId(pendingStep.getAssigneeEmployeeId());
         pendingStep.setAssigneeEmployeeId(targetEmployeeId);
         pendingStep.setReassignReason(request.reason());
+        pendingStep.setEscalationWarningSentAt(null);
         pendingStep.setUpdatedAt(Instant.now());
+
+        if (emailTokenInvalidator != null) {
+            emailTokenInvalidator.invalidateForStep(tenantId, pendingStep.getId());
+        }
 
         ApprovalStep saved = stepRepository.save(pendingStep);
         return ApprovalStepResponse.from(saved);
+    }
+
+    private void sendPreEscalationWarning(
+            UUID tenantId,
+            ApprovalInstance instance,
+            ApprovalStep step,
+            List<ApprovalStepDefinition> stepDefs,
+            Employee assignee) {
+        if (notificationService == null || emailActionService == null || !emailActionService.isSigningConfigured()) {
+            return;
+        }
+        try {
+            ApprovalEmailActionService.EmailActionLinks links =
+                    emailActionService.issueLinksForStep(tenantId, step, Duration.ofHours(48));
+            ApprovalSubjectDetails details = resolveSubjectDetails(tenantId, instance);
+            String nextApproverLabel = resolveNextApproverLabel(instance, step, stepDefs);
+            String approverName = displayName(assignee, "Approver");
+
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("employee_name", approverName);
+            data.put("requester_name", details.requesterName());
+            data.put("leave_type", details.subjectTypeLabel());
+            data.put("from_date", details.fromDate());
+            data.put("to_date", details.toDate());
+            data.put("days_count", details.daysCount());
+            data.put("reason", details.reason());
+            data.put("next_approver_name", nextApproverLabel);
+            data.put("approve_url", links.approveUrl());
+            data.put("reject_url", links.rejectUrl());
+            data.put("portal_url", portalBaseUrl);
+
+            notificationService.compose(
+                    NotificationEvent.APPROVAL_ESCALATION_WARNING, step.getAssigneeEmployeeId(), data);
+
+            step.setEscalationWarningSentAt(Instant.now());
+            stepRepository.save(step);
+        } catch (RuntimeException e) {
+            log.error("Failed to send pre-escalation warning for step {} in tenant {}", step.getId(), tenantId, e);
+        }
+    }
+
+    private static boolean shouldEscalateToNextStep(
+            ApprovalInstance instance, ApprovalStep step, List<ApprovalStepDefinition> stepDefs) {
+        if (stepDefs == null || step.getStepIndex() + 1 >= stepDefs.size()) {
+            return false;
+        }
+        ApprovalStepDefinition currentDef = stepDefs.get(step.getStepIndex());
+        if (currentDef.getEscalationTarget() == EscalationTarget.REPORTING_LINE) {
+            return false;
+        }
+        if (currentDef.getEscalationTarget() == EscalationTarget.NEXT_STEP) {
+            return true;
+        }
+        return instance.getFlowType() == ApprovalFlowType.LEAVE;
+    }
+
+    private void escalateToNextStep(
+            UUID tenantId,
+            ApprovalInstance instance,
+            ApprovalStep currentStep,
+            List<ApprovalStepDefinition> stepDefs,
+            LocalDate evaluationDate,
+            Employee previousApprover) {
+        UUID previousAssigneeId = currentStep.getAssigneeEmployeeId();
+        Instant now = Instant.now();
+
+        currentStep.setEscalatedFromEmployeeId(previousAssigneeId);
+        currentStep.setDecision(ApprovalDecision.APPROVED);
+        currentStep.setComment("Escalated to next approver");
+        currentStep.setDecidedAt(now);
+        currentStep.setUpdatedAt(now);
+        stepRepository.save(currentStep);
+
+        int nextIndex = currentStep.getStepIndex() + 1;
+        ApprovalStepDefinition nextDef = stepDefs.get(nextIndex);
+        UUID stepInstanceId = currentStep.getInstanceId();
+        List<ApprovalStep> existingNext =
+                stepRepository.findByTenantIdAndInstanceIdAndStepIndex(tenantId, stepInstanceId, nextIndex);
+
+        if (existingNext.isEmpty()) {
+            UUID nextAssigneeId =
+                    resolveAssignee(tenantId, instance, nextDef, currentStep.getItemRef(), evaluationDate);
+            ApprovalStep nextStep = new ApprovalStep(
+                    tenantId, stepInstanceId, nextIndex, currentStep.getItemRef(), nextDef.kind(), nextAssigneeId);
+            nextStep.setEscalatedFromEmployeeId(previousAssigneeId);
+            nextStep.setCreatedAt(now);
+            nextStep.setUpdatedAt(now);
+            stepRepository.save(nextStep);
+            if (nextAssigneeId != null) {
+                notifyEscalatedApprover(
+                        tenantId, instance, nextAssigneeId, displayName(previousApprover, "Previous approver"));
+            }
+        } else {
+            for (ApprovalStep nextStep : existingNext) {
+                if (nextStep.getAssigneeEmployeeId() == null) {
+                    nextStep.setAssigneeEmployeeId(
+                            resolveAssignee(tenantId, instance, nextDef, nextStep.getItemRef(), evaluationDate));
+                }
+                nextStep.setEscalatedFromEmployeeId(previousAssigneeId);
+                nextStep.setCreatedAt(now);
+                nextStep.setUpdatedAt(now);
+                stepRepository.save(nextStep);
+                if (nextStep.getAssigneeEmployeeId() != null) {
+                    notifyEscalatedApprover(
+                            tenantId,
+                            instance,
+                            nextStep.getAssigneeEmployeeId(),
+                            displayName(previousApprover, "Previous approver"));
+                }
+            }
+        }
+    }
+
+    private UUID resolveAssignee(
+            UUID tenantId,
+            ApprovalInstance instance,
+            ApprovalStepDefinition stepDef,
+            String itemRef,
+            LocalDate evaluationDate) {
+        if (approverResolver == null) {
+            return null;
+        }
+        String contextRef =
+                stepDef.kind() == ApproverKind.PROJECT_MANAGER && itemRef != null ? itemRef : stepDef.assignee();
+        Optional<UUID> resolved =
+                approverResolver.resolve(tenantId, instance.getSubjectEmployeeId(), stepDef.kind(), contextRef);
+        UUID assignedId = resolved.orElse(null);
+        if (delegationService != null && assignedId != null) {
+            Optional<UUID> delegate =
+                    delegationService.resolveDelegate(tenantId, assignedId, instance.getFlowType(), evaluationDate);
+            if (delegate.isPresent()) {
+                assignedId = delegate.get();
+            }
+        }
+        return assignedId;
+    }
+
+    private void notifyEscalatedApprover(
+            UUID tenantId, ApprovalInstance instance, UUID recipientEmployeeId, String previousApproverName) {
+        if (notificationService == null || recipientEmployeeId == null) {
+            return;
+        }
+        try {
+            Employee recipient =
+                    employeeRepository.findById(recipientEmployeeId).orElse(null);
+            ApprovalSubjectDetails details = resolveSubjectDetails(tenantId, instance);
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("employee_name", displayName(recipient, "Approver"));
+            data.put("requester_name", details.requesterName());
+            data.put("leave_type", details.subjectTypeLabel());
+            data.put("from_date", details.fromDate());
+            data.put("to_date", details.toDate());
+            data.put("days_count", details.daysCount());
+            data.put("reason", details.reason());
+            data.put("previous_approver_name", previousApproverName);
+            data.put("portal_url", portalBaseUrl);
+
+            notificationService.compose(NotificationEvent.APPROVAL_ESCALATED, recipientEmployeeId, data);
+        } catch (RuntimeException e) {
+            log.error(
+                    "Failed to send escalation notice to employee {} for instance {} in tenant {}",
+                    recipientEmployeeId,
+                    instance.getId(),
+                    tenantId,
+                    e);
+        }
+    }
+
+    private ApprovalSubjectDetails resolveSubjectDetails(UUID tenantId, ApprovalInstance instance) {
+        ApprovalSubjectDetailsProvider provider =
+                instance.getFlowType() != null ? subjectDetailsProviders.get(instance.getFlowType()) : null;
+        if (provider != null && instance.getSubjectId() != null) {
+            Optional<ApprovalSubjectDetails> provided = provider.details(tenantId, instance.getSubjectId());
+            if (provided.isPresent()) {
+                return provided.get();
+            }
+        }
+        Employee subject = instance.getSubjectEmployeeId() != null
+                ? employeeRepository.findById(instance.getSubjectEmployeeId()).orElse(null)
+                : null;
+        String flowLabel =
+                instance.getFlowType() != null ? instance.getFlowType().name() : "Approval";
+        return new ApprovalSubjectDetails(displayName(subject, "Employee"), flowLabel, "-", "-", "-", "Not specified");
+    }
+
+    private static String resolveNextApproverLabel(
+            ApprovalInstance instance, ApprovalStep step, List<ApprovalStepDefinition> stepDefs) {
+        if (shouldEscalateToNextStep(instance, step, stepDefs)) {
+            ApprovalStepDefinition nextDef = stepDefs.get(step.getStepIndex() + 1);
+            if (nextDef.kind() == ApproverKind.ROLE && nextDef.assignee() != null) {
+                if ("hr".equalsIgnoreCase(nextDef.assignee())) {
+                    return "HR";
+                }
+                return nextDef.assignee().replace('-', ' ').toUpperCase();
+            }
+            return "next approver";
+        }
+        return "next level approver";
+    }
+
+    private static String displayName(Employee emp, String fallback) {
+        if (emp == null) {
+            return fallback;
+        }
+        String first = emp.getFirstName() != null ? emp.getFirstName().trim() : "";
+        String last = emp.getLastName() != null ? emp.getLastName().trim() : "";
+        String full = (first + " " + last).trim();
+        return full.isEmpty() ? fallback : full;
     }
 
     /**

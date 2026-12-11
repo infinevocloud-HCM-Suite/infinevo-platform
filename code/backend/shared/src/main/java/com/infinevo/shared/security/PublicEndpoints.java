@@ -48,9 +48,25 @@ public final class PublicEndpoints {
      */
     public static final String PAYSLIP_OPEN = "/api/v1/payroll/payslips/open";
 
+    /**
+     * {@code GET} — verifies a signed, single-use email approval link and returns summary details for the
+     * confirmation page without mutating state (safe against email scanner link pre-fetches).
+     */
+    public static final String APPROVAL_EMAIL_PREVIEW = "/api/v1/approvals/email-action/preview";
+
+    /**
+     * {@code POST} — executes an approve or reject decision from a signed, single-use email action link.
+     */
+    public static final String APPROVAL_EMAIL_CONFIRM = "/api/v1/approvals/email-action/confirm";
+
     /** Every exact path a request may reach with no bearer token. Grows only on purpose. */
-    public static final List<String> PATHS =
-            List.of(DOCUMENT_DOWNLOAD, INVITATION_ACCEPT, INVITATION_DECLINE, PAYSLIP_OPEN);
+    public static final List<String> PATHS = List.of(
+            DOCUMENT_DOWNLOAD,
+            INVITATION_ACCEPT,
+            INVITATION_DECLINE,
+            PAYSLIP_OPEN,
+            APPROVAL_EMAIL_PREVIEW,
+            APPROVAL_EMAIL_CONFIRM);
 
     static {
         for (String path : PATHS) {

@@ -54,7 +54,34 @@ public enum NotificationEvent {
      * W-124.4. To the employee, when HR sends an issued letter: its name and a download link that expires
      * ({@code expires_at}), never the file itself.
      */
-    LETTER_ISSUED("employee_name", "tenant_name", "letter_name", "link", "expires_at");
+    LETTER_ISSUED("employee_name", "tenant_name", "letter_name", "link", "expires_at"),
+    /**
+     * Sent to the current approver 24 hours (1 working day) before an overdue approval step escalates,
+     * with subject details and single-use Approve/Reject links.
+     */
+    APPROVAL_ESCALATION_WARNING(
+            "employee_name",
+            "requester_name",
+            "leave_type",
+            "from_date",
+            "to_date",
+            "days_count",
+            "reason",
+            "next_approver_name",
+            "approve_url",
+            "reject_url",
+            "portal_url"),
+    /** Sent to the escalated approver (or admin) when an overdue approval step escalates to them. */
+    APPROVAL_ESCALATED(
+            "employee_name",
+            "requester_name",
+            "leave_type",
+            "from_date",
+            "to_date",
+            "days_count",
+            "reason",
+            "previous_approver_name",
+            "portal_url");
 
     private final Set<String> placeholders;
 

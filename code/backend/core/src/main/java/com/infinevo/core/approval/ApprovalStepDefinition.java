@@ -23,6 +23,9 @@ public class ApprovalStepDefinition {
     @JsonProperty("per_item")
     private Boolean perItem;
 
+    @JsonProperty("escalation_target")
+    private EscalationTarget escalationTarget;
+
     public ApprovalStepDefinition() {
         this.escalateAfterDays = DEFAULT_ESCALATE_AFTER_DAYS;
         this.perItem = false;
@@ -76,6 +79,14 @@ public class ApprovalStepDefinition {
         return perItem != null ? perItem : false;
     }
 
+    public EscalationTarget getEscalationTarget() {
+        return escalationTarget;
+    }
+
+    public void setEscalationTarget(EscalationTarget escalationTarget) {
+        this.escalationTarget = escalationTarget;
+    }
+
     public ApproverKind kind() {
         return getKind();
     }
@@ -96,12 +107,13 @@ public class ApprovalStepDefinition {
         return kind == that.kind
                 && Objects.equals(assignee, that.assignee)
                 && Objects.equals(getEscalateAfterDays(), that.getEscalateAfterDays())
-                && Objects.equals(getPerItem(), that.getPerItem());
+                && Objects.equals(getPerItem(), that.getPerItem())
+                && escalationTarget == that.escalationTarget;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(kind, assignee, getEscalateAfterDays(), getPerItem());
+        return Objects.hash(kind, assignee, getEscalateAfterDays(), getPerItem(), escalationTarget);
     }
 
     @Override

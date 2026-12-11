@@ -32,6 +32,7 @@ vi.mock('@shell/AppShell', () => ({
 vi.mock('@core', () => ({
   publicRoutes: [
     { path: '/invitations/accept', element: null },
+    { path: '/approvals/email-action', element: null },
     { path: '/public/payslips', element: null },
   ],
 }));
@@ -98,6 +99,14 @@ describe('main.jsx bootstrap', () => {
     rootInstance = await bootstrap(container, '/public/payslips/');
 
     expect(keycloakAuth.initAuth).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="app-shell"]')).toBeNull();
+  });
+
+  it('at /approvals/email-action, initAuth is NOT called and the public page renders', async () => {
+    rootInstance = await bootstrap(container, '/approvals/email-action');
+
+    expect(keycloakAuth.initAuth).not.toHaveBeenCalled();
+    expect(apiClientModule.setTokenProvider).not.toHaveBeenCalled();
     expect(container.querySelector('[data-testid="app-shell"]')).toBeNull();
   });
 

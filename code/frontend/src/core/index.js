@@ -70,6 +70,9 @@ const UsersScreen = lazy(() =>
 const AcceptInvitation = lazy(() =>
   import('./invitation/AcceptInvitation.jsx').then((m) => ({ default: m.AcceptInvitation }))
 );
+const EmailActionPage = lazy(() =>
+  import('./approvals/EmailActionPage.jsx').then((m) => ({ default: m.EmailActionPage }))
+);
 
 const LeaveTypes = lazy(() =>
   import('./leave/LeaveTypes.jsx').then((m) => ({ default: m.LeaveTypes }))
@@ -202,6 +205,7 @@ export const routes = [
 
 export const publicRoutes = [
   { path: '/invitations/accept', element: React.createElement(AcceptInvitation) },
+  { path: '/approvals/email-action', element: React.createElement(EmailActionPage) },
 ];
 
 export const reducers = {

@@ -99,7 +99,10 @@ class NotificationEventTest {
                         // W-103.2 (V291): every clearance item of an exit is done or waived.
                         "EXIT_CLEARED",
                         // W-124.4 (V303): an issued letter emailed to the employee as a link.
-                        "LETTER_ISSUED");
+                        "LETTER_ISSUED",
+                        // V306: pre-escalation 24h warning with email action links & escalated step notification.
+                        "APPROVAL_ESCALATION_WARNING",
+                        "APPROVAL_ESCALATED");
     }
 
     @Test

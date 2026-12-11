@@ -104,6 +104,9 @@ public final class ApprovalTestSchema {
             if (!tableExists(conn, "approval_delegation")) {
                 executeResource(conn, "db/migration/core/V092__approval_delegation.sql");
             }
+            if (!columnExists(conn, "approval_step", "escalation_warning_sent_at")) {
+                executeResource(conn, "db/migration/core/V305__approval_escalation_warning_and_email_tokens.sql");
+            }
         }
     }
 
@@ -155,6 +158,9 @@ public final class ApprovalTestSchema {
     public static void clearDefinitions() throws SQLException {
         try (Connection conn = migrationConnection();
                 Statement stmt = conn.createStatement()) {
+            if (tableExists(conn, "approval_email_action_token")) {
+                stmt.execute("DELETE FROM core.approval_email_action_token");
+            }
             if (tableExists(conn, "approval_delegation")) {
                 stmt.execute("DELETE FROM core.approval_delegation");
             }
@@ -173,6 +179,9 @@ public final class ApprovalTestSchema {
     public static void clearAll() throws SQLException {
         try (Connection conn = migrationConnection();
                 Statement stmt = conn.createStatement()) {
+            if (tableExists(conn, "approval_email_action_token")) {
+                stmt.execute("DELETE FROM core.approval_email_action_token");
+            }
             if (tableExists(conn, "approval_delegation")) {
                 stmt.execute("DELETE FROM core.approval_delegation");
             }

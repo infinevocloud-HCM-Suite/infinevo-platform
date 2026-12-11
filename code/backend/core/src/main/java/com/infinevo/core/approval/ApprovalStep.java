@@ -82,6 +82,9 @@ public class ApprovalStep {
     @Column(name = "decided_at")
     private Instant decidedAt;
 
+    @Column(name = "escalation_warning_sent_at")
+    private Instant escalationWarningSentAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -253,6 +256,14 @@ public class ApprovalStep {
 
     public void setDecidedAt(Instant decidedAt) {
         this.decidedAt = decidedAt;
+    }
+
+    public Instant getEscalationWarningSentAt() {
+        return escalationWarningSentAt;
+    }
+
+    public void setEscalationWarningSentAt(Instant escalationWarningSentAt) {
+        this.escalationWarningSentAt = escalationWarningSentAt;
     }
 
     public Instant getCreatedAt() {

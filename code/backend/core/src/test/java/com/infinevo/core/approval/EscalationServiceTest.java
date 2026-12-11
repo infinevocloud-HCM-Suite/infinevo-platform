@@ -10,17 +10,22 @@ import static org.mockito.Mockito.when;
 
 import com.infinevo.core.employee.Employee;
 import com.infinevo.core.employee.EmployeeRepository;
+import com.infinevo.core.notification.NotificationEvent;
+import com.infinevo.core.notification.NotificationService;
 import com.infinevo.core.org.ReportingLineService;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 class EscalationServiceTest {
 
@@ -246,5 +251,171 @@ class EscalationServiceTest {
         assertThat(escalatedFriday).isEqualTo(1);
         assertThat(step.getAssigneeEmployeeId()).isEqualTo(managerId);
         assertThat(step.getEscalatedFromEmployeeId()).isEqualTo(approverId);
+    }
+
+    @Test
+    @DisplayName("sends 24h warning email once after 2 working days when escalate_after_days is 3")
+    @SuppressWarnings("unchecked")
+    void sendsPreEscalationWarningOnceBeforeEscalation() {
+        NotificationService notificationService = mock(NotificationService.class);
+        ApprovalEmailActionService emailActionService = mock(ApprovalEmailActionService.class);
+        when(emailActionService.isSigningConfigured()).thenReturn(true);
+        when(emailActionService.issueLinksForStep(eq(tenantId), any(), any(Duration.class)))
+                .thenReturn(new ApprovalEmailActionService.EmailActionLinks(
+                        "https://app.test/approvals/email-action?token=approve1",
+                        "https://app.test/approvals/email-action?token=reject1"));
+
+        ApprovalSubjectDetailsProvider leaveDetails = mock(ApprovalSubjectDetailsProvider.class);
+        when(leaveDetails.flowType()).thenReturn(ApprovalFlowType.LEAVE);
+        UUID leaveId = UUID.randomUUID();
+        when(leaveDetails.details(tenantId, leaveId))
+                .thenReturn(Optional.of(new ApprovalSubjectDetails(
+                        "Rahul Sharma",
+                        "Casual Leave",
+                        "15 Dec 2026",
+                        "17 Dec 2026",
+                        "3 working days",
+                        "Family event")));
+
+        escalationService.setNotificationService(notificationService);
+        escalationService.setEmailActionService(emailActionService);
+        escalationService.setSubjectDetailsProviders(List.of(leaveDetails));
+        escalationService.setPortalBaseUrl("https://app.test/approvals");
+
+        LocalDate monday = LocalDate.of(2026, 9, 21);
+        Instant mondayInstant = monday.atStartOfDay(ZoneOffset.UTC).toInstant();
+        LocalDate wednesday = LocalDate.of(2026, 9, 23); // 2 working days elapsed (Tue, Wed)
+
+        ApprovalStep step = new ApprovalStep(tenantId, instanceId, 0, null, ApproverKind.REPORTING_MANAGER, approverId);
+        step.setId(UUID.randomUUID());
+        step.setCreatedAt(mondayInstant);
+        step.setUpdatedAt(mondayInstant);
+
+        Employee approver = mock(Employee.class);
+        when(approver.getFirstName()).thenReturn("Priya");
+        when(approver.getLastName()).thenReturn("Verma");
+        when(employeeRepository.findById(approverId)).thenReturn(Optional.of(approver));
+
+        ApprovalInstance instance = new ApprovalInstance(
+                tenantId,
+                ApprovalFlowType.LEAVE,
+                definitionId,
+                new SubjectRef("leave_request", leaveId),
+                UUID.randomUUID());
+        instance.setId(instanceId);
+        instance.setStatus(InstanceStatus.PENDING);
+
+        ApprovalDefinition definition = new ApprovalDefinition(
+                tenantId,
+                ApprovalFlowType.LEAVE,
+                StepOrdering.SEQUENTIAL,
+                List.of(
+                        new ApprovalStepDefinition(ApproverKind.REPORTING_MANAGER, null, 3, false),
+                        new ApprovalStepDefinition(ApproverKind.ROLE, "hr", 3, false)),
+                CommentScope.PER_STEP,
+                true,
+                LocalDate.of(2024, 1, 1),
+                "system");
+
+        when(stepRepository.findByTenantIdAndDecisionIsNullOrderByCreatedAtAsc(tenantId))
+                .thenReturn(List.of(step));
+        when(instanceRepository.findByTenantIdAndId(tenantId, instanceId)).thenReturn(Optional.of(instance));
+        when(definitionRepository.findById(definitionId)).thenReturn(Optional.of(definition));
+
+        int escalated = escalationService.escalateOverdueSteps(tenantId, wednesday);
+
+        assertThat(escalated).isEqualTo(0);
+        assertThat(step.getEscalationWarningSentAt()).isNotNull();
+
+        ArgumentCaptor<Map<String, Object>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(notificationService)
+                .compose(eq(NotificationEvent.APPROVAL_ESCALATION_WARNING), eq(approverId), payloadCaptor.capture());
+        assertThat(payloadCaptor.getValue())
+                .containsEntry("employee_name", "Priya Verma")
+                .containsEntry("requester_name", "Rahul Sharma")
+                .containsEntry("leave_type", "Casual Leave")
+                .containsEntry("next_approver_name", "HR")
+                .containsEntry("approve_url", "https://app.test/approvals/email-action?token=approve1")
+                .containsEntry("reject_url", "https://app.test/approvals/email-action?token=reject1");
+
+        // Second sweep on the same day must NOT send a duplicate warning
+        escalationService.escalateOverdueSteps(tenantId, wednesday);
+        verify(notificationService).compose(eq(NotificationEvent.APPROVAL_ESCALATION_WARNING), eq(approverId), any());
+    }
+
+    @Test
+    @DisplayName("overdue step 1 in 2-step LEAVE workflow escalates to step 2 (HR) and invalidates old email tokens")
+    void overdueLeaveStepOneEscalatesToSecondApprover() {
+        ApprovalEmailTokenInvalidator invalidator = mock(ApprovalEmailTokenInvalidator.class);
+        CoreApproverResolver resolver = mock(CoreApproverResolver.class);
+        NotificationService notificationService = mock(NotificationService.class);
+
+        UUID hrEmployeeId = UUID.randomUUID();
+        when(resolver.resolve(eq(tenantId), any(), eq(ApproverKind.ROLE), eq("hr")))
+                .thenReturn(Optional.of(hrEmployeeId));
+
+        Employee hrEmp = mock(Employee.class);
+        when(hrEmp.getFirstName()).thenReturn("HR");
+        when(hrEmp.getLastName()).thenReturn("Team");
+        when(employeeRepository.findById(hrEmployeeId)).thenReturn(Optional.of(hrEmp));
+
+        escalationService.setEmailTokenInvalidator(invalidator);
+        escalationService.setApproverResolver(resolver);
+        escalationService.setNotificationService(notificationService);
+
+        LocalDate friday = LocalDate.of(2026, 9, 18);
+        Instant fridayInstant = friday.atStartOfDay(ZoneOffset.UTC).toInstant();
+        LocalDate thursday = LocalDate.of(2026, 9, 24); // 4 working days -> overdue
+
+        UUID stepId = UUID.randomUUID();
+        ApprovalStep step = new ApprovalStep(tenantId, instanceId, 0, null, ApproverKind.REPORTING_MANAGER, approverId);
+        step.setId(stepId);
+        step.setCreatedAt(fridayInstant);
+        step.setUpdatedAt(fridayInstant);
+
+        ApprovalInstance instance = new ApprovalInstance(
+                tenantId,
+                ApprovalFlowType.LEAVE,
+                definitionId,
+                new SubjectRef("leave_request", UUID.randomUUID()),
+                UUID.randomUUID());
+        instance.setId(instanceId);
+        instance.setStatus(InstanceStatus.PENDING);
+
+        ApprovalDefinition definition = new ApprovalDefinition(
+                tenantId,
+                ApprovalFlowType.LEAVE,
+                StepOrdering.SEQUENTIAL,
+                List.of(
+                        new ApprovalStepDefinition(ApproverKind.REPORTING_MANAGER, null, 3, false),
+                        new ApprovalStepDefinition(ApproverKind.ROLE, "hr", 3, false)),
+                CommentScope.PER_STEP,
+                true,
+                LocalDate.of(2024, 1, 1),
+                "system");
+
+        when(stepRepository.findByTenantIdAndDecisionIsNullOrderByCreatedAtAsc(tenantId))
+                .thenReturn(List.of(step));
+        when(instanceRepository.findByTenantIdAndId(tenantId, instanceId)).thenReturn(Optional.of(instance));
+        when(definitionRepository.findById(definitionId)).thenReturn(Optional.of(definition));
+        when(stepRepository.findByTenantIdAndInstanceIdAndStepIndex(tenantId, instanceId, 1))
+                .thenReturn(Collections.emptyList());
+
+        int escalated = escalationService.escalateOverdueSteps(tenantId, thursday);
+
+        assertThat(escalated).isEqualTo(1);
+        assertThat(step.getDecision()).isEqualTo(ApprovalDecision.APPROVED);
+        assertThat(step.getComment()).isEqualTo("Escalated to next approver");
+        assertThat(step.getEscalatedFromEmployeeId()).isEqualTo(approverId);
+        verify(invalidator).invalidateForStep(tenantId, stepId);
+
+        ArgumentCaptor<ApprovalStep> savedSteps = ArgumentCaptor.forClass(ApprovalStep.class);
+        verify(stepRepository, org.mockito.Mockito.times(2)).save(savedSteps.capture());
+        ApprovalStep createdHrStep = savedSteps.getAllValues().get(1);
+        assertThat(createdHrStep.getStepIndex()).isEqualTo(1);
+        assertThat(createdHrStep.getAssigneeEmployeeId()).isEqualTo(hrEmployeeId);
+        assertThat(createdHrStep.getEscalatedFromEmployeeId()).isEqualTo(approverId);
+
+        verify(notificationService).compose(eq(NotificationEvent.APPROVAL_ESCALATED), eq(hrEmployeeId), any());
     }
 }
