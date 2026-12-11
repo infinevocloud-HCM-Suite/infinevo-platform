@@ -105,7 +105,7 @@ public final class ApprovalTestSchema {
                 executeResource(conn, "db/migration/core/V092__approval_delegation.sql");
             }
             if (!columnExists(conn, "approval_step", "escalation_warning_sent_at")) {
-                executeResource(conn, "db/migration/core/V305__approval_escalation_warning_and_email_tokens.sql");
+                executeResource(conn, "db/migration/core/V309__approval_escalation_warning_and_email_tokens.sql");
             }
         }
     }

@@ -98,7 +98,9 @@ class ResourceServerConfigTest {
                         PublicEndpoints.DOCUMENT_DOWNLOAD,
                         PublicEndpoints.INVITATION_ACCEPT,
                         PublicEndpoints.INVITATION_DECLINE,
-                        PublicEndpoints.PAYSLIP_OPEN);
+                        PublicEndpoints.PAYSLIP_OPEN,
+                        PublicEndpoints.APPROVAL_EMAIL_PREVIEW,
+                        PublicEndpoints.APPROVAL_EMAIL_CONFIRM);
     }
 
     @Test
