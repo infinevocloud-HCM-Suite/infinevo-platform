@@ -507,5 +507,9 @@
 .ant-table-tbody > tr.employee-row-focused > td,
 .ant-table-tbody > tr.row-focused > td {
   background: var(--brand-blue-soft, rgba(37, 99, 235, 0.08));
+}
+
+.ant-table-tbody > tr.employee-row-focused > td:first-child,
+.ant-table-tbody > tr.row-focused > td:first-child {
   box-shadow: inset 3px 0 0 var(--brand-blue);
 }
