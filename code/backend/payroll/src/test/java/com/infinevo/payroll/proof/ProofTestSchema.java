@@ -49,6 +49,9 @@ final class ProofTestSchema {
             if (!tableExists(conn, "core", "approval_delegation")) {
                 executeResource(conn, "db/migration/core/V092__approval_delegation.sql");
             }
+            if (!tableExists(conn, "core", "approval_email_action_token")) {
+                executeResource(conn, "db/migration/core/V309__approval_escalation_warning_and_email_tokens.sql");
+            }
             if (!functionExists(conn, "core", "seed_proof_roles")) {
                 executeResource(conn, "db/migration/reference/V110__proof_actions.sql");
             }
@@ -109,6 +112,10 @@ final class ProofTestSchema {
             // W-34.2: every submit starts an approval instance whose subject is the employee. Left behind,
             // those rows make the teardown that deletes the employees fail on approval_instance's foreign
             // key. The proofs are gone by now, so nothing still points at the instances.
+            if (tableExists(conn, "core", "approval_email_action_token")) {
+                st.execute("DELETE FROM core.approval_email_action_token WHERE tenant_id IN ('" + TENANT_A + "', '"
+                        + TENANT_B + "')");
+            }
             if (tableExists(conn, "core", "approval_step")) {
                 st.execute(
                         "DELETE FROM core.approval_step WHERE tenant_id IN ('" + TENANT_A + "', '" + TENANT_B + "')");

@@ -67,6 +67,7 @@ public final class HrmsProjectTestSchema {
                         "core/V090__approval_instance.sql",
                         "core/V091__approval_step.sql",
                         "core/V092__approval_delegation.sql",
+                        "core/V309__approval_escalation_warning_and_email_tokens.sql",
                         "core/V145__timesheet_approval_per_project.sql",
                         "hrms/V086__project.sql",
                         "hrms/V087__task.sql",

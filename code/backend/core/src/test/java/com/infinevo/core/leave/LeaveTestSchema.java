@@ -99,6 +99,9 @@ public final class LeaveTestSchema {
             if (!tableExists(conn, "approval_delegation")) {
                 executeResource(conn, "db/migration/core/V092__approval_delegation.sql");
             }
+            if (!columnExists(conn, "approval_step", "escalation_warning_sent_at")) {
+                executeResource(conn, "db/migration/core/V309__approval_escalation_warning_and_email_tokens.sql");
+            }
             if (!tableExists(conn, "leave_type")) {
                 executeResource(conn, "db/migration/core/V126__leave_type.sql");
             }
@@ -219,6 +222,9 @@ public final class LeaveTestSchema {
             }
             if (tableExists(conn, "leave_request")) {
                 stmt.execute("DELETE FROM core.leave_request");
+            }
+            if (tableExists(conn, "approval_email_action_token")) {
+                stmt.execute("DELETE FROM core.approval_email_action_token");
             }
             if (tableExists(conn, "approval_step")) {
                 stmt.execute("DELETE FROM core.approval_step");
