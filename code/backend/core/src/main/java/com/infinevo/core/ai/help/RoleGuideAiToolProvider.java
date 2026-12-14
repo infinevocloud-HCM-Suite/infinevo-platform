@@ -84,7 +84,7 @@ public class RoleGuideAiToolProvider implements AiToolProvider {
         }
         try {
             Map<String, String> names = new HashMap<>();
-            for (Role role : repository.findByTenantIdOrderByCodeAsc(tenant.get())) {
+            for (Role role : repository.findByTenantIdAndArchivedAtIsNullOrderByCodeAsc(tenant.get())) {
                 if (codes.contains(role.getCode()) && role.getName() != null) {
                     names.put(role.getCode(), role.getName());
                 }

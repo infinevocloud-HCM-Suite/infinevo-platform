@@ -30,6 +30,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -98,6 +100,7 @@ class RoleServiceTest {
 
     @AfterEach
     void unbind() {
+        SecurityContextHolder.clearContext();
         TenantContext.clear();
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.clearSynchronization();
@@ -222,19 +225,19 @@ class RoleServiceTest {
         verify(roleRepository, never()).delete(any());
     }
 
-    // ── deleting a granted role is refused
+    // ── deleting a granted role archives it (W-126.1)
 
     @Test
-    @DisplayName("A role granted to a user cannot be deleted")
-    void grantedRoleCannotBeDeleted() {
+    @DisplayName("W-126.1: deleting a role held by users archives it instead of failing")
+    void grantedRoleIsArchivedInsteadOfDeleted() {
         Role role = tenantRole("reviewer", "Reviewer");
         when(roleRepository.findByIdAndTenantId(role.getId(), TENANT)).thenReturn(Optional.of(role));
         when(userRoleRepository.countByTenantIdAndRoleId(TENANT, role.getId())).thenReturn(2L);
 
-        assertThatThrownBy(() -> service.delete(role.getId()))
-                .isInstanceOf(RoleService.RoleInUseException.class)
-                .hasMessageContaining("2 users hold");
+        service.delete(role.getId());
 
+        assertThat(role.getArchivedAt()).isNotNull();
+        verify(roleRepository).save(role);
         verify(roleRepository, never()).delete(any());
         verify(roleActionRepository, never()).deleteAll(anyIterable());
     }
@@ -432,6 +435,109 @@ class RoleServiceTest {
         service.requireCanDisable(userId);
     }
 
+    // ── W-126.1: unlock, clone, archive, escalation guard
+
+    @Test
+    @DisplayName("W-126.1: unlocked operational role (hr, system=false) can be renamed and re-actioned")
+    void unlockedOperationalRoleCanBeEdited() {
+        Role hr = tenantRole("hr", "HR");
+        when(roleRepository.findByIdAndTenantId(hr.getId(), TENANT)).thenReturn(Optional.of(hr));
+        when(roleActionRepository.findByTenantIdAndRoleId(TENANT, hr.getId()))
+                .thenReturn(List.of(new RoleAction(TENANT, hr.getId(), "core.role.read", "t")));
+
+        RoleResponse updated =
+                service.update(hr.getId(), new RoleUpdateRequest("People Ops", List.of("core.org.read")));
+
+        assertThat(updated.name()).isEqualTo("People Ops");
+        assertThat(updated.system()).isFalse();
+        assertThat(updated.isProtected()).isFalse();
+        assertThat(updated.actionCodes()).containsExactly("core.org.read");
+    }
+
+    @Test
+    @DisplayName("W-126.1: cloning a locked role copies its actions into an editable role with unique slug")
+    void cloneCopiesActionsAndDerivesUniqueCode() {
+        Role payrollOfficer = systemRole("payroll-officer", "Payroll officer");
+        when(roleRepository.findByIdAndTenantId(payrollOfficer.getId(), TENANT))
+                .thenReturn(Optional.of(payrollOfficer));
+        when(roleActionRepository.findByTenantIdAndRoleId(TENANT, payrollOfficer.getId()))
+                .thenReturn(List.of(
+                        new RoleAction(TENANT, payrollOfficer.getId(), "core.org.read", "t"),
+                        new RoleAction(TENANT, payrollOfficer.getId(), "core.role.read", "t")));
+        when(roleRepository.existsByTenantIdAndCode(TENANT, "payroll-processor"))
+                .thenReturn(true);
+        when(roleRepository.existsByTenantIdAndCode(TENANT, "payroll-processor-2"))
+                .thenReturn(false);
+
+        RoleResponse cloned = service.clone(payrollOfficer.getId(), new RoleCloneRequest("Payroll Processor"));
+
+        assertThat(cloned.code()).isEqualTo("payroll-processor-2");
+        assertThat(cloned.name()).isEqualTo("Payroll Processor");
+        assertThat(cloned.system()).isFalse();
+        assertThat(cloned.isProtected()).isFalse();
+        assertThat(cloned.actionCodes()).containsExactly("core.org.read", "core.role.read");
+    }
+
+    @Test
+    @DisplayName("W-126.1: list hides archived roles by default and includes them when includeArchived=true")
+    void listFiltersArchivedRoles() {
+        Role active = tenantRole("hr", "HR");
+        Role archived = tenantRole("old-hr", "Old HR");
+        ReflectionTestUtils.setField(archived, "archivedAt", java.time.Instant.now());
+        when(roleRepository.findByTenantIdAndArchivedAtIsNullOrderByCodeAsc(TENANT))
+                .thenReturn(List.of(active));
+        when(roleRepository.findByTenantIdOrderByCodeAsc(TENANT)).thenReturn(List.of(active, archived));
+        when(userRoleRepository.countHoldersByRoleIds(eq(TENANT), anyCollection()))
+                .thenReturn(List.<Object[]>of(new Object[] {active.getId(), 3L}));
+
+        List<RoleResponse> activeList = service.list(false);
+        assertThat(activeList).extracting(RoleResponse::code).containsExactly("hr");
+        assertThat(activeList.get(0).userCount()).isEqualTo(3L);
+
+        List<RoleResponse> allList = service.list(true);
+        assertThat(allList).extracting(RoleResponse::code).containsExactly("hr", "old-hr");
+    }
+
+    @Test
+    @DisplayName("W-126.1: archived role cannot be edited or newly assigned")
+    void archivedRoleCannotBeEditedOrNewlyAssigned() {
+        Role archived = tenantRole("old-hr", "Old HR");
+        ReflectionTestUtils.setField(archived, "archivedAt", java.time.Instant.now());
+        when(roleRepository.findByIdAndTenantId(archived.getId(), TENANT)).thenReturn(Optional.of(archived));
+
+        assertThatThrownBy(() -> service.update(archived.getId(), new RoleUpdateRequest("X", List.of())))
+                .isInstanceOf(RoleService.RoleArchivedException.class);
+
+        UUID userId = userInTenant();
+        when(roleRepository.findByTenantIdAndIdIn(eq(TENANT), anyCollection())).thenReturn(List.of(archived));
+        when(userRoleRepository.findByTenantIdAndUserAccountId(TENANT, userId)).thenReturn(List.of());
+        assertThatThrownBy(() -> service.replaceUserRoles(userId, new UserRolesRequest(List.of(archived.getId()))))
+                .isInstanceOf(RoleService.RoleArchivedException.class);
+    }
+
+    @Test
+    @DisplayName("W-126.1: caller without tenant-admin cannot grant actions they do not hold")
+    void escalationGuardRefusesUnheldActions() {
+        UUID keycloakId = UUID.randomUUID();
+        UUID callerAccountId = UUID.randomUUID();
+        UserAccount caller = mock(UserAccount.class);
+        when(caller.getId()).thenReturn(callerAccountId);
+        when(userAccountRepository.findByTenantIdAndKeycloakUserId(TENANT, keycloakId))
+                .thenReturn(Optional.of(caller));
+        when(roleRepository.findByTenantIdAndCode(TENANT, "tenant-admin")).thenReturn(Optional.empty());
+        when(roleActionRepository.findActionCodesOfUser(TENANT, callerAccountId))
+                .thenReturn(Set.of("core.role.read"));
+
+        TestingAuthenticationToken auth = new TestingAuthenticationToken(keycloakId.toString(), "n/a", "ROLE_USER");
+        auth.setAuthenticated(true);
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        assertThatThrownBy(() -> service.create(
+                        new RoleCreateRequest(null, "Escalated", List.of("core.role.read", "core.leave.apply"))))
+                .isInstanceOf(RoleService.ActionNotHeldException.class)
+                .hasMessageContaining("core.leave.apply");
+    }
+
     @Test
     @DisplayName("A grant replaces the user's roles by difference")
     @SuppressWarnings("unchecked")
@@ -576,10 +682,12 @@ class RoleServiceTest {
         assertThatThrownBy(() -> service.update(hr.getId(), new RoleUpdateRequest("HR", List.of())))
                 .isInstanceOf(RoleService.SystemRoleException.class);
 
-        Role held = tenantRole("reviewer", "Reviewer");
-        when(roleRepository.findByIdAndTenantId(held.getId(), TENANT)).thenReturn(Optional.of(held));
-        when(userRoleRepository.countByTenantIdAndRoleId(TENANT, held.getId())).thenReturn(1L);
-        assertThatThrownBy(() -> service.delete(held.getId())).isInstanceOf(RoleService.RoleInUseException.class);
+        Role archived = tenantRole("old-reviewer", "Old Reviewer");
+        ReflectionTestUtils.setField(archived, "archivedAt", java.time.Instant.now());
+        when(roleRepository.findByIdAndTenantId(archived.getId(), TENANT)).thenReturn(Optional.of(archived));
+        assertThatThrownBy(() -> service.update(archived.getId(), new RoleUpdateRequest("X", List.of())))
+                .isInstanceOf(RoleService.RoleArchivedException.class);
+        assertThatThrownBy(() -> service.delete(hr.getId())).isInstanceOf(RoleService.SystemRoleException.class);
 
         UUID userId = userInTenant();
         Role platformAdmin = systemRole("platform-admin", "Platform admin");

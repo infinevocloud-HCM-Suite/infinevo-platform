@@ -21,6 +21,8 @@ public interface RoleRepository extends JpaRepository<Role, UUID> {
 
     List<Role> findByTenantIdOrderByCodeAsc(UUID tenantId);
 
+    List<Role> findByTenantIdAndArchivedAtIsNullOrderByCodeAsc(UUID tenantId);
+
     /** The roles of a grant that exist in this tenant. Ids from another tenant simply do not come back. */
     List<Role> findByTenantIdAndIdIn(UUID tenantId, Collection<UUID> ids);
 

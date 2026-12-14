@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -40,6 +41,9 @@ public class Role extends AuthzRow {
     @Column(name = "is_system", nullable = false, updatable = false)
     private boolean system;
 
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
     protected Role() {}
 
     /** A tenant's own role. Never a system role — those come only from the migration's seed. */
@@ -62,9 +66,23 @@ public class Role extends AuthzRow {
         return system;
     }
 
+    public Instant getArchivedAt() {
+        return archivedAt;
+    }
+
+    public boolean isArchived() {
+        return archivedAt != null;
+    }
+
     /** Renames the role. Package-private: only {@code RoleServiceImpl} calls it, after validation. */
     void rename(String name, String actor) {
         this.name = name;
+        touch(actor);
+    }
+
+    /** Archives the role when it is in use and cannot be hard-deleted (W-126.1). */
+    void archive(Instant when, String actor) {
+        this.archivedAt = when;
         touch(actor);
     }
 }

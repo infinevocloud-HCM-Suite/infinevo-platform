@@ -53,6 +53,18 @@ abstract class AuthzController {
         return conflict(e);
     }
 
+    @ExceptionHandler(RoleService.RoleArchivedException.class)
+    public ResponseEntity<ApiErrorResponse> handleArchived(RoleService.RoleArchivedException e) {
+        return conflict(e);
+    }
+
+    /** {@code 403}, when a role manager attempts to grant action codes they do not hold (W-126.1). */
+    @ExceptionHandler(RoleService.ActionNotHeldException.class)
+    public ResponseEntity<ApiErrorResponse> handleActionNotHeld(RoleService.ActionNotHeldException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiErrorResponse.of(ApiError.ACTION_NOT_HELD, e.getMessage(), traceId()));
+    }
+
     /** Malformed JSON — the same envelope as every other error, without echoing the body back. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiErrorResponse> handleUnreadableBody(HttpMessageNotReadableException e) {

@@ -13,6 +13,7 @@ public enum ApiError {
 
     UNAUTHENTICATED("Authentication is required"),
     FORBIDDEN("Not permitted"),
+    ACTION_NOT_HELD("You do not hold all requested permissions"),
     TENANT_NOT_BOUND("No tenant is bound to this request"),
     MODULE_NOT_ENTITLED("This tenant does not hold the module required"),
     TENANT_SUSPENDED("This tenant's subscription is suspended"),

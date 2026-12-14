@@ -1,8 +1,10 @@
 package com.infinevo.core.authz;
 
 import java.io.Serial;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.UUID;
 
 /**
@@ -23,13 +25,24 @@ public interface RoleService {
     /** Creates a tenant role holding the given actions. */
     RoleResponse create(RoleCreateRequest request);
 
-    /** Every role in the bound tenant — the seven system roles and the tenant's own — with its actions. */
-    List<RoleResponse> list();
+    /** Active (non-archived) roles in the bound tenant, with actions and user counts. */
+    default List<RoleResponse> list() {
+        return list(false);
+    }
 
-    /** Renames a tenant role and replaces its action set. Refused for a system role. */
+    /** Roles in the bound tenant, optionally including archived roles (W-126.1). */
+    List<RoleResponse> list(boolean includeArchived);
+
+    /** Clones any role (locked or editable) into a new editable role with a unique derived code (W-126.1). */
+    RoleResponse clone(UUID id, RoleCloneRequest request);
+
+    /** Renames a tenant role and replaces its action set. Refused for a protected system role. */
     RoleResponse update(UUID id, RoleUpdateRequest request);
 
-    /** Deletes a tenant role. Refused for a system role, and while any user holds it. */
+    /**
+     * Deletes an unused editable role, or archives it if at least one user holds it (W-126.1).
+     * Refused for a protected system role.
+     */
     void delete(UUID id);
 
     /**
@@ -125,6 +138,33 @@ public interface RoleService {
             super("Role " + code + " cannot be deleted: " + holders
                     + (holders == 1 ? " user holds" : " users hold")
                     + " it. Revoke it from them first.");
+        }
+    }
+
+    /** Caller attempted to grant one or more action codes they do not hold themselves (W-126.1). Maps to {@code 403}. */
+    class ActionNotHeldException extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private final List<String> missingActions;
+
+        public ActionNotHeldException(Collection<String> missingActions) {
+            super("You cannot grant actions you do not hold: " + String.join(", ", new TreeSet<>(missingActions)));
+            this.missingActions = List.copyOf(new TreeSet<>(missingActions));
+        }
+
+        public List<String> missingActions() {
+            return missingActions;
+        }
+    }
+
+    /** Role is archived and cannot be edited or newly assigned (W-126.1). Maps to {@code 409}. */
+    class RoleArchivedException extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        public RoleArchivedException(String code) {
+            super("Role " + code + " is archived and cannot be edited or assigned.");
         }
     }
 }

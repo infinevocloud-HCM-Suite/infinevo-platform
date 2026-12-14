@@ -498,7 +498,7 @@ public class EmployeeImportServiceImpl implements EmployeeImportService {
             departments = activeMasters(departmentRepository, tenantId);
             designations = activeMasters(designationRepository, tenantId);
             locations = activeMasters(workLocationRepository, tenantId);
-            for (Role role : roleRepository.findByTenantIdOrderByCodeAsc(tenantId)) {
+            for (Role role : roleRepository.findByTenantIdAndArchivedAtIsNullOrderByCodeAsc(tenantId)) {
                 roles.put(role.getCode().toLowerCase(Locale.ROOT), role);
             }
             for (EmployeeImportRow row : rows) {

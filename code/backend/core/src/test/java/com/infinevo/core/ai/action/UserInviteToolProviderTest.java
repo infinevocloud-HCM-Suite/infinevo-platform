@@ -56,7 +56,8 @@ class UserInviteToolProviderTest {
         hr = role("hr", "HR");
         Role payroll = role("payroll-officer", "Payroll officer");
         Role platform = role("platform-admin", "Platform admin");
-        when(roles.findByTenantIdOrderByCodeAsc(f.tenantId)).thenReturn(List.of(hr, payroll, platform));
+        when(roles.findByTenantIdAndArchivedAtIsNullOrderByCodeAsc(f.tenantId))
+                .thenReturn(List.of(hr, payroll, platform));
         when(roles.findByTenantIdAndCode(eq(f.tenantId), anyString())).thenReturn(Optional.empty());
         when(roles.findByTenantIdAndCode(f.tenantId, "hr")).thenReturn(Optional.of(hr));
         when(roles.findByTenantIdAndCode(f.tenantId, "platform-admin")).thenReturn(Optional.of(platform));

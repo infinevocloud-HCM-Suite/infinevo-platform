@@ -1,5 +1,6 @@
 package com.infinevo.core.authz;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -25,6 +26,17 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UUID> {
     /** How many users hold this role — the check that refuses a delete. Served by {@code idx_user_role_tenant_role}. */
     long countByTenantIdAndRoleId(UUID tenantId, UUID roleId);
 
+    /** Holder counts across several roles in one query (W-126.1). */
+    @Query(
+            """
+            select ur.roleId, count(distinct ur.userAccountId)
+              from UserRole ur
+             where ur.tenantId = :tenantId
+               and ur.roleId in :roleIds
+             group by ur.roleId
+            """)
+    List<Object[]> countHoldersByRoleIds(@Param("tenantId") UUID tenantId, @Param("roleIds") Collection<UUID> roleIds);
+
     /**
      * The codes of every role a user holds in a tenant — what {@code GET /api/v1/me} shows as chips (W-73.1).
      * Both sides pinned to the tenant, as {@code RoleActionRepository.findActionCodesOfUser} does. A disabled
@@ -38,6 +50,7 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UUID> {
                and ur.userAccountId = :userAccountId
                and r.tenantId = ur.tenantId
                and r.id = ur.roleId
+               and r.archivedAt is null
                and ua.tenantId = ur.tenantId
                and ua.id = ur.userAccountId
                and ua.status = 'ACTIVE'

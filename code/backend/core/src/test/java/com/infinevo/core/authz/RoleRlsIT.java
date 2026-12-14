@@ -229,10 +229,16 @@ class RoleRlsIT extends AbstractIntegrationTest {
         assertThat(AuthzTestSchema.actionsOfRole(created.id()))
                 .containsExactlyInAnyOrder("core.leave.read", "core.holiday.read");
 
-        UUID hr = AuthzTestSchema.roleId(tenantA, "hr");
-        assertThatThrownBy(() -> roleService.update(hr, new RoleUpdateRequest("People", List.of())))
+        UUID tenantAdmin = AuthzTestSchema.roleId(tenantA, "tenant-admin");
+        assertThatThrownBy(() -> roleService.update(tenantAdmin, new RoleUpdateRequest("People", List.of())))
                 .isInstanceOf(RoleService.SystemRoleException.class);
-        assertThatThrownBy(() -> roleService.delete(hr)).isInstanceOf(RoleService.SystemRoleException.class);
+        assertThatThrownBy(() -> roleService.delete(tenantAdmin)).isInstanceOf(RoleService.SystemRoleException.class);
+
+        UUID hr = AuthzTestSchema.roleId(tenantA, "hr");
+        RoleResponse clonedHr = roleService.clone(hr, new RoleCloneRequest("Junior HR"));
+        assertThat(clonedHr.system()).isFalse();
+        assertThat(clonedHr.code()).isEqualTo("junior-hr");
+        assertThat(clonedHr.actionCodes()).containsExactlyInAnyOrderElementsOf(AuthzTestSchema.actionsOfRole(hr));
 
         UserRolesResponse granted =
                 roleService.replaceUserRoles(userOfA, new UserRolesRequest(List.of(created.id(), hr)));
@@ -240,14 +246,19 @@ class RoleRlsIT extends AbstractIntegrationTest {
         assertThat(AuthzTestSchema.rolesOfUser(userOfA))
                 .containsExactlyInAnyOrder(created.id().toString(), hr.toString());
 
-        assertThatThrownBy(() -> roleService.delete(created.id())).isInstanceOf(RoleService.RoleInUseException.class);
+        // W-126.1: deleting a role held by a user archives it instead of failing.
+        roleService.delete(created.id());
+        assertThat(AuthzTestSchema.readColumn("role", created.id(), "archived_at"))
+                .isNotNull();
+        assertThat(roleService.list(false)).extracting(RoleResponse::id).doesNotContain(created.id());
+        assertThat(roleService.list(true)).extracting(RoleResponse::id).contains(created.id());
 
         roleService.replaceUserRoles(userOfA, new UserRolesRequest(List.of(hr)));
         assertThat(AuthzTestSchema.rolesOfUser(userOfA)).containsExactly(hr.toString());
 
-        roleService.delete(created.id());
-        assertThat(AuthzTestSchema.readColumn("role", created.id(), "id")).isNull();
-        assertThat(AuthzTestSchema.actionsOfRole(created.id())).isEmpty();
+        roleService.delete(clonedHr.id());
+        assertThat(AuthzTestSchema.readColumn("role", clonedHr.id(), "id")).isNull();
+        assertThat(AuthzTestSchema.actionsOfRole(clonedHr.id())).isEmpty();
     }
 
     /** One count as {@code app_user} with {@code tenantId} bound. */

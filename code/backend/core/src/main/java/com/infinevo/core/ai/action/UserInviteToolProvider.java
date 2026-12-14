@@ -143,7 +143,7 @@ public class UserInviteToolProvider implements AiToolProvider {
                     throw new BadInput(UserInviteExecutor.NO_ROLE_ASSIGN);
                 }
                 AiProposedAction card = tx.execute(s -> {
-                    List<Role> all = roles.findByTenantIdOrderByCodeAsc(ctx.tenantId()).stream()
+                    List<Role> all = roles.findByTenantIdAndArchivedAtIsNullOrderByCodeAsc(ctx.tenantId()).stream()
                             .filter(r -> !UserInviteExecutor.PLATFORM_ADMIN.equals(r.getCode()))
                             .toList();
                     ArrayNode codes = NODES.arrayNode();

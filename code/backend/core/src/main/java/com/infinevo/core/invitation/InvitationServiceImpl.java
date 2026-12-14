@@ -119,6 +119,9 @@ public class InvitationServiceImpl implements InvitationService {
             if (PLATFORM_ADMIN_ROLE.equals(role.getCode())) {
                 throw new IllegalArgumentException("Role platform-admin cannot be granted from inside a tenant");
             }
+            if (role.isArchived()) {
+                throw new IllegalArgumentException("Archived role cannot be granted: " + role.getCode());
+            }
         }
 
         // Active check: reject if there is already a live PENDING invitation for this email in this tenant
@@ -295,6 +298,9 @@ public class InvitationServiceImpl implements InvitationService {
                     .orElseThrow(() -> new IllegalArgumentException("Role not found in tenant: " + roleId));
             if (PLATFORM_ADMIN_ROLE.equals(role.getCode())) {
                 throw new IllegalArgumentException("Role platform-admin cannot be granted from inside a tenant");
+            }
+            if (role.isArchived()) {
+                throw new IllegalArgumentException("Archived role cannot be granted: " + role.getCode());
             }
         }
 
@@ -672,7 +678,7 @@ public class InvitationServiceImpl implements InvitationService {
         for (UUID roleId : roleIds) {
             boolean grantable = roleRepository
                     .findByIdAndTenantId(roleId, tenantId)
-                    .filter(role -> !PLATFORM_ADMIN_ROLE.equals(role.getCode()))
+                    .filter(role -> !PLATFORM_ADMIN_ROLE.equals(role.getCode()) && !role.isArchived())
                     .isPresent();
             if (grantable) {
                 surviving.add(roleId);

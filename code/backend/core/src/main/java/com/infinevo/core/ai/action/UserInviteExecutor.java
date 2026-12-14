@@ -101,7 +101,7 @@ public class UserInviteExecutor implements AiActionExecutor {
         Set<UUID> ids = new LinkedHashSet<>();
         for (String code : codes) {
             Role role = roles.findByTenantIdAndCode(ctx.tenantId(), code)
-                    .filter(r -> !PLATFORM_ADMIN.equals(r.getCode()))
+                    .filter(r -> !r.isArchived() && !PLATFORM_ADMIN.equals(r.getCode()))
                     .orElseThrow(() -> new IllegalStateException("The role " + code + " is no longer there."));
             ids.add(role.getId());
         }

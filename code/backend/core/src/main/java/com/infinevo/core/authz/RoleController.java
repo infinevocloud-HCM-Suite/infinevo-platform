@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -44,18 +45,28 @@ public class RoleController extends AuthzController {
 
     @GetMapping
     @RequiresAction("core.role.read")
-    public List<RoleResponse> list() {
-        return roleService.list();
+    public List<RoleResponse> list(
+            @RequestParam(name = "includeArchived", defaultValue = "false") boolean includeArchived) {
+        return roleService.list(includeArchived);
     }
 
-    /** {@code 200}; {@code 409} for a system role. */
+    /** {@code 201}. Clones any role (protected or configurable) into a new editable role (W-126.1). */
+    @PostMapping("/{id}/clone")
+    @RequiresAction("core.role.manage")
+    public ResponseEntity<RoleResponse> clone(@PathVariable("id") UUID id, @RequestBody RoleCloneRequest request) {
+        RoleResponse cloned = roleService.clone(id, request);
+        return ResponseEntity.created(URI.create("/api/v1/roles/" + cloned.id()))
+                .body(cloned);
+    }
+
+    /** {@code 200}; {@code 409} for a protected system role. */
     @PutMapping("/{id}")
     @RequiresAction("core.role.manage")
     public RoleResponse update(@PathVariable("id") UUID id, @RequestBody RoleUpdateRequest request) {
         return roleService.update(id, request);
     }
 
-    /** {@code 204}; {@code 409} for a system role or while any user holds the role. */
+    /** {@code 204}; deletes if unused, archives if held by any user; {@code 409} for a protected system role. */
     @DeleteMapping("/{id}")
     @RequiresAction("core.role.manage")
     public ResponseEntity<Void> delete(@PathVariable("id") UUID id) {

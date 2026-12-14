@@ -203,6 +203,63 @@ class PermissionGuardIT extends AbstractIntegrationTest {
         assertThat(roleExists("auditor")).isFalse();
     }
 
+    @Test
+    @DisplayName("W-126.1: clone, archive-on-delete, includeArchived, and non-admin escalation guard")
+    void cloneArchiveAndEscalationGuard() throws Exception {
+        // Clone a protected role (employee) into an editable role.
+        String clonedBody = mvc.perform(as(adminSub, post("/api/v1/roles/" + employeeRole + "/clone"))
+                        .content(body(new RoleCloneRequest("Junior Role Manager"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("junior-role-manager"))
+                .andExpect(jsonPath("$.protected").value(false))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        UUID clonedId = UUID.fromString(json.readTree(clonedBody).get("id").asText());
+
+        // Create a limited role manager holding core.role.manage + core.role.read + core.org.read only.
+        String managerBody = mvc.perform(as(adminSub, post("/api/v1/roles"))
+                        .content(body(new RoleCreateRequest(
+                                "limited-role-mgr",
+                                "Limited Role Manager",
+                                List.of("core.role.read", "core.role.manage", "core.org.read")))))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        UUID limitedMgrRole =
+                UUID.fromString(json.readTree(managerBody).get("id").asText());
+        mvc.perform(as(adminSub, put("/api/v1/users/" + employeeAccount + "/roles"))
+                        .content(body(new UserRolesRequest(List.of(employeeRole, limitedMgrRole)))))
+                .andExpect(status().isOk());
+
+        // Non-tenant-admin cannot grant an action they do not hold (core.leave.approve).
+        mvc.perform(as(employeeSub, post("/api/v1/roles"))
+                        .content(body(new RoleCreateRequest(null, "Escalated", List.of("core.leave.approve")))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACTION_NOT_HELD"))
+                .andExpect(jsonPath("$.message").value(containsString("core.leave.approve")));
+
+        // Delete on an in-use role archives it and hides it unless includeArchived=true.
+        mvc.perform(as(adminSub, delete("/api/v1/roles/" + limitedMgrRole))).andExpect(status().isNoContent());
+        String activeList = mvc.perform(as(adminSub, get("/api/v1/roles")))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(activeList).doesNotContain("limited-role-mgr");
+
+        String allList = mvc.perform(as(adminSub, get("/api/v1/roles?includeArchived=true")))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(allList).contains("limited-role-mgr");
+
+        // Cleanup unused clone
+        mvc.perform(as(adminSub, delete("/api/v1/roles/" + clonedId))).andExpect(status().isNoContent());
+    }
+
     // ── helpers
 
     /** A request from {@code sub}, carrying this test's tenant as the token claim the filter reads. */

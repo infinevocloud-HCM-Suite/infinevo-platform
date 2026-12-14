@@ -274,6 +274,10 @@ public final class AuthzTestSchema {
                     }
                     // W-125.1: a created employee gets an Employment row with the company's default type.
                     com.infinevo.core.employee.EmployeeTestSchema.applyEmploymentTypes(conn);
+                    // W-126.1: unlock operational roles and add archived_at on core.role.
+                    if (!columnExists(conn, "core", "role", "archived_at")) {
+                        executeResource(conn, "db/migration/core/V313__role_unlock_and_archive.sql");
+                    }
                 }
 
             } catch (Exception e) {

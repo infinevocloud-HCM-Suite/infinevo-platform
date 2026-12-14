@@ -1,10 +1,13 @@
 package com.infinevo.core.authz;
 
 import com.infinevo.shared.authz.PermissionCache;
+import com.infinevo.shared.authz.PermissionService;
 import com.infinevo.shared.identity.UserAccount;
 import com.infinevo.shared.identity.UserAccountRepository;
+import com.infinevo.shared.impersonation.ActingAs;
 import com.infinevo.shared.tenant.PlatformTenant;
 import com.infinevo.shared.tenant.TenantContext;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -22,7 +25,10 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -101,6 +107,7 @@ public class RoleServiceImpl implements RoleService {
     private final UserAccountRepository userAccountRepository;
     private final PermissionCache permissionCache;
     private final PlatformTenant platformTenant;
+    private final ObjectProvider<PermissionService> permissionService;
 
     public RoleServiceImpl(
             RoleRepository roleRepository,
@@ -110,6 +117,27 @@ public class RoleServiceImpl implements RoleService {
             UserAccountRepository userAccountRepository,
             PermissionCache permissionCache,
             PlatformTenant platformTenant) {
+        this(
+                roleRepository,
+                roleActionRepository,
+                userRoleRepository,
+                actionRepository,
+                userAccountRepository,
+                permissionCache,
+                platformTenant,
+                null);
+    }
+
+    @Autowired
+    public RoleServiceImpl(
+            RoleRepository roleRepository,
+            RoleActionRepository roleActionRepository,
+            UserRoleRepository userRoleRepository,
+            ActionRepository actionRepository,
+            UserAccountRepository userAccountRepository,
+            PermissionCache permissionCache,
+            PlatformTenant platformTenant,
+            ObjectProvider<PermissionService> permissionService) {
         this.roleRepository = Objects.requireNonNull(roleRepository, "roleRepository must not be null");
         this.roleActionRepository =
                 Objects.requireNonNull(roleActionRepository, "roleActionRepository must not be null");
@@ -119,6 +147,7 @@ public class RoleServiceImpl implements RoleService {
                 Objects.requireNonNull(userAccountRepository, "userAccountRepository must not be null");
         this.permissionCache = Objects.requireNonNull(permissionCache, "permissionCache must not be null");
         this.platformTenant = Objects.requireNonNull(platformTenant, "platformTenant must not be null");
+        this.permissionService = permissionService;
     }
 
     @Override
@@ -145,6 +174,7 @@ public class RoleServiceImpl implements RoleService {
         }
         requireKnownActions(actionCodes);
         requireNoPlatformOnlyActions(tenantId, actionCodes);
+        requireCallerHoldsActions(tenantId, actionCodes);
 
         if (roleRepository.existsByTenantIdAndCode(tenantId, code)) {
             throw new DuplicateCodeException(code);
@@ -168,15 +198,65 @@ public class RoleServiceImpl implements RoleService {
         }
         roleActionRepository.saveAll(held);
         bumpAfterCommit(tenantId);
-        return RoleResponse.from(role, actionCodes);
+        return RoleResponse.from(role, actionCodes, 0L);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<RoleResponse> list() {
+    public List<RoleResponse> list(boolean includeArchived) {
         UUID tenantId = TenantContext.require();
-        List<Role> roles = roleRepository.findByTenantIdOrderByCodeAsc(tenantId);
+        List<Role> roles = includeArchived
+                ? roleRepository.findByTenantIdOrderByCodeAsc(tenantId)
+                : roleRepository.findByTenantIdAndArchivedAtIsNullOrderByCodeAsc(tenantId);
         return withActions(tenantId, roles);
+    }
+
+    @Override
+    @Transactional
+    public RoleResponse clone(UUID id, RoleCloneRequest request) {
+        UUID tenantId = TenantContext.require();
+        Role source = requireRole(id, tenantId);
+        if (request == null) {
+            throw new ValidationException(Map.of("request", "A request body is required"));
+        }
+        Map<String, String> errors = new LinkedHashMap<>();
+        String name = required(errors, "name", request.name(), MAX_NAME);
+        String code = null;
+        if (name != null) {
+            String base = deriveCode(name);
+            if (base.isEmpty()) {
+                errors.put("name", "name must contain letters or digits to derive a role code");
+            } else {
+                code = uniqueCloneCode(tenantId, base);
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new ValidationException(errors);
+        }
+
+        Set<String> copiedActions = roleActionRepository.findByTenantIdAndRoleId(tenantId, source.getId()).stream()
+                .map(RoleAction::getActionCode)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        requireNoPlatformOnlyActions(tenantId, copiedActions);
+        requireCallerHoldsActions(tenantId, copiedActions);
+
+        String actor = currentActor();
+        Role cloned;
+        try {
+            cloned = roleRepository.saveAndFlush(new Role(tenantId, code, name, actor));
+        } catch (DataIntegrityViolationException e) {
+            if (namesIndex(e, CODE_INDEX)) {
+                throw new DuplicateCodeException(code);
+            }
+            throw e;
+        }
+        List<RoleAction> held = new ArrayList<>(copiedActions.size());
+        for (String actionCode : copiedActions) {
+            held.add(new RoleAction(tenantId, cloned.getId(), actionCode, actor));
+        }
+        roleActionRepository.saveAll(held);
+        bumpAfterCommit(tenantId);
+        return RoleResponse.from(cloned, copiedActions, 0L);
     }
 
     @Override
@@ -186,6 +266,9 @@ public class RoleServiceImpl implements RoleService {
         Role role = requireRole(id, tenantId);
         if (role.isSystem()) {
             throw new SystemRoleException(role.getCode(), "edited");
+        }
+        if (role.isArchived()) {
+            throw new RoleArchivedException(role.getCode());
         }
         if (request == null) {
             throw new ValidationException(Map.of("request", "A request body is required"));
@@ -198,6 +281,7 @@ public class RoleServiceImpl implements RoleService {
         }
         requireKnownActions(wanted);
         requireNoPlatformOnlyActions(tenantId, wanted);
+        requireCallerHoldsActions(tenantId, wanted);
 
         String actor = currentActor();
         role.rename(name, actor);
@@ -215,7 +299,8 @@ public class RoleServiceImpl implements RoleService {
         roleActionRepository.saveAll(added);
         roleRepository.save(role);
         bumpAfterCommit(tenantId);
-        return RoleResponse.from(role, wanted);
+        long holders = userRoleRepository.countByTenantIdAndRoleId(tenantId, role.getId());
+        return RoleResponse.from(role, wanted, holders);
     }
 
     @Override
@@ -228,7 +313,12 @@ public class RoleServiceImpl implements RoleService {
         }
         long holders = userRoleRepository.countByTenantIdAndRoleId(tenantId, role.getId());
         if (holders > 0) {
-            throw new RoleInUseException(role.getCode(), holders);
+            if (!role.isArchived()) {
+                role.archive(Instant.now(), currentActor());
+                roleRepository.save(role);
+                bumpAfterCommit(tenantId);
+            }
+            return;
         }
 
         // Flushed here so a grant made concurrently, between the count and the delete, surfaces as the
@@ -239,7 +329,10 @@ public class RoleServiceImpl implements RoleService {
             roleRepository.delete(role);
             roleRepository.flush();
         } catch (DataIntegrityViolationException e) {
-            throw new RoleInUseException(role.getCode(), 1);
+            // Concurrent user grant arrived between count and flush: archive instead of failing.
+            role.archive(Instant.now(), currentActor());
+            roleRepository.save(role);
+            bumpAfterCommit(tenantId);
         }
         bumpAfterCommit(tenantId);
     }
@@ -291,6 +384,13 @@ public class RoleServiceImpl implements RoleService {
         if (added.stream().anyMatch(ur -> platformAdmin.contains(ur.getRoleId()))) {
             throw new SystemRoleException(PLATFORM_ADMIN, "granted from inside a tenant");
         }
+        Set<UUID> addedRoleIds = added.stream().map(UserRole::getRoleId).collect(Collectors.toSet());
+        roles.stream()
+                .filter(role -> addedRoleIds.contains(role.getId()) && role.isArchived())
+                .findFirst()
+                .ifPresent(archived -> {
+                    throw new RoleArchivedException(archived.getCode());
+                });
         // W-73.4: nobody removes their own tenant-admin, and the last active one stays.
         Optional<UUID> tenantAdmin = tenantAdminRoleId(tenantId);
         if (tenantAdmin.isPresent()
@@ -439,7 +539,7 @@ public class RoleServiceImpl implements RoleService {
                 .orElseThrow(() -> new NotFoundException("No role " + id + " in this tenant"));
     }
 
-    /** Repacks roles with their action codes — two queries however many roles there are. */
+    /** Repacks roles with their action codes and holder counts — three queries however many roles there are. */
     private List<RoleResponse> withActions(UUID tenantId, List<Role> roles) {
         if (roles.isEmpty()) {
             return List.of();
@@ -449,9 +549,91 @@ public class RoleServiceImpl implements RoleService {
         for (RoleAction ra : roleActionRepository.findByTenantIdAndRoleIdIn(tenantId, ids)) {
             byRole.computeIfAbsent(ra.getRoleId(), k -> new ArrayList<>()).add(ra.getActionCode());
         }
+        Map<UUID, Long> counts = new HashMap<>();
+        for (Object[] row : userRoleRepository.countHoldersByRoleIds(tenantId, ids)) {
+            counts.put((UUID) row[0], ((Number) row[1]).longValue());
+        }
         return roles.stream()
-                .map(role -> RoleResponse.from(role, byRole.getOrDefault(role.getId(), List.of())))
+                .map(role -> RoleResponse.from(
+                        role, byRole.getOrDefault(role.getId(), List.of()), counts.getOrDefault(role.getId(), 0L)))
                 .toList();
+    }
+
+    /**
+     * Escalation guard (W-126.1): when an authenticated caller edits/creates/clones a role, every
+     * granted action must already be held by the caller (unless they hold {@code tenant-admin}, or are
+     * running a bootstrap impersonation session).
+     */
+    private void requireCallerHoldsActions(UUID tenantId, Set<String> wanted) {
+        if (wanted.isEmpty()) {
+            return;
+        }
+        Optional<ActingAs.Impersonation> actingAs = ActingAs.current();
+        if (actingAs.isPresent()) {
+            if (actingAs.get().isBootstrap()) {
+                return;
+            }
+            UUID targetAccountId = actingAs.get().targetUserAccountId();
+            if (targetAccountId != null && holdsTenantAdmin(targetAccountId)) {
+                return;
+            }
+            Set<String> held = resolveCallerActions(tenantId, targetAccountId);
+            assertSubset(wanted, held);
+            return;
+        }
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+            return;
+        }
+        UUID keycloakId;
+        try {
+            keycloakId = UUID.fromString(auth.getName());
+        } catch (IllegalArgumentException notAUuid) {
+            return;
+        }
+        Optional<UserAccount> account = userAccountRepository.findByTenantIdAndKeycloakUserId(tenantId, keycloakId);
+        if (account.isPresent() && holdsTenantAdmin(account.get().getId())) {
+            return;
+        }
+        Set<String> held =
+                resolveCallerActions(tenantId, account.map(UserAccount::getId).orElse(null));
+        assertSubset(wanted, held);
+    }
+
+    private Set<String> resolveCallerActions(UUID tenantId, UUID userAccountId) {
+        PermissionService ps = permissionService != null ? permissionService.getIfAvailable() : null;
+        if (ps != null) {
+            return ps.currentActions();
+        }
+        if (userAccountId == null) {
+            return Set.of();
+        }
+        return roleActionRepository.findActionCodesOfUser(tenantId, userAccountId);
+    }
+
+    private static void assertSubset(Set<String> wanted, Set<String> held) {
+        Set<String> missing = new TreeSet<>(wanted);
+        missing.removeAll(held);
+        if (!missing.isEmpty()) {
+            throw new ActionNotHeldException(missing);
+        }
+    }
+
+    private String uniqueCloneCode(UUID tenantId, String base) {
+        if (!roleRepository.existsByTenantIdAndCode(tenantId, base)) {
+            return base;
+        }
+        for (int n = 2; n < 10_000; n++) {
+            String suffix = "-" + n;
+            int maxPrefix = MAX_CODE - suffix.length();
+            String prefix =
+                    base.length() > maxPrefix ? base.substring(0, maxPrefix).replaceAll("-+$", "") : base;
+            String candidate = prefix + suffix;
+            if (!roleRepository.existsByTenantIdAndCode(tenantId, candidate)) {
+                return candidate;
+            }
+        }
+        throw new DuplicateCodeException(base);
     }
 
     /**

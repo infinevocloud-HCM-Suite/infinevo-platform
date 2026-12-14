@@ -425,13 +425,34 @@ class RoleCatalogueIT {
         }
     }
 
+    @Test
+    void onlyCoreThreeRolesStaySystemLocked_afterV313() throws SQLException {
+        try (Connection conn = migrationUserConnection()) {
+            for (UUID tenant : List.of(TENANT_BEFORE_AI, TENANT_A, TENANT_B)) {
+                assertThat(strings(
+                                conn,
+                                "SELECT code FROM core.role WHERE tenant_id = '" + tenant
+                                        + "' AND is_system = true ORDER BY code"))
+                        .as("W-126.1: only platform-admin, tenant-admin, employee remain locked for %s", tenant)
+                        .containsExactly("employee", "platform-admin", "tenant-admin");
+                assertThat(strings(
+                                conn,
+                                "SELECT code FROM core.role WHERE tenant_id = '" + tenant
+                                        + "' AND is_system = false ORDER BY code"))
+                        .as("W-126.1: operational roles are unlocked for %s", tenant)
+                        .containsExactly("finance", "hr", "manager", "payroll-officer");
+            }
+        }
+    }
+
     // ── helpers
 
     private static Map<String, Integer> actionsPerSystemRole(Connection conn, UUID tenant) throws SQLException {
         Map<String, Integer> result = new LinkedHashMap<>();
         try (PreparedStatement ps = conn.prepareStatement("SELECT r.code, count(ra.id) FROM core.role r"
                 + " LEFT JOIN core.role_action ra ON ra.role_id = r.id AND ra.tenant_id = r.tenant_id"
-                + " WHERE r.tenant_id = ? AND r.is_system GROUP BY r.code ORDER BY r.code")) {
+                + " WHERE r.tenant_id = ? AND r.code IN ('platform-admin','tenant-admin','hr','manager',"
+                + "'payroll-officer','finance','employee') GROUP BY r.code ORDER BY r.code")) {
             ps.setObject(1, tenant);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -445,7 +466,7 @@ class RoleCatalogueIT {
     private static boolean holds(Connection conn, UUID tenant, String role, String action) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("SELECT count(*) FROM core.role_action ra"
                 + " JOIN core.role r ON r.id = ra.role_id AND r.tenant_id = ra.tenant_id"
-                + " WHERE r.tenant_id = ? AND r.code = ? AND r.is_system AND ra.action_code = ?")) {
+                + " WHERE r.tenant_id = ? AND r.code = ? AND ra.action_code = ?")) {
             ps.setObject(1, tenant);
             ps.setString(2, role);
             ps.setString(3, action);
@@ -460,7 +481,8 @@ class RoleCatalogueIT {
         List<String> roles = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement("SELECT r.code FROM core.role r"
                 + " JOIN core.role_action ra ON ra.role_id = r.id AND ra.tenant_id = r.tenant_id"
-                + " WHERE r.tenant_id = ? AND r.is_system AND ra.action_code = ? ORDER BY r.code")) {
+                + " WHERE r.tenant_id = ? AND r.code IN ('platform-admin','tenant-admin','hr','manager',"
+                + "'payroll-officer','finance','employee') AND ra.action_code = ? ORDER BY r.code")) {
             ps.setObject(1, tenant);
             ps.setString(2, action);
             try (ResultSet rs = ps.executeQuery()) {
