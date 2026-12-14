@@ -103,20 +103,28 @@ public class RoleGuideAiToolProvider implements AiToolProvider {
         Map<String, String> names = roleNames.apply(held);
         ObjectNode out = NODES.objectNode();
         ArrayNode roles = out.putArray("roles");
-        ArrayNode guides = NODES.arrayNode();
         for (String code : held) {
             Optional<RoleGuide> guide = library.guide(code);
             roles.addObject()
                     .put("code", code)
                     .put("name", name(code, guide, names))
                     .put("hasGuide", guide.isPresent());
-            guide.ifPresent(g -> {
-                ObjectNode entry = guides.addObject().put("role", code);
-                ArrayNode sections = entry.putArray("sections");
-                g.sections().stream()
-                        .filter(s -> s.lines().stream().anyMatch(l -> keeps(l, viewer)))
-                        .forEach(s -> sections.add(s.heading()));
-            });
+        }
+        ArrayNode guides = out.putArray("guides");
+        for (RoleGuide guide : library.guides().values()) {
+            boolean direct = held.contains(guide.role());
+            if (!direct && !guide.matches(viewer.actions())) {
+                continue;
+            }
+            List<RoleGuide.Section> visibleSections = guide.sections().stream()
+                    .filter(s -> s.lines().stream().anyMatch(l -> keeps(l, viewer)))
+                    .toList();
+            if (!direct && visibleSections.isEmpty()) {
+                continue;
+            }
+            ObjectNode entry = guides.addObject().put("role", guide.role());
+            ArrayNode sections = entry.putArray("sections");
+            visibleSections.forEach(s -> sections.add(s.heading()));
         }
         ArrayNode screens = out.putArray("screens");
         viewer.leaves().forEach((key, path) -> screens.addObject()
@@ -128,8 +136,9 @@ public class RoleGuideAiToolProvider implements AiToolProvider {
 
     private AiToolResult guideOf(HelpViewer viewer, String role) {
         String code = role.strip().toLowerCase(Locale.ROOT);
-        boolean holds = viewer.roles().contains(code);
         Optional<RoleGuide> guide = library.guide(code);
+        boolean holds = viewer.roles().contains(code)
+                || guide.map(g -> g.matches(viewer.actions())).orElse(false);
         if (!holds) {
             if (guide.isEmpty() || !viewer.actions().contains(ROLE_READ)) {
                 return AiToolResult.failure(NOT_FOUND);

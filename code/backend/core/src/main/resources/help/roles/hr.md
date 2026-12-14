@@ -1,6 +1,7 @@
 ---
 role: hr
 title: HR
+actions: core.employee.create, core.leave_type.manage, hrms.exit.manage, core.org.manage
 ---
 ## Every day
 - Act on the requests that reach HR. {screen:core.approvals.inbox} {article:approve-request}

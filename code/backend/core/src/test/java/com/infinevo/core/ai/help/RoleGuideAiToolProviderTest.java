@@ -25,6 +25,7 @@ class RoleGuideAiToolProviderTest {
     private static final RoleGuide HR = new RoleGuide(
             "hr",
             "HR",
+            List.of("core.employee.create", "hrms.exit.manage"),
             List.of(
                     new RoleGuide.Section(
                             "Every day",
@@ -262,5 +263,18 @@ class RoleGuideAiToolProviderTest {
         assertThat(line.path("screen").has("path")).isFalse();
         assertThat(line.has("article")).isFalse();
         noCodesNoIds(out);
+    }
+
+    @Test
+    @DisplayName("W-126.4: a custom role holding hrms.exit.manage sees matching HR duty guide sections")
+    void customRoleMatchesGuideByAction() throws Exception {
+        HelpViewer jrHr =
+                viewer(Set.of("jr-hr"), Set.of("hrms.exit.manage"), leaves("core.leave.requests", "/leave/requests"));
+
+        JsonNode overview = run(tool(jrHr), "{}");
+        assertThat(overview.path("guides").findValuesAsText("role")).containsExactly("hr");
+
+        JsonNode hrGuide = run(tool(jrHr), "{\"role\":\"hr\"}");
+        assertThat(hrGuide.findValuesAsText("text")).containsExactly("Check the leave requests.");
     }
 }

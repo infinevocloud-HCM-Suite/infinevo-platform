@@ -10,7 +10,7 @@ export const employeeService = {
    * Search / list employees with server pagination and filtering.
    */
   async list(params = {}) {
-    const { q, status, page, size, sort, includeDeleted } = params;
+    const { q, status, page, size, sort, includeDeleted, holdsAnyAction } = params;
     const query = {};
     if (q) query.q = q;
     if (status) query.status = status;
@@ -18,6 +18,11 @@ export const employeeService = {
     if (size !== undefined) query.size = size;
     if (sort) query.sort = sort;
     if (includeDeleted !== undefined) query.includeDeleted = includeDeleted;
+    if (Array.isArray(holdsAnyAction) && holdsAnyAction.length > 0) {
+      query.holdsAnyAction = holdsAnyAction.join(',');
+    } else if (typeof holdsAnyAction === 'string' && holdsAnyAction.trim()) {
+      query.holdsAnyAction = holdsAnyAction.trim();
+    }
 
     const res = await apiClient.get('/v1/employees', { params: query });
     return res.data;

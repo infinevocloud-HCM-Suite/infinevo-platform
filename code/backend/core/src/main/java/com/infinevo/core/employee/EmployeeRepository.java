@@ -165,6 +165,47 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
             """)
     List<GroupCount> countByWorkLocation(@Param("tenantId") UUID tenantId, @Param("status") EmploymentStatus status);
 
+    /** Live, non-terminated employee IDs linked to any of {@code userAccountIds} (W-126.4). */
+    @Query(
+            """
+            SELECT e.id FROM Employee e
+            WHERE e.tenantId = :tenantId
+              AND e.deleted = false
+              AND e.status <> :excludedStatus
+              AND e.userAccountId IN :userAccountIds
+            ORDER BY e.employeeNumber, e.id
+            """)
+    List<UUID> findIdsByTenantIdAndDeletedFalseAndStatusNotAndUserAccountIdIn(
+            @Param("tenantId") UUID tenantId,
+            @Param("excludedStatus") EmploymentStatus excludedStatus,
+            @Param("userAccountIds") Collection<UUID> userAccountIds);
+
+    /**
+     * Paginated, filtered, free-text search over a tenant's employees restricted to {@code userAccountIds} (W-126.4).
+     */
+    @EntityGraph(attributePaths = {"department", "designation", "workLocation"})
+    @Query(
+            """
+            SELECT e FROM Employee e
+            WHERE e.tenantId = :tenantId
+              AND (:includeDeleted = true OR e.deleted = false)
+              AND (:status IS NULL OR e.status = :status)
+              AND e.userAccountId IN :userAccountIds
+              AND (:q IS NULL OR :q = '' OR (
+                   LOWER(e.firstName) LIKE LOWER(CONCAT(:q, '%'))
+                OR LOWER(e.lastName) LIKE LOWER(CONCAT(:q, '%'))
+                OR LOWER(e.employeeNumber) LIKE LOWER(CONCAT(:q, '%'))
+                OR LOWER(e.workEmail) LIKE LOWER(CONCAT(:q, '%'))
+              ))
+            """)
+    Page<Employee> searchByUserAccountIds(
+            @Param("tenantId") UUID tenantId,
+            @Param("q") String q,
+            @Param("status") EmploymentStatus status,
+            @Param("includeDeleted") boolean includeDeleted,
+            @Param("userAccountIds") Collection<UUID> userAccountIds,
+            Pageable pageable);
+
     /**
      * Paginated, filtered, free-text search over a tenant's employees (W-13.3, spec section 4).
      *

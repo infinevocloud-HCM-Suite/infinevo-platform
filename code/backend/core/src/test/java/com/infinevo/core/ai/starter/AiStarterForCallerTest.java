@@ -36,7 +36,8 @@ class AiStarterForCallerTest {
     private static final UUID TENANT = UUID.randomUUID();
     private static final UUID USER = UUID.randomUUID();
     private static final UUID EMPLOYEE = UUID.randomUUID();
-    private static final HelpViewer EMPLOYEE_VIEWER = new HelpViewer(Set.of(), Set.of(), Set.of("employee"));
+    private static final HelpViewer EMPLOYEE_VIEWER =
+            new HelpViewer(Set.of(), Set.of("core.employee.read_own"), Set.of("employee"));
 
     private final EmployeeService employees = mock(EmployeeService.class);
 

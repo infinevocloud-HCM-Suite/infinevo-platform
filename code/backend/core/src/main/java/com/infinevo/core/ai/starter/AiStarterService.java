@@ -64,30 +64,39 @@ public class AiStarterService {
         return pick(registry.all(), offered, access.currentViewer());
     }
 
-    /** Rules 2 to 4 over a fixed list; no lookups, for the unit tests. */
+    /** Rules 2 to 4 over a fixed list; permission-keyed (W-126.4). */
     static List<AiStarter> pick(List<AiStarter> all, Set<String> offered, HelpViewer viewer) {
+        Set<String> heldActions = viewer.actions() == null ? Set.of() : viewer.actions();
         List<AiStarter> usable = all.stream()
                 .filter(s -> offered.contains(s.toolName()))
                 .filter(s -> s.screenKey() == null || viewer.leaves().containsKey(s.screenKey()))
+                .filter(s -> s.requiredActions().isEmpty()
+                        || s.requiredActions().stream().anyMatch(heldActions::contains))
                 .toList();
 
-        List<String> held = new ArrayList<>();
-        AiStarterRegistry.ROLE_ORDER.stream().filter(viewer.roles()::contains).forEach(held::add);
-        viewer.roles().stream().filter(r -> !held.contains(r)).sorted().forEach(held::add);
+        List<String> groups = new ArrayList<>();
+        AiStarterRegistry.GROUP_ORDER.stream()
+                .filter(g -> usable.stream().anyMatch(s -> g.equals(s.group())))
+                .forEach(groups::add);
+        usable.stream()
+                .map(AiStarter::group)
+                .filter(Objects::nonNull)
+                .filter(g -> !groups.contains(g))
+                .sorted()
+                .forEach(groups::add);
 
-        Map<String, Deque<AiStarter>> byRole = new LinkedHashMap<>();
-        for (String role : held) {
-            byRole.put(
-                    role,
-                    new ArrayDeque<>(usable.stream()
-                            .filter(s -> s.roles().contains(role))
-                            .toList()));
+        Map<String, Deque<AiStarter>> byGroup = new LinkedHashMap<>();
+        for (String group : groups) {
+            byGroup.put(
+                    group,
+                    new ArrayDeque<>(
+                            usable.stream().filter(s -> group.equals(s.group())).toList()));
         }
         Set<AiStarter> out = new LinkedHashSet<>();
         boolean any = true;
         while (out.size() < MAX && any) {
             any = false;
-            for (Deque<AiStarter> queue : byRole.values()) {
+            for (Deque<AiStarter> queue : byGroup.values()) {
                 while (!queue.isEmpty() && out.contains(queue.peekFirst())) {
                     queue.pollFirst();
                 }
@@ -97,8 +106,6 @@ public class AiStarterService {
                 }
             }
         }
-        // Own roles only (founder 2026-11-26): no starter written for a role the caller does not hold, even when
-        // that leaves fewer than six.
         return List.copyOf(out);
     }
 }

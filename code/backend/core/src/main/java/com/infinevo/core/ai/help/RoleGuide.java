@@ -1,19 +1,35 @@
 package com.infinevo.core.ai.help;
 
 import java.util.List;
+import java.util.Set;
 
 /**
- * One role's duty guide (W-114.12), shipped as {@code help/roles/<role code>.md}: what that role is for, in sections
+ * One duty guide (W-114.12, W-126.4), shipped as {@code help/roles/<guide>.md}: what those duties are, in sections
  * such as "Every day", each line naming the one screen it needs and, when there is one, the how-to article.
  *
- * @param role the role code, for example {@code hr}
- * @param title the role's plain name, for example {@code HR}
+ * @param role the guide identifier, for example {@code hr}
+ * @param title the guide's plain name, for example {@code HR}
+ * @param requiredActions action codes of which a caller must hold at least one to match this guide
  * @param sections in file order
  */
-public record RoleGuide(String role, String title, List<Section> sections) {
+public record RoleGuide(String role, String title, List<String> requiredActions, List<Section> sections) {
 
     public RoleGuide {
+        requiredActions = requiredActions == null ? List.of() : List.copyOf(requiredActions);
         sections = List.copyOf(sections);
+    }
+
+    /** Convenience constructor when no explicit required actions are supplied. */
+    public RoleGuide(String role, String title, List<Section> sections) {
+        this(role, title, List.of(), sections);
+    }
+
+    /** True when the caller holds at least one required action for this guide. */
+    public boolean matches(Set<String> heldActions) {
+        if (requiredActions.isEmpty() || heldActions == null || heldActions.isEmpty()) {
+            return false;
+        }
+        return requiredActions.stream().anyMatch(heldActions::contains);
     }
 
     /** The section headings, in order. */

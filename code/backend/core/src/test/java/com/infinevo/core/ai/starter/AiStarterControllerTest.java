@@ -61,7 +61,8 @@ class AiStarterControllerTest {
                         Kind.QUESTION,
                         "core.my_leave_balances",
                         "core.leave.types",
-                        List.of("employee"))));
+                        "employee",
+                        List.of("core.employee.read_own"))));
 
         String body = mvc.perform(get("/api/v1/ai/starters"))
                 .andExpect(status().isOk())

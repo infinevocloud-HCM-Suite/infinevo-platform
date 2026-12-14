@@ -1,12 +1,16 @@
 package com.infinevo.core.employee;
 
+import com.infinevo.core.authz.UsersHoldingAction;
 import com.infinevo.shared.authz.PermissionService;
 import com.infinevo.shared.tenant.TenantContext;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -27,10 +31,25 @@ public class EmployeeQueryService {
 
     private final EmployeeRepository repository;
     private final PermissionService permissionService;
+    private final UsersHoldingAction usersHoldingAction;
 
     public EmployeeQueryService(EmployeeRepository repository, PermissionService permissionService) {
+        this(repository, permissionService, (UsersHoldingAction) null);
+    }
+
+    @Autowired
+    public EmployeeQueryService(
+            EmployeeRepository repository,
+            PermissionService permissionService,
+            ObjectProvider<UsersHoldingAction> usersHoldingAction) {
+        this(repository, permissionService, usersHoldingAction.getIfAvailable());
+    }
+
+    public EmployeeQueryService(
+            EmployeeRepository repository, PermissionService permissionService, UsersHoldingAction usersHoldingAction) {
         this.repository = Objects.requireNonNull(repository, "repository must not be null");
         this.permissionService = Objects.requireNonNull(permissionService, "permissionService must not be null");
+        this.usersHoldingAction = usersHoldingAction;
     }
 
     /**
@@ -47,6 +66,20 @@ public class EmployeeQueryService {
     @Transactional(readOnly = true)
     public Page<EmployeeSummaryResponse> search(
             String q, EmploymentStatus status, boolean includeDeleted, Pageable pageable) {
+        return search(q, status, includeDeleted, null, pageable);
+    }
+
+    /**
+     * Lists and searches employees in the bound tenant, optionally restricting to employees linked to an active
+     * user holding at least one action in {@code holdsAnyAction} (W-126.4).
+     */
+    @Transactional(readOnly = true)
+    public Page<EmployeeSummaryResponse> search(
+            String q,
+            EmploymentStatus status,
+            boolean includeDeleted,
+            Collection<String> holdsAnyAction,
+            Pageable pageable) {
 
         UUID tenantId = TenantContext.require();
 
@@ -58,6 +91,16 @@ public class EmployeeQueryService {
         String safeQ = (q != null && !q.trim().isEmpty())
                 ? q.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
                 : null;
+
+        if (holdsAnyAction != null && !holdsAnyAction.isEmpty() && usersHoldingAction != null) {
+            List<UUID> accountIds = usersHoldingAction.userAccountIds(tenantId, holdsAnyAction);
+            if (accountIds.isEmpty()) {
+                return Page.empty(clamped);
+            }
+            return repository
+                    .searchByUserAccountIds(tenantId, safeQ, status, includeDeleted, accountIds, clamped)
+                    .map(EmployeeSummaryResponse::from);
+        }
 
         Page<Employee> page = repository.search(tenantId, safeQ, status, includeDeleted, clamped);
         return page.map(EmployeeSummaryResponse::from);

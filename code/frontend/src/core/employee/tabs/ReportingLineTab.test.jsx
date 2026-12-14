@@ -46,9 +46,6 @@ describe('ReportingLineTab component', () => {
     employeeService.list.mockResolvedValue({
       content: [{ id: 'mgr-2', employeeNumber: 'E-002', firstName: 'Priya', lastName: 'Nair' }],
     });
-    employeeService.getAccess.mockResolvedValue({
-      roles: [{ id: 'role-mgr', code: 'manager', name: 'Manager' }],
-    });
   });
 
   it('renders manager chain and reporting lines table', async () => {
@@ -111,20 +108,12 @@ describe('ReportingLineTab component', () => {
     });
   });
 
-  it('filters out self and non-manager employees from manager dropdown (D-134)', async () => {
+  it('requests candidates with holdsAnyAction and excludes self from manager dropdown (D-134, W-126.4)', async () => {
     employeeService.list.mockResolvedValue({
       content: [
         { id: 'emp-1', employeeNumber: 'E-001', firstName: 'Self', lastName: 'Employee' },
-        { id: 'emp-regular', employeeNumber: 'E-003', firstName: 'John', lastName: 'Doe' },
         { id: 'emp-mgr', employeeNumber: 'E-004', firstName: 'Sarah', lastName: 'Connor' },
       ],
-    });
-
-    employeeService.getAccess.mockImplementation(async (id) => {
-      if (id === 'emp-mgr') {
-        return { roles: [{ id: 'r-mgr', code: 'manager', name: 'Manager' }] };
-      }
-      return { roles: [{ id: 'r-emp', code: 'employee', name: 'Employee' }] };
     });
 
     render(<ReportingLineTab employeeId="emp-1" />);
@@ -133,6 +122,13 @@ describe('ReportingLineTab component', () => {
     fireEvent.click(setBtn);
 
     await waitFor(() => {
+      expect(employeeService.list).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'ACTIVE',
+          holdsAnyAction: ['core.approval.decide', 'core.leave.approve'],
+        })
+      );
+      expect(employeeService.getAccess).not.toHaveBeenCalled();
       expect(screen.getByText('Set Reporting Manager')).toBeDefined();
     });
 
@@ -142,7 +138,6 @@ describe('ReportingLineTab component', () => {
     await waitFor(() => {
       expect(screen.getByText('E-004 - Sarah Connor')).toBeDefined();
       expect(screen.queryByText('E-001 - Self Employee')).toBeNull();
-      expect(screen.queryByText('E-003 - John Doe')).toBeNull();
     });
   });
 

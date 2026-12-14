@@ -19,6 +19,9 @@ import java.util.UUID;
  */
 public interface RoleService {
 
+    /** Platform-staff role code (never granted inside a customer tenant). */
+    String PLATFORM_ADMIN = "platform-admin";
+
     /** The action catalogue, ordered by code. The same for every tenant. */
     List<ActionResponse> listActions();
 

@@ -10,9 +10,6 @@ import { initialsOf } from '../Header.jsx';
 
 const { Title, Text, Paragraph } = Typography;
 
-/** The roles that get the "Where things are" card (spec §2). */
-const STAFF_ROLES = ['hr', 'manager', 'payroll-officer'];
-
 /**
  * The admin's three steps, each opening its row on the setup checklist. `/setup` names a row
  * `setup-step-row-<code>` (SetupChecklist.jsx), and the step codes are SetupStepCatalogue's.
@@ -71,12 +68,13 @@ function AdminCard() {
   );
 }
 
-/** HR, managers and payroll officers: where their screens are. Links the feed does not name are left out. */
+/** Staff screens: where their screens are. Links the feed does not name are left out. */
 function StaffCard({ homePath, feedPaths }) {
   const links = [
     homePath ? { key: 'home', label: 'Your home page', to: homePath } : null,
     feedPaths.has('/approvals') ? { key: 'approvals', label: 'Approvals waiting for you', to: '/approvals' } : null,
     feedPaths.has('/employees') ? { key: 'people', label: 'The people list', to: '/employees' } : null,
+    feedPaths.has('/payroll/runs') ? { key: 'payruns', label: 'Payroll runs', to: '/payroll/runs' } : null,
   ].filter(Boolean);
   return (
     <Card title="Where things are" data-testid="welcome-card-staff">
@@ -171,15 +169,20 @@ function EmployeeCard() {
 export function Welcome({ homePath }) {
   const { token } = theme.useToken();
   const navigate = useNavigate();
-  const { items, tenantName, tenantLogoUrl, tagline } = useNavigation();
+  const { items, actions, tenantName, tenantLogoUrl, tagline } = useNavigation();
   const me = useMe();
   const [leaving, setLeaving] = useState(false);
 
-  const roles = Array.isArray(me.roles) ? me.roles : [];
-  const isAdmin = roles.includes('tenant-admin');
-  const isStaff = roles.some((role) => STAFF_ROLES.includes(role));
-  const isEmployee = roles.includes('employee');
+  const actionList = Array.isArray(actions) ? actions : [];
   const feedPaths = collectPaths(items);
+  const isAdmin = actionList.includes('core.tenant.manage') || feedPaths.has('/setup');
+  const isStaff =
+    !isAdmin &&
+    (feedPaths.has('/approvals') || feedPaths.has('/employees') || feedPaths.has('/payroll/runs'));
+  const isEmployee =
+    feedPaths.has('/me') ||
+    actionList.includes('core.employee.read_own') ||
+    (!isAdmin && !isStaff && homePath === '/me');
   const home = homePath || '/me';
 
   const goHome = async () => {

@@ -1,6 +1,7 @@
 ---
 role: employee
 title: Employee
+actions: core.employee.read_own
 ---
 ## Every day
 - Clock in when you start work and clock out when you finish. {screen:hrms.attendance} {article:clock-in-out}

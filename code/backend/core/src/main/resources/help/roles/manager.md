@@ -1,6 +1,7 @@
 ---
 role: manager
 title: Manager
+actions: core.approval.decide, core.leave.read_team
 ---
 ## Every day
 - Approve or reject the requests waiting for you. {screen:core.approvals.inbox} {article:approve-request}

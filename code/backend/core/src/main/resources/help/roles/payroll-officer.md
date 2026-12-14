@@ -1,6 +1,7 @@
 ---
 role: payroll-officer
 title: Payroll officer
+actions: payroll.run.execute, payroll.salary.manage
 ---
 ## At the start
 - Load the payroll months paid before you moved here. {screen:payroll.prior_payroll} {article:prior-payroll} {action:payroll.run.execute}

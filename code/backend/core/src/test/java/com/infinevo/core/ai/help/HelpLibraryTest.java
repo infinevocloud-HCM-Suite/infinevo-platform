@@ -93,7 +93,7 @@ class HelpLibraryTest {
         assertRefused(GOOD.replace("title: Add an employee\n", ""), "add-employee.md", "required field 'title'");
         assertRefused(GOOD.replace("summary: Create one employee.\n", "summary:\n"), "add-employee.md", "'summary'");
         assertRefused(GOOD, "other-name.md", "must equal the file name");
-        assertRefused(GOOD.replace("roles: hr, tenant-admin", "roles: hr, boss"), "add-employee.md", "'boss'");
+        assertRefused(GOOD.replace("roles: hr, tenant-admin", "roles: hr, Bad Role"), "add-employee.md", "'bad role'");
         assertRefused(GOOD.replace("/employees/new", "/employees/old"), "add-employee.md", "route '/employees/old'");
         assertRefused(GOOD.replace("screen: /employees", "screen: /users"), "add-employee.md", "with parent /users");
         assertRefused(GOOD + "x".repeat(HelpLibrary.MAX_BODY), "add-employee.md", "body is");

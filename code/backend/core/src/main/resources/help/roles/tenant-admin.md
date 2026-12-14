@@ -1,6 +1,7 @@
 ---
 role: tenant-admin
 title: Tenant administrator
+actions: core.tenant.manage, core.role.manage
 ---
 ## At the start
 - Finish the setup checklist. {screen:core.setup} {article:setup-checklist} {action:core.tenant.manage}

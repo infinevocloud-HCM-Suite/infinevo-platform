@@ -66,11 +66,9 @@ public class HelpLibrary {
      */
     public static final int CATALOGUE_CAP = 100;
 
-    /** The seven system role codes, {@code migration/.../core/V022__role_action.sql:74-80}. */
-    static final Set<String> ROLE_CODES =
-            Set.of("platform-admin", "tenant-admin", "hr", "manager", "payroll-officer", "finance", "employee");
-
+    /** The catalogued action codes in {@code help/roles/*.md} use {@code ^[a-z]+(\.[a-z_]+)+$}. */
     private static final Pattern ID = Pattern.compile("^[a-z0-9]+(-[a-z0-9]+)*$");
+
     private static final Pattern ACTION = Pattern.compile("^[a-z]+(\\.[a-z_]+)+$");
     private static final Pattern SUB_ROUTE = Pattern.compile("^(/[A-Za-z0-9_-]+)+$");
 
@@ -355,8 +353,8 @@ public class HelpLibrary {
             }
             int colon = line.indexOf(':');
             String key = colon <= 0 ? "" : line.substring(0, colon).strip();
-            if (!List.of("role", "title").contains(key)) {
-                throw badGuide(file, "front matter line '" + line + "' is not role: or title:");
+            if (!List.of("role", "title", "actions").contains(key)) {
+                throw badGuide(file, "front matter line '" + line + "' is not role:, title: or actions:");
             }
             if (fields.putIfAbsent(key, line.substring(colon + 1).strip()) != null) {
                 throw badGuide(file, "field '" + key + "' is given twice");
@@ -367,12 +365,13 @@ public class HelpLibrary {
         if (role.isBlank() || title.isBlank()) {
             throw badGuide(file, "role and title are required");
         }
-        if (!ROLE_CODES.contains(role)) {
-            throw badGuide(file, "unknown role code '" + role + "'");
+        if (!ID.matcher(role).matches()) {
+            throw badGuide(file, "role '" + role + "' must be lowercase kebab-case");
         }
         if (!(role + ".md").equals(file)) {
             throw badGuide(file, "role '" + role + "' must equal the file name");
         }
+        List<String> requiredActions = parseActionList(file, fields.get("actions"));
         String body = text.substring(end + 5).strip();
         if (body.length() > MAX_GUIDE) {
             throw badGuide(file, "body is " + body.length() + " characters; at most " + MAX_GUIDE);
@@ -404,7 +403,25 @@ public class HelpLibrary {
             throw badGuide(file, "has no ## section");
         }
         sections.add(section(file, heading, lines));
-        return new RoleGuide(role, title, sections);
+        return new RoleGuide(role, title, requiredActions, sections);
+    }
+
+    private static List<String> parseActionList(String file, String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        List<String> parsed = new ArrayList<>();
+        for (String part : raw.split(",")) {
+            String code = part.strip();
+            if (code.isEmpty()) {
+                continue;
+            }
+            if (!ACTION.matcher(code).matches()) {
+                throw badGuide(file, "'" + code + "' in actions is not an action code");
+            }
+            parsed.add(code);
+        }
+        return List.copyOf(parsed);
     }
 
     private static RoleGuide.Section section(String file, String heading, List<RoleGuide.Line> lines) {
@@ -534,8 +551,8 @@ public class HelpLibrary {
         }
         List<String> roles = list(fields.get("roles"));
         for (String role : roles) {
-            if (!ROLE_CODES.contains(role)) {
-                throw bad(file, "unknown role code '" + role + "'");
+            if (!ID.matcher(role).matches()) {
+                throw bad(file, "role '" + role + "' must be lowercase kebab-case");
             }
         }
         String screen = fields.get("screen");

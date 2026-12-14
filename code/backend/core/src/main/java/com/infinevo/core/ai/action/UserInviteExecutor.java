@@ -9,6 +9,7 @@ import com.infinevo.core.ai.help.HelpLibrary;
 import com.infinevo.core.ai.help.RoleGuide;
 import com.infinevo.core.authz.Role;
 import com.infinevo.core.authz.RoleRepository;
+import com.infinevo.core.authz.RoleService;
 import com.infinevo.core.invitation.InvitationService;
 import com.infinevo.core.invitation.UserInvitationRequest;
 import com.infinevo.shared.authz.PermissionService;
@@ -34,7 +35,7 @@ public class UserInviteExecutor implements AiActionExecutor {
     public static final String ACTION_CODE = "core.user.invite";
     static final String USER_MANAGE = "core.user.manage";
     static final String ROLE_ASSIGN = "core.role.assign";
-    static final String PLATFORM_ADMIN = "platform-admin";
+    static final String PLATFORM_ADMIN = RoleService.PLATFORM_ADMIN;
     static final String EMAIL = "email";
     static final String ROLES = "roles";
     static final String NO_ROLE_ASSIGN =

@@ -70,8 +70,8 @@ class RoleGuideLoadTest {
         assertThatThrownBy(() -> parse("hr.md", guide("hr", "## Day\n- Check requests.\n")))
                 .hasMessageContaining("hr.md")
                 .hasMessageContaining("has no {screen:}");
-        assertThatThrownBy(() -> parse("cook.md", guide("cook", "## Day\n- Cook. {screen:core.leave.types}\n")))
-                .hasMessageContaining("unknown role code 'cook'");
+        assertThatThrownBy(() -> parse("Bad_Role.md", guide("Bad_Role", "## Day\n- Cook. {screen:core.leave.types}\n")))
+                .hasMessageContaining("must be lowercase kebab-case");
         assertThatThrownBy(() -> parse("other.md", guide("hr", "## Day\n- A. {screen:core.leave.types}\n")))
                 .hasMessageContaining("must equal the file name");
         assertThatThrownBy(() -> parse("hr.md", guide("hr", "## Day\n- A. {screen:core.leave.types} {article:nope}\n")))

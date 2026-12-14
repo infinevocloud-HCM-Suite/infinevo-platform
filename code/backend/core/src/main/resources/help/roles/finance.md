@@ -1,6 +1,7 @@
 ---
 role: finance
 title: Finance
+actions: payroll.run.approve, payroll.bank_file.export
 ---
 ## Every day
 - Decide the claims and deductions waiting for you. {screen:core.approvals.inbox} {article:approve-request}

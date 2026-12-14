@@ -6,6 +6,7 @@ import com.infinevo.shared.error.ApiErrorResponse;
 import com.infinevo.shared.logging.MdcLoggingContext;
 import java.net.URI;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -82,8 +83,21 @@ public class EmployeeController {
             @RequestParam(name = "q", required = false) String q,
             @RequestParam(name = "status", required = false) EmploymentStatus status,
             @RequestParam(name = "includeDeleted", defaultValue = "false") boolean includeDeleted,
+            @RequestParam(name = "holdsAnyAction", required = false) List<String> holdsAnyAction,
             @PageableDefault(size = 25, sort = "employeeNumber") Pageable pageable) {
-        return employeeQueryService.search(q, status, includeDeleted, pageable);
+        return employeeQueryService.search(q, status, includeDeleted, holdsAnyAction, pageable);
+    }
+
+    /** Alias matching {@code GET /api/v1/employees/search?holdsAnyAction=...} (W-126.4). */
+    @GetMapping("/search")
+    @RequiresAction("core.employee.read")
+    public Page<EmployeeSummaryResponse> search(
+            @RequestParam(name = "q", required = false) String q,
+            @RequestParam(name = "status", required = false) EmploymentStatus status,
+            @RequestParam(name = "includeDeleted", defaultValue = "false") boolean includeDeleted,
+            @RequestParam(name = "holdsAnyAction", required = false) List<String> holdsAnyAction,
+            @PageableDefault(size = 25, sort = "employeeNumber") Pageable pageable) {
+        return employeeQueryService.search(q, status, includeDeleted, holdsAnyAction, pageable);
     }
 
     @PostMapping

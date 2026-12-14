@@ -1,6 +1,6 @@
 package com.infinevo.hrms.exit;
 
-import com.infinevo.core.approval.CoreApproverResolver;
+import com.infinevo.core.authz.UsersHoldingAction;
 import com.infinevo.core.notification.NotificationEvent;
 import com.infinevo.core.notification.NotificationService;
 import com.infinevo.shared.tenant.TenantContext;
@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,28 +32,28 @@ class ExitNotifier {
 
     private static final Logger log = LoggerFactory.getLogger(ExitNotifier.class);
 
-    /** HR recipients: every live employee linked to a user holding one of these roles (W-103 §10). */
-    static final List<String> HR_ROLES = List.of("hr", "tenant-admin");
+    /** HR recipients: live employees linked to active users holding exit-manage permission (W-126.4). */
+    static final Set<String> EXIT_MANAGE_ACTIONS = Set.of("hrms.exit.manage");
 
-    /** Clearance complete goes to the payroll officer too. */
-    static final List<String> CLEARED_ROLES = List.of("hr", "tenant-admin", "payroll-officer");
+    /** Clearance complete goes to exit managers and settlement managers (W-126.4). */
+    static final Set<String> CLEARANCE_ACTIONS = Set.of("hrms.exit.manage", "payroll.settlement.manage");
 
     static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
     private static final String FALLBACK_NAME = "there";
 
     private final NotificationService notificationService;
-    private final CoreApproverResolver approverResolver;
+    private final UsersHoldingAction usersHoldingAction;
     private final ExitPeople people;
     private final PlatformTransactionManager transactionManager;
 
     ExitNotifier(
             NotificationService notificationService,
-            CoreApproverResolver approverResolver,
+            UsersHoldingAction usersHoldingAction,
             ExitPeople people,
             PlatformTransactionManager transactionManager) {
         this.notificationService = Objects.requireNonNull(notificationService, "notificationService must not be null");
-        this.approverResolver = Objects.requireNonNull(approverResolver, "approverResolver must not be null");
+        this.usersHoldingAction = Objects.requireNonNull(usersHoldingAction, "usersHoldingAction must not be null");
         this.people = Objects.requireNonNull(people, "people must not be null");
         this.transactionManager = Objects.requireNonNull(transactionManager, "transactionManager must not be null");
     }
@@ -61,7 +62,8 @@ class ExitNotifier {
     void resigned(UUID tenantId, EmployeeExit exit, UUID managerId) {
         String leaver = leaverName(exit);
         String title = "Resignation of " + leaver + ", last working day " + DATE.format(exit.getLastWorkingDay());
-        List<UUID> to = managerId != null ? List.of(managerId) : approverResolver.employeesInRoles(tenantId, HR_ROLES);
+        List<UUID> to =
+                managerId != null ? List.of(managerId) : usersHoldingAction.employeeIds(tenantId, EXIT_MANAGE_ACTIONS);
         pending(tenantId, to, leaver, title);
     }
 
@@ -69,7 +71,7 @@ class ExitNotifier {
     void confirmationDue(UUID tenantId, EmployeeExit exit) {
         String leaver = leaverName(exit);
         String title = "Confirm the exit of " + leaver + ", last working day " + DATE.format(exit.getLastWorkingDay());
-        pending(tenantId, approverResolver.employeesInRoles(tenantId, HR_ROLES), leaver, title);
+        pending(tenantId, usersHoldingAction.employeeIds(tenantId, EXIT_MANAGE_ACTIONS), leaver, title);
     }
 
     /** HR confirmed a resignation: the employee is told. */
@@ -85,10 +87,10 @@ class ExitNotifier {
         afterCommit(tenantId, NotificationEvent.APPROVAL_DECIDED, List.of(Map.entry(employee, data)));
     }
 
-    /** Every clearance item is done or waived: HR, the tenant admin and the payroll officer, once. */
+    /** Every clearance item is done or waived: exit managers and settlement managers, once. */
     void cleared(UUID tenantId, EmployeeExit exit) {
         String leaver = leaverName(exit);
-        List<UUID> to = approverResolver.employeesInRoles(tenantId, CLEARED_ROLES);
+        List<UUID> to = usersHoldingAction.employeeIds(tenantId, CLEARANCE_ACTIONS);
         Map<UUID, String> names = people.names(to);
         List<Map.Entry<UUID, Map<String, Object>>> notices = new ArrayList<>();
         for (UUID recipient : to) {

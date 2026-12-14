@@ -45,4 +45,27 @@ public interface RoleActionRepository extends JpaRepository<RoleAction, UUID> {
                and ua.status = 'ACTIVE'
             """)
     Set<String> findActionCodesOfUser(@Param("tenantId") UUID tenantId, @Param("userAccountId") UUID userAccountId);
+
+    /**
+     * Active user account IDs in {@code tenantId} holding at least one action in {@code actions} via a
+     * non-archived role (W-126.4).
+     */
+    @Query(
+            """
+            select distinct ur.userAccountId
+              from UserRole ur, Role r, RoleAction ra, UserAccount ua
+             where ur.tenantId = :tenantId
+               and r.tenantId = ur.tenantId
+               and r.id = ur.roleId
+               and r.archivedAt is null
+               and ra.tenantId = ur.tenantId
+               and ra.roleId = ur.roleId
+               and ra.actionCode in :actions
+               and ua.tenantId = ur.tenantId
+               and ua.id = ur.userAccountId
+               and ua.status = 'ACTIVE'
+             order by ur.userAccountId
+            """)
+    List<UUID> findActiveUserAccountIdsHoldingAnyAction(
+            @Param("tenantId") UUID tenantId, @Param("actions") Collection<String> actions);
 }

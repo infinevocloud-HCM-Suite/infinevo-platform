@@ -12,17 +12,18 @@ import org.junit.jupiter.api.Test;
 class AiStarterRegistryTest {
 
     private static AiStarter starter(String id, String label, String tool) {
-        return new AiStarter(id, label, label, Kind.QUESTION, tool, null, List.of("employee"));
+        return new AiStarter(
+                id, label, label, Kind.QUESTION, tool, null, "employee", List.of("core.employee.read_own"));
     }
 
     @Test
-    @DisplayName("the shipped list loads: 28 starters, labels at most 40, every role of the spec present")
+    @DisplayName("the shipped list loads: 31 starters, labels at most 40, every action group present")
     void shippedListLoads() {
         AiStarterRegistry registry = new AiStarterRegistry();
         assertThat(registry.all()).hasSize(31);
         assertThat(registry.all())
                 .allSatisfy(s -> assertThat(s.label().length()).isLessThanOrEqualTo(40));
-        assertThat(registry.all()).flatExtracting(AiStarter::roles).containsAll(AiStarterRegistry.ROLE_ORDER);
+        assertThat(registry.all()).extracting(AiStarter::group).containsAll(AiStarterRegistry.GROUP_ORDER);
         assertThat(registry.all())
                 .filteredOn(s -> s.toolName().startsWith("payroll.payrun"))
                 .allSatisfy(s -> assertThat(s.kind()).isEqualTo(Kind.QUESTION));
