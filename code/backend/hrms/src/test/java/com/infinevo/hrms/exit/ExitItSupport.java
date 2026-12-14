@@ -141,6 +141,9 @@ abstract class ExitItSupport extends AbstractIntegrationTest {
         when(hr.getStatus()).thenReturn(EmploymentStatus.ACTIVE);
         when(employeeRepository.findByTenantIdAndUserAccountIdAndDeletedFalse(eq(tenant), any()))
                 .thenReturn(Optional.of(hr));
+        when(employeeRepository.findIdsByTenantIdAndDeletedFalseAndStatusNotAndUserAccountIdIn(
+                        eq(tenant), eq(EmploymentStatus.TERMINATED), any()))
+                .thenReturn(List.of(hrEmployeeId));
 
         at(NOW);
         actAs(leaverId);
