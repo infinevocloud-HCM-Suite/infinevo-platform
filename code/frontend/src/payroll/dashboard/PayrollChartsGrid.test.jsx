@@ -117,4 +117,13 @@ describe('PayrollChartsGrid (W-121)', () => {
     fireEvent.click(within(screen.getByTestId('chart-statutory-donut')).getByTestId('pie'));
     expect(mockNavigate).not.toHaveBeenCalled();
   });
+
+  it('W-126.3: hides money charts and shows only Included vs skipped when canViewAmounts is false', () => {
+    renderGrid({ canViewAmounts: false });
+
+    expect(screen.getByTestId('chart-included-skipped')).toBeDefined();
+    expect(screen.queryByTestId('chart-monthly-payroll')).toBeNull();
+    expect(screen.queryByTestId('chart-net-pay-trend')).toBeNull();
+    expect(screen.queryByTestId('chart-statutory-donut')).toBeNull();
+  });
 });

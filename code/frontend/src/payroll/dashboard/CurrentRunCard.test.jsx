@@ -49,4 +49,17 @@ describe('CurrentRunCard (W-47.5 §7)', () => {
     renderCard(base, '2026-09-30');
     expect(screen.queryByText('Payment due')).toBeNull();
   });
+
+  it('W-126.3: hides Gross, Deductions and Net pay when canViewAmounts is false', () => {
+    render(
+      <MemoryRouter>
+        <CurrentRunCard run={base} today="2026-09-15" canViewAmounts={false} />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Current run: Sep 2026')).toBeDefined();
+    expect(screen.getByText('Computed')).toBeDefined();
+    expect(screen.queryByText('Gross')).toBeNull();
+    expect(screen.queryByText('Deductions')).toBeNull();
+    expect(screen.queryByText('Net pay')).toBeNull();
+  });
 });

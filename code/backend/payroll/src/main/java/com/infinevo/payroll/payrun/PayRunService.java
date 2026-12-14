@@ -219,4 +219,87 @@ public interface PayRunService {
      *     longer {@code DRAFT}
      */
     ScheduledEarningsRefreshResponse refreshScheduledEarnings(UUID id);
+
+    /**
+     * Returns a copy of {@code run} with all monetary totals cleared ({@code null}) for callers that
+     * hold {@code payroll.run.read} without {@code payroll.run.view_amounts} (W-126.3).
+     */
+    static PayRunResponse mask(PayRunResponse run) {
+        if (run == null) {
+            return null;
+        }
+        return new PayRunResponse(
+                run.id(),
+                run.period(),
+                run.periodStart(),
+                run.periodEnd(),
+                run.cutoffDate(),
+                run.payDate(),
+                run.runType(),
+                run.notes(),
+                run.status(),
+                run.includedCount(),
+                run.skippedCount(),
+                null,
+                null,
+                null,
+                run.negativeNetCount(),
+                run.computedAt(),
+                run.failureReason(),
+                run.lockedAt(),
+                run.lockedBy(),
+                run.lockedByName(),
+                run.cancelledAt(),
+                run.cancelledBy(),
+                run.cancelledByName(),
+                run.jobId(),
+                run.computeAttempt(),
+                run.computeStartedAt(),
+                run.progressDone(),
+                run.progressTotal(),
+                run.approvedAt(),
+                run.approvedBy(),
+                run.approvedByName(),
+                run.paidAt(),
+                run.paidBy(),
+                run.paidByName(),
+                run.paidOn(),
+                run.payslipsReleasedAt(),
+                run.notified(),
+                run.createdAt(),
+                run.updatedAt(),
+                run.inputsSinceCompute(),
+                run.settlementLastDay(),
+                run.settlementIncludesSalary());
+    }
+
+    /**
+     * Returns a copy of {@code row} with salary version and all monetary amounts cleared
+     * ({@code null}) for callers without {@code payroll.run.view_amounts} (W-126.3).
+     */
+    static EmployeePayRunResponse mask(EmployeePayRunResponse row) {
+        if (row == null) {
+            return null;
+        }
+        return new EmployeePayRunResponse(
+                row.id(),
+                row.employeeId(),
+                row.employeeNumber(),
+                row.employeeName(),
+                row.inclusionStatus(),
+                row.skipReason(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                row.lopDays(),
+                row.unpaidDays(),
+                row.paidDays(),
+                row.unpricedInputCount(),
+                row.computedAt(),
+                row.computationError(),
+                row.computationNote());
+    }
 }

@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { Table, Tag, Segmented, Typography, Alert, Card, Button } from 'antd';
 import { EyeOutlined } from '@ant-design/icons';
+import { useCan } from '@shell/screens';
 import { payrunService } from './payrunService.js';
 import { LinesDrawer } from './LinesDrawer.jsx';
 import { EMPTY } from '@shared/ui/format.js';
@@ -27,7 +28,9 @@ export function formatSkipReason(code) {
   }
 }
 
-export function RunEmployees({ payrunId, initialEmployees, initialTotal }) {
+export function RunEmployees({ payrunId, initialEmployees, initialTotal, canViewAmounts: canViewAmountsProp }) {
+  const canViewAmountsFromFeed = useCan('payroll.run.view_amounts');
+  const canViewAmounts = canViewAmountsProp ?? canViewAmountsFromFeed;
   const [loading, setLoading] = useState(false);
   const [employees, setEmployees] = useState(initialEmployees || []);
   const [total, setTotal] = useState(initialTotal || 0);
@@ -99,6 +102,7 @@ export function RunEmployees({ payrunId, initialEmployees, initialTotal }) {
   }, [employees]);
 
   const handleRowClick = (record) => {
+    if (!canViewAmounts) return;
     const name = names[record.employee_id || record.employeeId];
     setSelectedEmployee(name && !record.employee_name ? { ...record, employee_name: name } : record);
     setDrawerOpen(true);
@@ -149,51 +153,55 @@ export function RunEmployees({ payrunId, initialEmployees, initialTotal }) {
         return text !== '-' ? <Text type="secondary">{text}</Text> : <Text type="secondary">{EMPTY}</Text>;
       },
     },
-    {
-      title: 'Gross Earnings',
-      dataIndex: 'gross_earnings',
-      key: 'gross_earnings',
-      align: 'right',
-      render: (amt, record) => {
-        const val = amt !== undefined ? amt : record.grossEarnings;
-        return val !== undefined && val !== null ? (
-          <MoneyText value={val} />
-        ) : (
-          EMPTY
-        );
-      },
-    },
-    {
-      title: 'Net Pay',
-      dataIndex: 'net_pay',
-      key: 'net_pay',
-      align: 'right',
-      render: (amt, record) => {
-        const val = amt !== undefined ? amt : record.netPay;
-        return val !== undefined && val !== null ? (
-          <MoneyText value={val} strong />
-        ) : (
-          EMPTY
-        );
-      },
-    },
-    {
-      title: 'Actions',
-      key: 'actions',
-      align: 'center',
-      render: (_, record) => (
-        <Button
-          type="link"
-          icon={<EyeOutlined />}
-          onClick={(e) => {
-            e.stopPropagation();
-            handleRowClick(record);
-          }}
-        >
-          Lines
-        </Button>
-      ),
-    },
+    ...(canViewAmounts
+      ? [
+          {
+            title: 'Gross Earnings',
+            dataIndex: 'gross_earnings',
+            key: 'gross_earnings',
+            align: 'right',
+            render: (amt, record) => {
+              const val = amt !== undefined ? amt : record.grossEarnings;
+              return val !== undefined && val !== null ? (
+                <MoneyText value={val} />
+              ) : (
+                EMPTY
+              );
+            },
+          },
+          {
+            title: 'Net Pay',
+            dataIndex: 'net_pay',
+            key: 'net_pay',
+            align: 'right',
+            render: (amt, record) => {
+              const val = amt !== undefined ? amt : record.netPay;
+              return val !== undefined && val !== null ? (
+                <MoneyText value={val} strong />
+              ) : (
+                EMPTY
+              );
+            },
+          },
+          {
+            title: 'Actions',
+            key: 'actions',
+            align: 'center',
+            render: (_, record) => (
+              <Button
+                type="link"
+                icon={<EyeOutlined />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleRowClick(record);
+                }}
+              >
+                Lines
+              </Button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -237,10 +245,14 @@ export function RunEmployees({ payrunId, initialEmployees, initialTotal }) {
         columns={columns}
         rowKey={(r) => r.id || r.employee_id || r.employeeId}
         loading={loading}
-        onRow={(record) => ({
-          onClick: () => handleRowClick(record),
-          style: { cursor: 'pointer' },
-        })}
+        onRow={
+          canViewAmounts
+            ? (record) => ({
+                onClick: () => handleRowClick(record),
+                style: { cursor: 'pointer' },
+              })
+            : undefined
+        }
         pagination={{
           current: page,
           pageSize,
@@ -253,15 +265,17 @@ export function RunEmployees({ payrunId, initialEmployees, initialTotal }) {
         }}
       />
 
-      <LinesDrawer
-        open={drawerOpen}
-        onClose={() => {
-          setDrawerOpen(false);
-          setSelectedEmployee(null);
-        }}
-        payrunId={payrunId}
-        employee={selectedEmployee}
-      />
+      {canViewAmounts && (
+        <LinesDrawer
+          open={drawerOpen}
+          onClose={() => {
+            setDrawerOpen(false);
+            setSelectedEmployee(null);
+          }}
+          payrunId={payrunId}
+          employee={selectedEmployee}
+        />
+      )}
     </Card>
   );
 }
@@ -270,4 +284,5 @@ RunEmployees.propTypes = {
   payrunId: PropTypes.string,
   initialEmployees: PropTypes.array,
   initialTotal: PropTypes.number,
+  canViewAmounts: PropTypes.bool,
 };

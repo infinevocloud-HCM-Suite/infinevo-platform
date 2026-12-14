@@ -36,4 +36,14 @@ describe('PayrollKpiRow (W-121)', () => {
 
     expect(screen.queryByText(/vs /)).toBeNull();
   });
+
+  it('W-126.3: hides money tiles when canViewAmounts is false while keeping Employees tile', () => {
+    const fixture = dashboardFixture();
+    render(<PayrollKpiRow months={fixture.months} employees={fixture.employees} canViewAmounts={false} />);
+
+    expect(screen.getByTestId('kpi-employees')).toBeDefined();
+    expect(screen.queryByTestId('kpi-net-pay')).toBeNull();
+    expect(screen.queryByTestId('kpi-gross')).toBeNull();
+    expect(screen.queryByTestId('kpi-deductions')).toBeNull();
+  });
 });

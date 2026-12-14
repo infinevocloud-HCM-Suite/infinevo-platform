@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, Empty, Result, Select, Space, Spin } from 'antd';
+import { useCan } from '@shell/screens';
 import { dashboardService } from './dashboardService.js';
 import { currentStartYear, options } from './financialYear.js';
 import { CurrentRunCard } from './CurrentRunCard.jsx';
@@ -20,6 +21,7 @@ export const POLL_MS = 10000;
  * constants and no fallback figures (DEBT-028): a failed load shows an error with Retry.
  */
 export function DashboardPage() {
+  const canViewAmounts = useCan('payroll.run.view_amounts');
   const [fy, setFy] = useState(() => currentStartYear());
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -93,16 +95,22 @@ export function DashboardPage() {
           </Card>
         ) : (
           <>
-            <PayrollKpiRow months={data.months} employees={data.employees} />
+            <PayrollKpiRow months={data.months} employees={data.employees} canViewAmounts={canViewAmounts} />
             <PayrollChartsGrid
               months={data.months}
               statutory={data.statutory}
               employees={data.employees}
               fy={fy}
+              canViewAmounts={canViewAmounts}
             />
-            {data.current_run && <CurrentRunCard run={data.current_run} />}
-            <StatutoryTiles statutory={data.statutory} fy={fy} />
-            <YearTable months={data.months} yearTotals={data.year_totals} recentRuns={data.recent_runs} />
+            {data.current_run && <CurrentRunCard run={data.current_run} canViewAmounts={canViewAmounts} />}
+            {canViewAmounts && <StatutoryTiles statutory={data.statutory} fy={fy} />}
+            <YearTable
+              months={data.months}
+              yearTotals={data.year_totals}
+              recentRuns={data.recent_runs}
+              canViewAmounts={canViewAmounts}
+            />
           </>
         )}
       </Space>

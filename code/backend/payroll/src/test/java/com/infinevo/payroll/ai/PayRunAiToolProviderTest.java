@@ -61,6 +61,7 @@ class PayRunAiToolProviderTest {
     void setUp() {
         payRuns = mock(PayRunService.class);
         permissions = mock(PermissionService.class);
+        when(permissions.holds("payroll.run.view_amounts")).thenReturn(true);
         TenantClock clock = mock(TenantClock.class);
         when(clock.today()).thenReturn(LocalDate.of(2026, 11, 27));
         nov = run("2026-11", PayRunStatus.COMPUTED, "100000", "20000", "80000");
@@ -195,5 +196,18 @@ class PayRunAiToolProviderTest {
 
         assertThat(data.toString()).doesNotContain("ABCDE1234F").doesNotContain("1234 PAN");
         assertThat(data.path("youCanDoThis").isBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("W-126.3: payrun_summary refuses callers without payroll.run.view_amounts while next_step works")
+    void summary_withoutViewAmounts_refused() throws Exception {
+        when(permissions.holds("payroll.run.view_amounts")).thenReturn(false);
+
+        AiToolResult summaryResult = call("payroll.payrun_summary", "{\"period\":\"2026-11\"}");
+        assertThat(summaryResult.ok()).isFalse();
+        assertThat(summaryResult.error()).isEqualTo(PayRunAiToolProvider.NO_AMOUNT_PERMISSION);
+
+        AiToolResult nextResult = call("payroll.payrun_next_step", "{\"period\":\"2026-11\"}");
+        assertThat(nextResult.ok()).isTrue();
     }
 }

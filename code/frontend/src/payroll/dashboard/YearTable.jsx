@@ -19,7 +19,7 @@ const money = (key, title) => ({ title, dataIndex: key, key, align: 'right', ren
  * The year's months and the recent runs (W-47.5 §5). The months footer is `year_totals` as the
  * API sends it, over PAID runs only — never the column added up on the client.
  */
-export function YearTable({ months, yearTotals, recentRuns }) {
+export function YearTable({ months, yearTotals, recentRuns, canViewAmounts = true }) {
   const navigate = useNavigate();
   const openRun = (record) => ({
     onClick: () => navigate(`/payroll/runs/${record.payrun_id}`),
@@ -29,17 +29,21 @@ export function YearTable({ months, yearTotals, recentRuns }) {
   const monthColumns = [
     { title: 'Period', dataIndex: 'period', key: 'period', render: (v) => <Text strong>{formatMonth(v)}</Text> },
     { title: 'Status', dataIndex: 'status', key: 'status', render: statusCell },
-    money('gross', 'Gross'),
-    money('deductions', 'Deductions'),
-    money('tax', 'Tax'),
-    money('net_pay', 'Net pay'),
+    ...(canViewAmounts
+      ? [
+          money('gross', 'Gross'),
+          money('deductions', 'Deductions'),
+          money('tax', 'Tax'),
+          money('net_pay', 'Net pay'),
+        ]
+      : []),
   ];
 
   const recentColumns = [
     { title: 'Period', dataIndex: 'period', key: 'period', render: (v) => <Text strong>{formatMonth(v)}</Text> },
     { title: 'Status', dataIndex: 'status', key: 'status', render: statusCell },
     { title: 'Pay date', dataIndex: 'pay_date', key: 'pay_date', render: (v) => formatDate(v) },
-    money('net_pay', 'Net pay'),
+    ...(canViewAmounts ? [money('net_pay', 'Net pay')] : []),
   ];
 
   return (
@@ -54,7 +58,7 @@ export function YearTable({ months, yearTotals, recentRuns }) {
           pagination={false}
           onRow={openRun}
           summary={() =>
-            yearTotals ? (
+            canViewAmounts && yearTotals ? (
               <Table.Summary.Row>
                 <Table.Summary.Cell index={0} colSpan={2}>
                   <strong>Paid ({yearTotals.paid_runs} runs)</strong>
@@ -121,4 +125,5 @@ YearTable.propTypes = {
       net_pay: amount,
     })
   ),
+  canViewAmounts: PropTypes.bool,
 };

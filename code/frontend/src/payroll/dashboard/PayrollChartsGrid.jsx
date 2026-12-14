@@ -49,7 +49,7 @@ function buildStatutorySlices(statutory, colors) {
  * 3. Statutory donut (PAID runs of the FY, not clickable)
  * 4. Included vs skipped ring (latest run, clickable)
  */
-export function PayrollChartsGrid({ months, statutory, employees, fy }) {
+export function PayrollChartsGrid({ months, statutory, employees, fy, canViewAmounts = true }) {
   const navigate = useNavigate();
   const { token } = theme.useToken();
   const colors = chartColors(token);
@@ -84,104 +84,108 @@ export function PayrollChartsGrid({ months, statutory, employees, fy }) {
 
   return (
     <Row gutter={[16, 16]}>
-      <Col xs={24} lg={12}>
-        <Card
-          variant="borderless"
-          size="small"
-          title="Monthly payroll"
-          extra={<Text type="secondary">Regular runs</Text>}
-          data-testid="chart-monthly-payroll"
-        >
-          {series.length === 0 ? (
-            <Empty description="No regular runs yet" />
-          ) : (
-            <div style={{ width: '100%', minHeight: 260 }}>
-              <ResponsiveContainer width="100%" height={260}>
-                <BarChart data={series} onClick={(state) => handlePointClick(state?.activePayload?.[0])}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="label" />
-                  <YAxis tickFormatter={(v) => formatCompactMoney(v)} width={76} />
-                  <Tooltip formatter={(v) => formatMoney(v)} />
-                  <Legend />
-                  {/* The chart-level onClick opens the run; a per-Bar onClick as well would navigate twice. */}
-                  <Bar dataKey="grossNum" name="Gross" fill={colors.primary} cursor="pointer" />
-                  <Bar dataKey="deductionsNum" name="Deductions" fill={colors.warning} cursor="pointer" />
-                  <Bar dataKey="netPayNum" name="Net pay" fill={colors.positive} cursor="pointer" />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </Card>
-      </Col>
+      {canViewAmounts && (
+        <>
+          <Col xs={24} lg={12}>
+            <Card
+              variant="borderless"
+              size="small"
+              title="Monthly payroll"
+              extra={<Text type="secondary">Regular runs</Text>}
+              data-testid="chart-monthly-payroll"
+            >
+              {series.length === 0 ? (
+                <Empty description="No regular runs yet" />
+              ) : (
+                <div style={{ width: '100%', minHeight: 260 }}>
+                  <ResponsiveContainer width="100%" height={260}>
+                    <BarChart data={series} onClick={(state) => handlePointClick(state?.activePayload?.[0])}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="label" />
+                      <YAxis tickFormatter={(v) => formatCompactMoney(v)} width={76} />
+                      <Tooltip formatter={(v) => formatMoney(v)} />
+                      <Legend />
+                      {/* The chart-level onClick opens the run; a per-Bar onClick as well would navigate twice. */}
+                      <Bar dataKey="grossNum" name="Gross" fill={colors.primary} cursor="pointer" />
+                      <Bar dataKey="deductionsNum" name="Deductions" fill={colors.warning} cursor="pointer" />
+                      <Bar dataKey="netPayNum" name="Net pay" fill={colors.positive} cursor="pointer" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </Card>
+          </Col>
 
-      <Col xs={24} lg={12}>
-        <Card
-          variant="borderless"
-          size="small"
-          title="Net pay trend"
-          extra={<Text type="secondary">Regular runs</Text>}
-          data-testid="chart-net-pay-trend"
-        >
-          {series.length === 0 ? (
-            <Empty description="No regular runs yet" />
-          ) : (
-            <div style={{ width: '100%', minHeight: 260 }}>
-              <ResponsiveContainer width="100%" height={260}>
-                <LineChart data={series} onClick={(state) => handlePointClick(state?.activePayload?.[0])}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="label" />
-                  <YAxis tickFormatter={(v) => formatCompactMoney(v)} width={76} />
-                  <Tooltip formatter={(v) => formatMoney(v)} />
-                  <Line
-                    type="monotone"
-                    dataKey="netPayNum"
-                    name="Net pay"
-                    stroke={colors.positive}
-                    strokeWidth={2}
-                    dot={{ r: 4, cursor: 'pointer' }}
-                    activeDot={{ r: 6, cursor: 'pointer' }}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </Card>
-      </Col>
+          <Col xs={24} lg={12}>
+            <Card
+              variant="borderless"
+              size="small"
+              title="Net pay trend"
+              extra={<Text type="secondary">Regular runs</Text>}
+              data-testid="chart-net-pay-trend"
+            >
+              {series.length === 0 ? (
+                <Empty description="No regular runs yet" />
+              ) : (
+                <div style={{ width: '100%', minHeight: 260 }}>
+                  <ResponsiveContainer width="100%" height={260}>
+                    <LineChart data={series} onClick={(state) => handlePointClick(state?.activePayload?.[0])}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="label" />
+                      <YAxis tickFormatter={(v) => formatCompactMoney(v)} width={76} />
+                      <Tooltip formatter={(v) => formatMoney(v)} />
+                      <Line
+                        type="monotone"
+                        dataKey="netPayNum"
+                        name="Net pay"
+                        stroke={colors.positive}
+                        strokeWidth={2}
+                        dot={{ r: 4, cursor: 'pointer' }}
+                        activeDot={{ r: 6, cursor: 'pointer' }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </Card>
+          </Col>
 
-      <Col xs={24} lg={12}>
-        <Card
-          variant="borderless"
-          size="small"
-          title={`Statutory, PAID runs, FY ${fyLabel(fy)}`}
-          data-testid="chart-statutory-donut"
-        >
-          {statutorySlices.length === 0 ? (
-            <Empty description="No statutory deductions yet" />
-          ) : (
-            <div style={{ width: '100%', minHeight: 260 }}>
-              <ResponsiveContainer width="100%" height={260}>
-                <PieChart>
-                  <Pie
-                    data={statutorySlices}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={55}
-                    outerRadius={85}
-                  >
-                    {statutorySlices.map((slice) => (
-                      <Cell key={slice.name} fill={slice.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(v) => formatMoney(v)} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </Card>
-      </Col>
+          <Col xs={24} lg={12}>
+            <Card
+              variant="borderless"
+              size="small"
+              title={`Statutory, PAID runs, FY ${fyLabel(fy)}`}
+              data-testid="chart-statutory-donut"
+            >
+              {statutorySlices.length === 0 ? (
+                <Empty description="No statutory deductions yet" />
+              ) : (
+                <div style={{ width: '100%', minHeight: 260 }}>
+                  <ResponsiveContainer width="100%" height={260}>
+                    <PieChart>
+                      <Pie
+                        data={statutorySlices}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={55}
+                        outerRadius={85}
+                      >
+                        {statutorySlices.map((slice) => (
+                          <Cell key={slice.name} fill={slice.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip formatter={(v) => formatMoney(v)} />
+                      <Legend />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </Card>
+          </Col>
+        </>
+      )}
 
       <Col xs={24} lg={12}>
         <Card
@@ -275,4 +279,5 @@ PayrollChartsGrid.propTypes = {
     }),
   }),
   fy: PropTypes.number.isRequired,
+  canViewAmounts: PropTypes.bool,
 };

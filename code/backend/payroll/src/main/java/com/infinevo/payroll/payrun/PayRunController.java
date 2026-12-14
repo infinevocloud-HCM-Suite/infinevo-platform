@@ -7,6 +7,7 @@ import com.infinevo.payroll.payrun.bankfile.BankFileResult;
 import com.infinevo.payroll.payrun.bankfile.BankFileService;
 import com.infinevo.payroll.payslip.PayRunPaymentRequest;
 import com.infinevo.payroll.schedule.NoPayScheduleException;
+import com.infinevo.shared.authz.PermissionService;
 import com.infinevo.shared.authz.RequiresAction;
 import com.infinevo.shared.entitlement.PlatformModule;
 import com.infinevo.shared.entitlement.RequiresModule;
@@ -24,6 +25,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -54,19 +56,29 @@ import org.springframework.web.bind.annotation.RestController;
 public class PayRunController {
 
     private static final int MAX_PAGE_SIZE = 100;
+    static final String VIEW_AMOUNTS = "payroll.run.view_amounts";
 
     private final PayRunService payRunService;
     private final BankFileService bankFileService;
+    private final PermissionService permissionService;
 
     public PayRunController(PayRunService payRunService, BankFileService bankFileService) {
+        this(payRunService, bankFileService, null);
+    }
+
+    @Autowired
+    public PayRunController(
+            PayRunService payRunService, BankFileService bankFileService, PermissionService permissionService) {
         this.payRunService = Objects.requireNonNull(payRunService, "payRunService must not be null");
         this.bankFileService = Objects.requireNonNull(bankFileService, "bankFileService must not be null");
+        this.permissionService = permissionService;
     }
 
     @PostMapping
     @RequiresAction("payroll.run.execute")
     public ResponseEntity<PayRunApiResponse<PayRunResponse>> create(@RequestBody CreatePayRunRequest request) {
-        PayRunResponse created = payRunService.create(parsePeriod(request == null ? null : request.period()));
+        PayRunResponse created =
+                maskIfRestricted(payRunService.create(parsePeriod(request == null ? null : request.period())));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(PayRunApiResponse.created("Pay run created successfully", created));
     }
@@ -82,14 +94,18 @@ public class PayRunController {
                 Math.max(0, page),
                 clampSize(size),
                 Sort.by(Sort.Direction.DESC, "period").and(Sort.by(Sort.Direction.DESC, "createdAt")));
-        return ResponseEntity.ok(
-                PayRunApiResponse.ok("Pay runs retrieved successfully", payRunService.list(status, runType, pageable)));
+        Page<PayRunResponse> pageResult = payRunService.list(status, runType, pageable);
+        if (!canViewAmounts()) {
+            pageResult = pageResult.map(PayRunService::mask);
+        }
+        return ResponseEntity.ok(PayRunApiResponse.ok("Pay runs retrieved successfully", pageResult));
     }
 
     @GetMapping("/{id}")
     @RequiresAction("payroll.run.read")
     public ResponseEntity<PayRunApiResponse<PayRunResponse>> get(@PathVariable("id") UUID id) {
-        return ResponseEntity.ok(PayRunApiResponse.ok("Pay run retrieved successfully", payRunService.get(id)));
+        return ResponseEntity.ok(
+                PayRunApiResponse.ok("Pay run retrieved successfully", maskIfRestricted(payRunService.get(id))));
     }
 
     @GetMapping("/{id}/employees")
@@ -101,13 +117,17 @@ public class PayRunController {
             @RequestParam(name = "size", defaultValue = "25") int size) {
         PageRequest pageable =
                 PageRequest.of(Math.max(0, page), clampSize(size), Sort.by(Sort.Direction.ASC, "createdAt", "id"));
-        return ResponseEntity.ok(PayRunApiResponse.ok(
-                "Pay run employees retrieved successfully", payRunService.employees(id, inclusion, pageable)));
+        Page<EmployeePayRunResponse> pageResult = payRunService.employees(id, inclusion, pageable);
+        if (!canViewAmounts()) {
+            pageResult = pageResult.map(PayRunService::mask);
+        }
+        return ResponseEntity.ok(PayRunApiResponse.ok("Pay run employees retrieved successfully", pageResult));
     }
 
     @GetMapping("/{id}/export")
     @RequiresAction("payroll.run.read")
     public ResponseEntity<byte[]> export(@PathVariable("id") UUID id) throws IOException {
+        requireViewAmounts();
         PayRunResponse run = payRunService.get(id);
         Page<EmployeePayRunResponse> employees = payRunService.employees(id, null, PageRequest.of(0, 5000));
 
@@ -163,13 +183,15 @@ public class PayRunController {
     @PostMapping("/{id}/lock")
     @RequiresAction("payroll.run.execute")
     public ResponseEntity<PayRunApiResponse<PayRunResponse>> lock(@PathVariable("id") UUID id) {
-        return ResponseEntity.ok(PayRunApiResponse.ok("Pay run locked successfully", payRunService.lock(id)));
+        return ResponseEntity.ok(
+                PayRunApiResponse.ok("Pay run locked successfully", maskIfRestricted(payRunService.lock(id))));
     }
 
     @PostMapping("/{id}/cancel")
     @RequiresAction("payroll.run.execute")
     public ResponseEntity<PayRunApiResponse<PayRunResponse>> cancel(@PathVariable("id") UUID id) {
-        return ResponseEntity.ok(PayRunApiResponse.ok("Pay run cancelled successfully", payRunService.cancel(id)));
+        return ResponseEntity.ok(
+                PayRunApiResponse.ok("Pay run cancelled successfully", maskIfRestricted(payRunService.cancel(id))));
     }
 
     @PostMapping("/{id}/compute")
@@ -196,6 +218,7 @@ public class PayRunController {
     @RequiresAction("payroll.run.read")
     public ResponseEntity<PayRunApiResponse<EmployeePayRunLinesResponse>> lines(
             @PathVariable("id") UUID id, @PathVariable("employeeId") UUID employeeId) {
+        requireViewAmounts();
         return ResponseEntity.ok(
                 PayRunApiResponse.ok("Pay run lines retrieved successfully", payRunService.lines(id, employeeId)));
     }
@@ -203,7 +226,8 @@ public class PayRunController {
     @PostMapping("/{id}/approve")
     @RequiresAction("payroll.run.approve")
     public ResponseEntity<PayRunApiResponse<PayRunResponse>> approve(@PathVariable("id") UUID id) {
-        return ResponseEntity.ok(PayRunApiResponse.ok("Pay run approved successfully", payRunService.approve(id)));
+        return ResponseEntity.ok(
+                PayRunApiResponse.ok("Pay run approved successfully", maskIfRestricted(payRunService.approve(id))));
     }
 
     @PostMapping("/{id}/pay")
@@ -213,8 +237,8 @@ public class PayRunController {
         if (request == null || request.paidOn() == null) {
             throw new IllegalArgumentException("paid_on is required, as YYYY-MM-DD");
         }
-        return ResponseEntity.ok(
-                PayRunApiResponse.ok("Pay run paid successfully", payRunService.pay(id, request.paidOn())));
+        return ResponseEntity.ok(PayRunApiResponse.ok(
+                "Pay run paid successfully", maskIfRestricted(payRunService.pay(id, request.paidOn()))));
     }
 
     @GetMapping("/{id}/bank-file")
@@ -286,6 +310,20 @@ public class PayRunController {
         } catch (DateTimeParseException e) {
             throw new IllegalArgumentException("period must be YYYY-MM, was " + period, e);
         }
+    }
+
+    private boolean canViewAmounts() {
+        return permissionService == null || permissionService.holds(VIEW_AMOUNTS);
+    }
+
+    private void requireViewAmounts() {
+        if (permissionService != null) {
+            permissionService.require(VIEW_AMOUNTS);
+        }
+    }
+
+    private PayRunResponse maskIfRestricted(PayRunResponse response) {
+        return canViewAmounts() ? response : PayRunService.mask(response);
     }
 
     private static int clampSize(int size) {

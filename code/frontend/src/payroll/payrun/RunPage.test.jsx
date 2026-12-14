@@ -289,6 +289,33 @@ describe('RunPage component (W-47.2 §7)', () => {
     }
   });
 
+  it('W-126.3: hides money totals and Export to Excel without payroll.run.view_amounts while keeping execution buttons', async () => {
+    useCanModule.useCan.mockImplementation(
+      (code) => code === 'payroll.run.read' || code === 'payroll.run.execute'
+    );
+    payrunService.employees.mockResolvedValue({ content: [], totalElements: 0 });
+    payrunService.get.mockResolvedValueOnce({
+      id: 'run-blind',
+      period: '2026-10',
+      status: 'COMPUTED',
+      included_count: 8,
+      skipped_count: 1,
+      total_gross: null,
+      total_deductions: null,
+      total_net_pay: null,
+    });
+
+    renderRunPage('run-blind');
+    await screen.findByText('Pay Run — Oct 2026');
+
+    expect(screen.getByText('8')).toBeDefined();
+    expect(screen.getByRole('button', { name: /compute/i })).toBeDefined();
+    expect(screen.queryByText('Total Gross')).toBeNull();
+    expect(screen.queryByText('Total Deductions')).toBeNull();
+    expect(screen.queryByText('Total Net Pay')).toBeNull();
+    expect(screen.queryByTestId('export-payrun-button')).toBeNull();
+  });
+
   it('renders "Download Bank File" button for APPROVED and PAID statuses (W-88)', async () => {
     for (const status of ['APPROVED', 'PAID']) {
       payrunService.employees.mockResolvedValue({ content: [], totalElements: 0 });
@@ -610,9 +637,9 @@ describe('RunPage for a finance login (D-82)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     store = configureStore({ reducer: { payrun: payrunReducer } });
-    // Finance: payroll.run.read and payroll.run.approve, no payroll.run.execute, no core.employee.read.
+    // Finance: payroll.run.read, payroll.run.view_amounts, and payroll.run.approve, no payroll.run.execute, no core.employee.read.
     vi.spyOn(useCanModule, 'useCan').mockImplementation(
-      (a) => a === 'payroll.run.read' || a === 'payroll.run.approve'
+      (a) => a === 'payroll.run.read' || a === 'payroll.run.view_amounts' || a === 'payroll.run.approve'
     );
   });
 

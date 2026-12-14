@@ -219,4 +219,18 @@ describe('RunList component (W-47.2 §7)', () => {
     const row = await screen.findByTestId('payrun-row-run-1');
     expect(row.className).toContain('row-focused');
   });
+
+  it('W-126.3: hides the Net Total column without payroll.run.view_amounts', async () => {
+    useCanModule.useCan.mockImplementation((action) => action === 'payroll.run.read' || action === 'payroll.run.execute');
+
+    render(
+      <MemoryRouter>
+        <RunList />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(screen.getByText('Oct 2026')).toBeDefined());
+    expect(screen.getByText('50 / 2')).toBeDefined();
+    expect(screen.queryByText('Net Total')).toBeNull();
+  });
 });

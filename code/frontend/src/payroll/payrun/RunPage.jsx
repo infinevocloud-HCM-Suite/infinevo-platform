@@ -114,6 +114,7 @@ export function RunPage() {
   const dispatch = useDispatch();
 
   const canExecute = useCan('payroll.run.execute');
+  const canViewAmounts = useCan('payroll.run.view_amounts');
   const canApproveAction = useCan('payroll.run.approve');
   const canPayAction = useCan('payroll.payslip.publish');
   const canReadStatutory = useCan('payroll.statutory_report.read');
@@ -594,14 +595,16 @@ export function RunPage() {
               </Button>
             </Popconfirm>
 
-            <Button
-              icon={<DownloadOutlined />}
-              loading={exportLoading}
-              onClick={handleExport}
-              data-testid="export-payrun-button"
-            >
-              Export to Excel
-            </Button>
+            {canViewAmounts && (
+              <Button
+                icon={<DownloadOutlined />}
+                loading={exportLoading}
+                onClick={handleExport}
+                data-testid="export-payrun-button"
+              >
+                Export to Excel
+              </Button>
+            )}
 
             <Dropdown
               menu={{ items: statutoryMenuItems }}
@@ -764,7 +767,7 @@ export function RunPage() {
           )}
         </Descriptions>
 
-        {isComputed && (
+        {canViewAmounts && isComputed && (
           <Row gutter={16} style={{ marginTop: 20 }}>
             <Col xs={24} sm={8}>
               <Card type="inner" variant="borderless" style={{ textAlign: 'center' }}>
@@ -799,7 +802,7 @@ export function RunPage() {
 
       {canDownloadBankFile && <BankFileHistory payrunId={id} refreshKey={bankFilesMade} />}
 
-      <RunEmployees payrunId={id} />
+      <RunEmployees payrunId={id} canViewAmounts={canViewAmounts} />
 
       {canDownloadBankFile && (
         <BankFileDrawer

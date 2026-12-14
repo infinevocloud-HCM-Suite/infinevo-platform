@@ -15,7 +15,7 @@ function todayIso(now = new Date()) {
  * The newest non-cancelled run (W-47.5 §5, W-37 §4). Progress only while `COMPUTING`; "Payment
  * due" when the pay date has passed and the run is not `PAID`, which W-37 leaves to the screen.
  */
-export function CurrentRunCard({ run, today }) {
+export function CurrentRunCard({ run, today, canViewAmounts = true }) {
   const tag = runStatus(run.status);
   const computing = run.status === 'COMPUTING';
   const now = today ?? todayIso();
@@ -46,9 +46,13 @@ export function CurrentRunCard({ run, today }) {
         <Descriptions.Item label="Paid on">{formatDate(run.paid_on)}</Descriptions.Item>
         <Descriptions.Item label="Included">{run.included}</Descriptions.Item>
         <Descriptions.Item label="Skipped">{run.skipped}</Descriptions.Item>
-        <Descriptions.Item label="Gross">{formatMoney(run.gross)}</Descriptions.Item>
-        <Descriptions.Item label="Deductions">{formatMoney(run.deductions)}</Descriptions.Item>
-        <Descriptions.Item label="Net pay">{formatMoney(run.net_pay)}</Descriptions.Item>
+        {canViewAmounts && (
+          <>
+            <Descriptions.Item label="Gross">{formatMoney(run.gross)}</Descriptions.Item>
+            <Descriptions.Item label="Deductions">{formatMoney(run.deductions)}</Descriptions.Item>
+            <Descriptions.Item label="Net pay">{formatMoney(run.net_pay)}</Descriptions.Item>
+          </>
+        )}
       </Descriptions>
     </Card>
   );
@@ -71,4 +75,5 @@ CurrentRunCard.propTypes = {
   }).isRequired,
   /** `YYYY-MM-DD`; defaults to today. For tests. */
   today: PropTypes.string,
+  canViewAmounts: PropTypes.bool,
 };

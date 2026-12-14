@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { useCan } from '@shell/screens';
 import { DashboardPage, POLL_MS } from './DashboardPage.jsx';
 import { dashboardService } from './dashboardService.js';
 import { dashboardFixture } from './dashboardFixture.js';
@@ -8,7 +9,7 @@ import { dashboardFixture } from './dashboardFixture.js';
 vi.mock('./dashboardService.js', () => ({
   dashboardService: { summary: vi.fn(), setupChecklist: vi.fn() },
 }));
-vi.mock('@shell/screens', () => ({ useCan: () => false }));
+vi.mock('@shell/screens', () => ({ useCan: vi.fn() }));
 
 const renderPage = () =>
   render(
@@ -33,6 +34,7 @@ const computing = (done) =>
 describe('DashboardPage (W-47.5 §7)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useCan.mockImplementation((code) => code === 'payroll.run.view_amounts');
     // Only the interval and the clock are fake: Testing Library's waits still use real timeouts.
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     vi.setSystemTime(new Date(2026, 9, 3, 12, 0, 0));
@@ -131,5 +133,25 @@ describe('DashboardPage (W-47.5 §7)', () => {
       vi.advanceTimersByTime(POLL_MS * 3);
     });
     expect(dashboardService.summary).toHaveBeenCalledTimes(1);
+  });
+
+  it('W-126.3: hides all money cards, charts, statutory tiles and money columns without payroll.run.view_amounts', async () => {
+    useCan.mockReturnValue(false);
+    renderPage();
+
+    expect(await screen.findByText('Current run: Sep 2026')).toBeDefined();
+    expect(screen.getByTestId('kpi-employees')).toBeDefined();
+    expect(screen.getByTestId('chart-included-skipped')).toBeDefined();
+    expect(screen.getByRole('table', { name: 'Months' })).toBeDefined();
+    expect(screen.getByRole('table', { name: 'Recent runs' })).toBeDefined();
+
+    expect(screen.queryByTestId('kpi-net-pay')).toBeNull();
+    expect(screen.queryByTestId('kpi-gross')).toBeNull();
+    expect(screen.queryByTestId('kpi-deductions')).toBeNull();
+    expect(screen.queryByTestId('chart-monthly-payroll')).toBeNull();
+    expect(screen.queryByTestId('chart-net-pay-trend')).toBeNull();
+    expect(screen.queryByTestId('chart-statutory-donut')).toBeNull();
+    expect(screen.queryByText('PAID runs, FY 2026-27')).toBeNull();
+    expect(screen.queryByText('Paid (1 runs)')).toBeNull();
   });
 });

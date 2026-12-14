@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PayFigureExplanationService {
 
     static final String READ_ANY = "payroll.run.read";
+    static final String VIEW_AMOUNTS = "payroll.run.view_amounts";
     static final String READ_OWN = "payroll.payslip.read_own";
 
     private final PayRunRepository payRuns;
@@ -109,12 +110,16 @@ public class PayFigureExplanationService {
     }
 
     private void requireMayRead(UUID employeeId) {
-        if (permissionService.holds(READ_ANY)) {
+        boolean hasReadAny = permissionService.holds(READ_ANY);
+        if (hasReadAny && permissionService.holds(VIEW_AMOUNTS)) {
             return;
         }
-        EmployeeResponse caller = employeeService.currentEmployee().orElseThrow(NoEmployeeRecordException::new);
-        if (!caller.id().equals(employeeId)) {
-            throw new PermissionDeniedException(READ_ANY);
+        if (permissionService.holds(READ_OWN)) {
+            EmployeeResponse caller = employeeService.currentEmployee().orElseThrow(NoEmployeeRecordException::new);
+            if (caller.id().equals(employeeId)) {
+                return;
+            }
         }
+        throw new PermissionDeniedException(hasReadAny ? VIEW_AMOUNTS : READ_ANY);
     }
 }

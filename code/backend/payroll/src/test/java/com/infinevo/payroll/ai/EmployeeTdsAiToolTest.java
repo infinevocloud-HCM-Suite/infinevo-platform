@@ -23,6 +23,7 @@ import com.infinevo.core.tenant.TenantClock;
 import com.infinevo.payroll.tds.EmployeeTds;
 import com.infinevo.payroll.tds.EmployeeTdsService;
 import com.infinevo.payroll.tds.TdsSpread;
+import com.infinevo.shared.authz.PermissionService;
 import com.infinevo.shared.money.Money;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -215,5 +216,28 @@ class EmployeeTdsAiToolTest {
         assertThat(data.path("amountToDeduct").asText()).isEqualTo("165000.00");
         assertThat(data.path("monthlyShare").asText()).isEqualTo("33750.00");
         assertThat(data.path("noPanFloorMeans").asText()).startsWith(TdsExplanation.NO_PAN_RULE);
+    }
+
+    @Test
+    @DisplayName("W-126.3: refuses when PermissionService denies payroll.run.read or payroll.run.view_amounts")
+    void permissionGuard() throws Exception {
+        PermissionService permissions = mock(PermissionService.class);
+        TenantClock clock = mock(TenantClock.class);
+        when(clock.today()).thenReturn(LocalDate.of(2026, 11, 27));
+        AiTool guarded = new EmployeeTdsAiToolProvider(
+                        employees, tds, clock, TransactionOperations.withoutTransaction(), permissions)
+                .tools()
+                .get(0);
+        found(person(ashaId, "E-014", "Asha", "Rao"));
+
+        when(permissions.holds("payroll.run.read")).thenReturn(true);
+        when(permissions.holds("payroll.run.view_amounts")).thenReturn(false);
+        AiToolResult denied = guarded.execute(ctx, json.readTree("{\"employee\":\"E-014\"}"));
+        assertThat(denied.ok()).isFalse();
+        assertThat(denied.error()).isEqualTo(EmployeeTdsAiToolProvider.NO_AMOUNT_PERMISSION);
+
+        when(permissions.holds("payroll.run.view_amounts")).thenReturn(true);
+        AiToolResult allowed = guarded.execute(ctx, json.readTree("{\"employee\":\"E-014\"}"));
+        assertThat(allowed.ok()).isTrue();
     }
 }

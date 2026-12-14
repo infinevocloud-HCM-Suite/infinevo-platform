@@ -16,4 +16,57 @@ public interface PayrollDashboardService {
      * @throws IllegalArgumentException when {@code fy} is outside {@link #MIN_YEAR}..{@link #MAX_YEAR}
      */
     PayrollDashboardResponse summary(Integer fy);
+
+    /**
+     * Returns a copy of {@code response} with all monetary figures cleared ({@code null}) for
+     * callers without {@code payroll.run.view_amounts} (W-126.3).
+     */
+    static PayrollDashboardResponse mask(PayrollDashboardResponse response) {
+        if (response == null) {
+            return null;
+        }
+        return new PayrollDashboardResponse(
+                response.financialYear(),
+                response.employees(),
+                maskRunCard(response.currentRun()),
+                response.recentRuns() == null
+                        ? null
+                        : response.recentRuns().stream()
+                                .map(PayrollDashboardService::maskRunCard)
+                                .toList(),
+                response.months() == null
+                        ? null
+                        : response.months().stream()
+                                .map(PayrollDashboardService::maskMonthRow)
+                                .toList(),
+                null,
+                null);
+    }
+
+    private static PayrollDashboardResponse.RunCard maskRunCard(PayrollDashboardResponse.RunCard card) {
+        if (card == null) {
+            return null;
+        }
+        return new PayrollDashboardResponse.RunCard(
+                card.payrunId(),
+                card.period(),
+                card.status(),
+                card.payDate(),
+                card.paidOn(),
+                card.included(),
+                card.skipped(),
+                card.progressDone(),
+                card.progressTotal(),
+                null,
+                null,
+                null);
+    }
+
+    private static PayrollDashboardResponse.MonthRow maskMonthRow(PayrollDashboardResponse.MonthRow row) {
+        if (row == null) {
+            return null;
+        }
+        return new PayrollDashboardResponse.MonthRow(
+                row.payrunId(), row.period(), row.status(), row.runType(), null, null, null, null);
+    }
 }

@@ -56,6 +56,7 @@ class ExplainEndpointIT extends AbstractIntegrationTest {
 
     private static final YearMonth JULY = YearMonth.of(2026, 7);
     private static final String READ_ANY = "payroll.run.read";
+    private static final String VIEW_AMOUNTS = "payroll.run.view_amounts";
     private static final String READ_OWN = "payroll.payslip.read_own";
 
     @Autowired
@@ -132,9 +133,10 @@ class ExplainEndpointIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("payroll.run.read: either employee, and the answer is the stored stamp exactly")
+    @DisplayName(
+            "payroll.run.read + payroll.run.view_amounts: either employee, and the answer is the stored stamp exactly")
     void runReadExplainsAnyRowFromTheStoredStamp() throws Exception {
-        holds(READ_ANY);
+        holds(READ_ANY, VIEW_AMOUNTS);
         PayRunTestSchema.StampRow stored = PayRunTestSchema.stamps(TENANT_A, runId).stream()
                 .filter(row -> row.employeeId().equals(colleague))
                 .findFirst()
@@ -164,6 +166,22 @@ class ExplainEndpointIT extends AbstractIntegrationTest {
         mvc.perform(get(path(me)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.employee_id").value(me.toString()));
+        mvc.perform(get(path(colleague))).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName(
+            "W-126.3: payroll.run.read without payroll.run.view_amounts refuses colleagues (and own row without read_own)")
+    void readWithoutViewAmountsRefusedForColleague() throws Exception {
+        holds(READ_ANY);
+        PayrollTestApp.CURRENT_EMPLOYEE.set(employee(me));
+
+        mvc.perform(get(path(colleague))).andExpect(status().isForbidden());
+        mvc.perform(get(path(me))).andExpect(status().isForbidden());
+
+        // Own-payslip explain still works when caller holds read_own too, while colleague remains forbidden.
+        holds(READ_ANY, READ_OWN);
+        mvc.perform(get(path(me))).andExpect(status().isOk());
         mvc.perform(get(path(colleague))).andExpect(status().isForbidden());
     }
 

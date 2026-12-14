@@ -1,6 +1,7 @@
 package com.infinevo.payroll.dashboard;
 
 import com.infinevo.payroll.payrun.PayRunApiResponse;
+import com.infinevo.shared.authz.PermissionService;
 import com.infinevo.shared.authz.RequiresAction;
 import com.infinevo.shared.entitlement.PlatformModule;
 import com.infinevo.shared.entitlement.RequiresModule;
@@ -10,6 +11,7 @@ import com.infinevo.shared.logging.MdcLoggingContext;
 import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -30,18 +32,30 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RequestMapping("/api/v1/payroll/dashboard")
 public class PayrollDashboardController {
 
+    static final String VIEW_AMOUNTS = "payroll.run.view_amounts";
+
     private final PayrollDashboardService dashboardService;
+    private final PermissionService permissionService;
 
     public PayrollDashboardController(PayrollDashboardService dashboardService) {
+        this(dashboardService, null);
+    }
+
+    @Autowired
+    public PayrollDashboardController(PayrollDashboardService dashboardService, PermissionService permissionService) {
         this.dashboardService = Objects.requireNonNull(dashboardService, "dashboardService must not be null");
+        this.permissionService = permissionService;
     }
 
     @GetMapping
     @RequiresAction("payroll.run.read")
     public ResponseEntity<PayRunApiResponse<PayrollDashboardResponse>> summary(
             @RequestParam(name = "fy", required = false) Integer fy) {
-        return ResponseEntity.ok(
-                PayRunApiResponse.ok("Payroll dashboard retrieved successfully", dashboardService.summary(fy)));
+        PayrollDashboardResponse response = dashboardService.summary(fy);
+        if (permissionService != null && !permissionService.holds(VIEW_AMOUNTS)) {
+            response = PayrollDashboardService.mask(response);
+        }
+        return ResponseEntity.ok(PayRunApiResponse.ok("Payroll dashboard retrieved successfully", response));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

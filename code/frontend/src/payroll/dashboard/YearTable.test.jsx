@@ -38,4 +38,32 @@ describe('YearTable (W-47.5 §7)', () => {
     fireEvent.click(within(recent).getByText('Aug 2026'));
     expect(screen.getByText('run page')).toBeDefined();
   });
+
+  it('W-126.3: hides money columns and summary footer when canViewAmounts is false', () => {
+    const data = dashboardFixture();
+    render(
+      <MemoryRouter initialEntries={['/payroll/dashboard']}>
+        <Routes>
+          <Route
+            path="/payroll/dashboard"
+            element={
+              <YearTable
+                months={data.months}
+                yearTotals={data.year_totals}
+                recentRuns={data.recent_runs}
+                canViewAmounts={false}
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('table', { name: 'Months' })).toBeDefined();
+    expect(screen.getByRole('table', { name: 'Recent runs' })).toBeDefined();
+    expect(screen.queryByText('Gross')).toBeNull();
+    expect(screen.queryByText('Deductions')).toBeNull();
+    expect(screen.queryByText('Tax')).toBeNull();
+    expect(screen.queryByText('Net pay')).toBeNull();
+    expect(screen.queryByText('Paid (1 runs)')).toBeNull();
+  });
 });

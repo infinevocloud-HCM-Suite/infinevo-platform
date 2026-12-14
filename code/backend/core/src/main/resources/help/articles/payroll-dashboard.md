@@ -6,7 +6,7 @@ roles: payroll-officer
 screen: /payroll/dashboard
 keywords: payroll dashboard, payroll summary, payroll overview, current run, headcount, statutory totals, year totals, recent runs
 ---
-Who can do this: the payroll officer, or anyone whose role lets them read pay runs.
+Who can do this: the payroll officer, or anyone whose role lets them read pay runs. Monetary totals, money charts, and statutory tiles also require `payroll.run.view_amounts`; roles without it see headcount and run status only.
 
 1. Open Payroll, then Payroll dashboard. Pick the financial year at the top.
 2. If payroll setup steps are left, a note says how many. Click Open setup to finish them.

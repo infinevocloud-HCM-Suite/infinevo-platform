@@ -45,6 +45,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class PayRunGuardIT {
 
     private static final String READ = "payroll.run.read";
+    private static final String VIEW_AMOUNTS = "payroll.run.view_amounts";
     private static final String EXECUTE = "payroll.run.execute";
 
     private PayRunService payRunService;
@@ -67,7 +68,8 @@ class PayRunGuardIT {
                 .when(permissionService)
                 .require(any());
 
-        AspectJProxyFactory factory = new AspectJProxyFactory(new PayRunController(payRunService, bankFileService));
+        AspectJProxyFactory factory =
+                new AspectJProxyFactory(new PayRunController(payRunService, bankFileService, permissionService));
         factory.setProxyTargetClass(true);
         factory.addAspect(new RequiresActionAspect(permissionService));
         PayRunController controller = factory.getProxy();
@@ -86,6 +88,7 @@ class PayRunGuardIT {
     @DisplayName("payroll.run.read alone: 403 on create, lock and cancel; the service is never called")
     void readOnlyCannotExecute() throws Exception {
         given(permissionService.holds(READ)).willReturn(true);
+        given(permissionService.holds(VIEW_AMOUNTS)).willReturn(true);
         given(permissionService.holds(EXECUTE)).willReturn(false);
         UUID id = UUID.randomUUID();
 
@@ -170,6 +173,7 @@ class PayRunGuardIT {
         UUID id = UUID.randomUUID();
         UUID employee = UUID.randomUUID();
         given(permissionService.holds(READ)).willReturn(true);
+        given(permissionService.holds(VIEW_AMOUNTS)).willReturn(true);
         given(permissionService.holds(EXECUTE)).willReturn(false);
         given(payRunService.lines(id, employee)).willReturn(new EmployeePayRunLinesResponse(employee, null, List.of()));
 
@@ -223,6 +227,121 @@ class PayRunGuardIT {
         mvc.perform(get("/api/v1/payroll/payruns/{id}/bank-file", id))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes("dummy-csv".getBytes()));
+    }
+
+    @Test
+    @DisplayName(
+            "W-126.3: payroll.run.read without payroll.run.view_amounts masks totals/rows and returns 403 on lines and export")
+    void blindProcessorMaskingAndGuards() throws Exception {
+        UUID id = UUID.randomUUID();
+        UUID empId = UUID.randomUUID();
+        PayRunResponse computedRun = new PayRunResponse(
+                id,
+                "2026-10",
+                LocalDate.of(2026, 10, 1),
+                LocalDate.of(2026, 10, 31),
+                LocalDate.of(2026, 10, 25),
+                LocalDate.of(2026, 10, 31),
+                PayRunType.REGULAR,
+                PayRunStatus.COMPUTED,
+                5,
+                1,
+                new BigDecimal("250000.00"),
+                new BigDecimal("35000.00"),
+                new BigDecimal("215000.00"),
+                0,
+                Instant.now(),
+                null,
+                Instant.now(),
+                "u1",
+                null,
+                null,
+                "job-1",
+                1,
+                Instant.now(),
+                5,
+                5,
+                Instant.now(),
+                Instant.now());
+        EmployeePayRunResponse empRow = new EmployeePayRunResponse(
+                UUID.randomUUID(),
+                empId,
+                "E-101",
+                "Priya Patel",
+                InclusionStatus.INCLUDED,
+                null,
+                UUID.randomUUID(),
+                new BigDecimal("50000.00"),
+                BigDecimal.ZERO,
+                new BigDecimal("1800.00"),
+                new BigDecimal("5000.00"),
+                new BigDecimal("45000.00"),
+                BigDecimal.ZERO,
+                BigDecimal.ZERO,
+                new BigDecimal("22.0"),
+                0,
+                Instant.now(),
+                null,
+                null);
+        given(payRunService.list(any(), any(), any()))
+                .willReturn(new org.springframework.data.domain.PageImpl<>(
+                        List.of(computedRun), org.springframework.data.domain.PageRequest.of(0, 25), 1));
+        given(payRunService.get(id)).willReturn(computedRun);
+        given(payRunService.employees(any(), any(), any()))
+                .willReturn(new org.springframework.data.domain.PageImpl<>(
+                        List.of(empRow), org.springframework.data.domain.PageRequest.of(0, 25), 1));
+        given(payRunService.lines(id, empId)).willReturn(new EmployeePayRunLinesResponse(empId, null, List.of()));
+        given(payRunService.lock(id)).willReturn(computedRun);
+        given(payRunService.compute(id)).willReturn(new ComputeAcceptedResponse("job-1", PayRunStatus.COMPUTING, 1));
+
+        // Blind processor: READ + EXECUTE without VIEW_AMOUNTS
+        given(permissionService.holds(READ)).willReturn(true);
+        given(permissionService.holds(EXECUTE)).willReturn(true);
+        given(permissionService.holds(VIEW_AMOUNTS)).willReturn(false);
+
+        mvc.perform(get("/api/v1/payroll/payruns"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].included_count").value(5))
+                .andExpect(jsonPath("$.data.content[0].total_gross").doesNotExist())
+                .andExpect(jsonPath("$.data.content[0].total_net_pay").doesNotExist());
+
+        mvc.perform(get("/api/v1/payroll/payruns/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("COMPUTED"))
+                .andExpect(jsonPath("$.data.included_count").value(5))
+                .andExpect(jsonPath("$.data.total_gross").doesNotExist())
+                .andExpect(jsonPath("$.data.total_deductions").doesNotExist())
+                .andExpect(jsonPath("$.data.total_net_pay").doesNotExist());
+
+        mvc.perform(get("/api/v1/payroll/payruns/{id}/employees", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].employee_name").value("Priya Patel"))
+                .andExpect(jsonPath("$.data.content[0].inclusion_status").value("INCLUDED"))
+                .andExpect(jsonPath("$.data.content[0].gross_earnings").doesNotExist())
+                .andExpect(jsonPath("$.data.content[0].net_pay").doesNotExist())
+                .andExpect(jsonPath("$.data.content[0].salary_version_id").doesNotExist());
+
+        mvc.perform(get("/api/v1/payroll/payruns/{id}/employees/{employeeId}/lines", id, empId))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        mvc.perform(get("/api/v1/payroll/payruns/{id}/export", id))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        mvc.perform(post("/api/v1/payroll/payruns/{id}/lock", id)).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/payroll/payruns/{id}/compute", id)).andExpect(status().isAccepted());
+
+        // User with VIEW_AMOUNTS gets full money and 200 on export and lines
+        given(permissionService.holds(VIEW_AMOUNTS)).willReturn(true);
+        mvc.perform(get("/api/v1/payroll/payruns/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total_net_pay").value(215000.0));
+        mvc.perform(get("/api/v1/payroll/payruns/{id}/employees", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].net_pay").value(45000.0));
+        mvc.perform(get("/api/v1/payroll/payruns/{id}/employees/{employeeId}/lines", id, empId))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/payroll/payruns/{id}/export", id)).andExpect(status().isOk());
     }
 
     private static PayRunResponse sample(UUID id) {

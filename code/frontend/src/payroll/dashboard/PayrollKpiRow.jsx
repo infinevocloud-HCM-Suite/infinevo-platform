@@ -17,7 +17,7 @@ function periodCaption(run) {
  * Top 4 KPI tiles for `/payroll/dashboard` (W-121 §3).
  * Tiles 1–3 describe the latest regular run of the year; tile 4 describes `employees.as_at_run`.
  */
-export function PayrollKpiRow({ months, employees }) {
+export function PayrollKpiRow({ months, employees, canViewAmounts = true }) {
   const { token } = theme.useToken();
   const colors = chartColors(token);
   const series = regularSeries(months);
@@ -28,53 +28,57 @@ export function PayrollKpiRow({ months, employees }) {
 
   return (
     <Row gutter={[16, 16]}>
-      <Col xs={24} sm={12} lg={6}>
-        <Card variant="borderless" size="small" data-testid="kpi-net-pay">
-          <Text type="secondary">Net pay</Text>
-          <Title level={4} style={{ margin: '4px 0' }}>
-            <MoneyText value={latest?.net_pay} />
-          </Title>
-          {mom && (
-            <div style={{ marginBottom: 4 }}>
-              <Text style={{ color: mom.direction === 'up' ? colors.positive : colors.danger }}>
-                {mom.direction === 'up' ? '↑' : '↓'} {mom.formatted}% vs {formatMonth(mom.vsPeriod)}
+      {canViewAmounts && (
+        <>
+          <Col xs={24} sm={12} lg={6}>
+            <Card variant="borderless" size="small" data-testid="kpi-net-pay">
+              <Text type="secondary">Net pay</Text>
+              <Title level={4} style={{ margin: '4px 0' }}>
+                <MoneyText value={latest?.net_pay} />
+              </Title>
+              {mom && (
+                <div style={{ marginBottom: 4 }}>
+                  <Text style={{ color: mom.direction === 'up' ? colors.positive : colors.danger }}>
+                    {mom.direction === 'up' ? '↑' : '↓'} {mom.formatted}% vs {formatMonth(mom.vsPeriod)}
+                  </Text>
+                </div>
+              )}
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {caption}
               </Text>
-            </div>
-          )}
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {caption}
-          </Text>
-        </Card>
-      </Col>
+            </Card>
+          </Col>
 
-      <Col xs={24} sm={12} lg={6}>
-        <Card variant="borderless" size="small" data-testid="kpi-gross">
-          <Text type="secondary">Gross</Text>
-          <Title level={4} style={{ margin: '4px 0' }}>
-            <MoneyText value={latest?.gross} />
-          </Title>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {caption}
-          </Text>
-        </Card>
-      </Col>
+          <Col xs={24} sm={12} lg={6}>
+            <Card variant="borderless" size="small" data-testid="kpi-gross">
+              <Text type="secondary">Gross</Text>
+              <Title level={4} style={{ margin: '4px 0' }}>
+                <MoneyText value={latest?.gross} />
+              </Title>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {caption}
+              </Text>
+            </Card>
+          </Col>
 
-      <Col xs={24} sm={12} lg={6}>
-        <Card variant="borderless" size="small" data-testid="kpi-deductions">
-          <Text type="secondary">Deductions</Text>
-          <Title level={4} style={{ margin: '4px 0' }}>
-            <MoneyText value={latest?.deductions} />
-          </Title>
-          <div style={{ marginBottom: 4 }}>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              of which tax <MoneyText value={latest?.tax} />
-            </Text>
-          </div>
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            {caption}
-          </Text>
-        </Card>
-      </Col>
+          <Col xs={24} sm={12} lg={6}>
+            <Card variant="borderless" size="small" data-testid="kpi-deductions">
+              <Text type="secondary">Deductions</Text>
+              <Title level={4} style={{ margin: '4px 0' }}>
+                <MoneyText value={latest?.deductions} />
+              </Title>
+              <div style={{ marginBottom: 4 }}>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  of which tax <MoneyText value={latest?.tax} />
+                </Text>
+              </div>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {caption}
+              </Text>
+            </Card>
+          </Col>
+        </>
+      )}
 
       <Col xs={24} sm={12} lg={6}>
         <Card variant="borderless" size="small" data-testid="kpi-employees">
@@ -118,4 +122,5 @@ PayrollKpiRow.propTypes = {
       skipped: PropTypes.number,
     }),
   }),
+  canViewAmounts: PropTypes.bool,
 };

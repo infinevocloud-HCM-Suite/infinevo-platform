@@ -91,6 +91,7 @@ export function RunList() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const canExecute = useCan('payroll.run.execute');
+  const canViewAmounts = useCan('payroll.run.view_amounts');
 
   const view = readRunListView(searchParams);
   const { page, pageSize, statusFilter, typeFilter, focusId } = view;
@@ -212,21 +213,25 @@ export function RunList() {
         return <Text>{`${inc} / ${skip}`}</Text>;
       },
     },
-    {
-      title: 'Net Total',
-      dataIndex: 'total_net_pay',
-      key: 'total_net_pay',
-      align: 'right',
-      render: (net, record) => {
-        const val = net !== undefined ? net : record.totalNetPay;
-        const status = record.status;
-        const isComputed = status === 'COMPUTED' || status === 'APPROVED' || status === 'PAID';
-        if (!isComputed || val === undefined || val === null) {
-          return <Text type="secondary">{EMPTY}</Text>;
-        }
-        return <MoneyText value={val} />;
-      },
-    },
+    ...(canViewAmounts
+      ? [
+          {
+            title: 'Net Total',
+            dataIndex: 'total_net_pay',
+            key: 'total_net_pay',
+            align: 'right',
+            render: (net, record) => {
+              const val = net !== undefined ? net : record.totalNetPay;
+              const status = record.status;
+              const isComputed = status === 'COMPUTED' || status === 'APPROVED' || status === 'PAID';
+              if (!isComputed || val === undefined || val === null) {
+                return <Text type="secondary">{EMPTY}</Text>;
+              }
+              return <MoneyText value={val} />;
+            },
+          },
+        ]
+      : []),
   ];
 
   return (

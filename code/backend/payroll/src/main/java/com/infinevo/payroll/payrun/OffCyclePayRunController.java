@@ -59,6 +59,9 @@ public class OffCyclePayRunController {
         }
         PayRunResponse created =
                 payRunService.createOffCycle(request.payDate(), request.employeeIds(), request.notes());
+        if (!permissionService.holds(PayRunController.VIEW_AMOUNTS)) {
+            created = PayRunService.mask(created);
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(PayRunApiResponse.created("Off-cycle pay run created successfully", created));
     }

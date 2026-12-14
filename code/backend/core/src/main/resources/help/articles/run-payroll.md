@@ -15,3 +15,5 @@ Who can do this: the payroll officer, or anyone whose role lets them run payroll
 5. Click Approve and confirm. Approved figures can no longer be recomputed.
 6. Click Download Bank File to get the salary payment file for your bank.
 7. After the bank pays, click Pay, enter the Date paid and click Mark paid. Payslips are then ready for employees.
+
+Roles that hold `payroll.run.read` and `payroll.run.execute` without `payroll.run.view_amounts` run a blind pay run: they can create, lock, refresh scheduled earnings, compute, cancel, and see included or skipped headcounts, while all money totals, per-employee salary amounts, line breakdowns, and Excel exports stay hidden.

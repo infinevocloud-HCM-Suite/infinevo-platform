@@ -20,6 +20,7 @@ import com.infinevo.payroll.taxdeclaration.FinancialYear;
 import com.infinevo.payroll.tds.EmployeeTds;
 import com.infinevo.payroll.tds.EmployeeTdsService;
 import com.infinevo.payroll.tds.TdsSpread;
+import com.infinevo.shared.authz.PermissionService;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +32,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -52,6 +54,8 @@ public class EmployeeTdsAiToolProvider implements AiToolProvider {
 
     static final String NAME = "payroll.employee_tds";
     static final String TAX_READ = "payroll.tax_declaration.read";
+    static final String RUN_READ = "payroll.run.read";
+    static final String VIEW_AMOUNTS = "payroll.run.view_amounts";
     static final String SCREEN_PATH = "/employees";
 
     static final String NO_EMPLOYEE = "No employee with that number or name.";
@@ -59,6 +63,7 @@ public class EmployeeTdsAiToolProvider implements AiToolProvider {
     static final String MANY = "More than one employee has that name. Ask which one, by employee number.";
     static final String SERVICE_FAILED = "The Payroll service could not answer just now. Try again later.";
     static final String NOT_ALLOWED = "Not available: the signed-in user is not allowed to see this";
+    static final String NO_AMOUNT_PERMISSION = "You do not have permission to see pay run amounts.";
 
     static final int MAX_MATCHES = 10;
     private static final Pattern FY_INPUT = Pattern.compile("^(\\d{4})-(\\d{2}|\\d{4})$");
@@ -69,6 +74,7 @@ public class EmployeeTdsAiToolProvider implements AiToolProvider {
     private final EmployeeTdsService tds;
     private final TenantClock tenantClock;
     private final TransactionOperations readOnlyTx;
+    private final PermissionService permissions;
     private final List<AiTool> tools;
 
     @Autowired
@@ -76,8 +82,22 @@ public class EmployeeTdsAiToolProvider implements AiToolProvider {
             EmployeeQueryService employees,
             EmployeeTdsService tds,
             TenantClock tenantClock,
+            PlatformTransactionManager transactionManager,
+            ObjectProvider<PermissionService> permissions) {
+        this(
+                employees,
+                tds,
+                tenantClock,
+                readOnly(transactionManager),
+                permissions != null ? permissions.getIfAvailable() : null);
+    }
+
+    public EmployeeTdsAiToolProvider(
+            EmployeeQueryService employees,
+            EmployeeTdsService tds,
+            TenantClock tenantClock,
             PlatformTransactionManager transactionManager) {
-        this(employees, tds, tenantClock, readOnly(transactionManager));
+        this(employees, tds, tenantClock, readOnly(transactionManager), null);
     }
 
     EmployeeTdsAiToolProvider(
@@ -85,10 +105,20 @@ public class EmployeeTdsAiToolProvider implements AiToolProvider {
             EmployeeTdsService tds,
             TenantClock tenantClock,
             TransactionOperations readOnlyTx) {
+        this(employees, tds, tenantClock, readOnlyTx, null);
+    }
+
+    EmployeeTdsAiToolProvider(
+            EmployeeQueryService employees,
+            EmployeeTdsService tds,
+            TenantClock tenantClock,
+            TransactionOperations readOnlyTx,
+            PermissionService permissions) {
         this.employees = Objects.requireNonNull(employees, "employees must not be null");
         this.tds = Objects.requireNonNull(tds, "tds must not be null");
         this.tenantClock = Objects.requireNonNull(tenantClock, "tenantClock must not be null");
         this.readOnlyTx = Objects.requireNonNull(readOnlyTx, "readOnlyTx must not be null");
+        this.permissions = permissions;
         this.tools = List.of(new Tool());
     }
 
@@ -162,7 +192,8 @@ public class EmployeeTdsAiToolProvider implements AiToolProvider {
             } catch (BadInput e) {
                 return AiToolResult.failure(e.getMessage());
             } catch (AccessDeniedException e) {
-                return AiToolResult.failure(NOT_ALLOWED);
+                return AiToolResult.failure(
+                        NO_AMOUNT_PERMISSION.equals(e.getMessage()) ? NO_AMOUNT_PERMISSION : NOT_ALLOWED);
             } catch (RuntimeException e) {
                 log.warn("AI tool {} failed: {}", NAME, e.toString());
                 return AiToolResult.failure(SERVICE_FAILED);
@@ -171,6 +202,9 @@ public class EmployeeTdsAiToolProvider implements AiToolProvider {
     }
 
     private JsonNode answer(String who, FinancialYear fy) {
+        if (permissions != null && (!permissions.holds(RUN_READ) || !permissions.holds(VIEW_AMOUNTS))) {
+            throw new AccessDeniedException(NO_AMOUNT_PERMISSION);
+        }
         List<EmployeeSummaryResponse> matches = find(who);
         if (matches.isEmpty()) {
             return message(NO_EMPLOYEE);

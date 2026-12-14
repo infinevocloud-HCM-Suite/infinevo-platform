@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import * as useCanModule from '@shell/screens';
 import { RunEmployees, formatSkipReason } from './RunEmployees.jsx';
 import { payrunService } from './payrunService.js';
 
@@ -53,6 +54,7 @@ describe('RunEmployees component (W-47.2 §7)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(useCanModule, 'useCan').mockReturnValue(true);
     // The run's rows carry no name (EmployeePayRunResponse); core supplies them.
     payrunService.employeeNames.mockResolvedValue(
       new Map([
@@ -171,5 +173,26 @@ describe('RunEmployees component (W-47.2 §7)', () => {
     await waitFor(() => {
       expect(payrunService.lines).toHaveBeenCalledWith('run-100', 'emp-1');
     });
+  });
+
+  it('W-126.3: hides money columns and Lines drawer when payroll.run.view_amounts is absent', async () => {
+    useCanModule.useCan.mockImplementation((code) => code === 'payroll.run.read');
+    payrunService.employees.mockResolvedValueOnce({
+      content: sampleEmployees,
+      totalElements: 4,
+    });
+
+    render(<RunEmployees payrunId="run-100" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Priya Patel')).toBeDefined();
+    });
+
+    expect(screen.queryByText('Gross Earnings')).toBeNull();
+    expect(screen.queryByText('Net Pay')).toBeNull();
+    expect(screen.queryByRole('button', { name: /lines/i })).toBeNull();
+
+    fireEvent.click(screen.getByText('Priya Patel'));
+    expect(payrunService.lines).not.toHaveBeenCalled();
   });
 });

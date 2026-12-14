@@ -60,6 +60,7 @@ public class PayRunAiToolProvider implements AiToolProvider {
     static final String SUMMARY = "payroll.payrun_summary";
     static final String NEXT_STEP = "payroll.payrun_next_step";
     static final String RUN_READ = "payroll.run.read";
+    static final String VIEW_AMOUNTS = "payroll.run.view_amounts";
     static final String SCREEN_PATH = "/payroll/runs";
 
     /** Rows are read this many at a time, up to {@link #MAX_ROWS} per run. */
@@ -84,6 +85,7 @@ public class PayRunAiToolProvider implements AiToolProvider {
             + " complete; employer contributions are on the screen.";
     static final String SERVICE_FAILED = "The Payroll service could not answer just now. Try again later.";
     static final String NOT_ALLOWED = "Not available: the signed-in user is not allowed to see this";
+    static final String NO_AMOUNT_PERMISSION = "You do not have permission to see pay run amounts.";
 
     /** Statuses with computed figures. Before them the totals are zero ({@code PayRunStatus}). */
     static final Set<PayRunStatus> WITH_FIGURES =
@@ -203,7 +205,8 @@ public class PayRunAiToolProvider implements AiToolProvider {
             } catch (BadInput e) {
                 return AiToolResult.failure(e.getMessage());
             } catch (AccessDeniedException e) {
-                return AiToolResult.failure(NOT_ALLOWED);
+                return AiToolResult.failure(
+                        NO_AMOUNT_PERMISSION.equals(e.getMessage()) ? NO_AMOUNT_PERMISSION : NOT_ALLOWED);
             } catch (RuntimeException e) {
                 log.warn("AI tool {} failed: {}", name, e.toString());
                 return AiToolResult.failure(SERVICE_FAILED);
@@ -214,6 +217,9 @@ public class PayRunAiToolProvider implements AiToolProvider {
     // ---- payroll.payrun_summary ----
 
     private JsonNode summary(JsonNode args) {
+        if (!permissions.holds(VIEW_AMOUNTS)) {
+            throw new AccessDeniedException(NO_AMOUNT_PERMISSION);
+        }
         YearMonth wanted = period(args);
         Optional<PayRunResponse> found = wanted == null ? newestRegular() : regular(wanted);
         if (found.isEmpty()) {
