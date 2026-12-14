@@ -153,6 +153,58 @@ class EscalationServiceTest {
     }
 
     @Test
+    @DisplayName("W-126.5: an overdue role-queue step escalates once, not again on the next day's run")
+    void overdueRoleQueueStepEscalatesOnceNotDaily() {
+        LocalDate friday = LocalDate.of(2026, 9, 18);
+        Instant fridayInstant = friday.atStartOfDay(ZoneOffset.UTC).toInstant();
+        LocalDate thursday = LocalDate.of(2026, 9, 24);
+        LocalDate nextFriday = LocalDate.of(2026, 9, 25);
+        UUID roleId = UUID.randomUUID();
+        UUID requesterId = UUID.randomUUID();
+
+        ApprovalStep step = new ApprovalStep(tenantId, instanceId, 0, null, ApproverKind.ROLE, null);
+        step.setAssigneeRoleId(roleId);
+        step.setCreatedAt(fridayInstant);
+        step.setUpdatedAt(fridayInstant);
+
+        ApprovalInstance instance = new ApprovalInstance(
+                tenantId,
+                ApprovalFlowType.LEAVE,
+                definitionId,
+                new SubjectRef("core.leave_request", UUID.randomUUID()),
+                requesterId);
+        instance.setStatus(InstanceStatus.PENDING);
+
+        ApprovalDefinition definition = new ApprovalDefinition(
+                tenantId,
+                ApprovalFlowType.LEAVE,
+                StepOrdering.SEQUENTIAL,
+                List.of(new ApprovalStepDefinition(ApproverKind.ROLE, "hr", 3, false)),
+                CommentScope.PER_STEP,
+                true,
+                LocalDate.of(2024, 1, 1),
+                "system");
+
+        Employee manager = mock(Employee.class);
+        when(manager.getId()).thenReturn(managerId);
+
+        when(stepRepository.findByTenantIdAndDecisionIsNullOrderByCreatedAtAsc(tenantId))
+                .thenReturn(List.of(step));
+        when(instanceRepository.findByTenantIdAndId(tenantId, instanceId)).thenReturn(Optional.of(instance));
+        when(definitionRepository.findById(definitionId)).thenReturn(Optional.of(definition));
+        when(reportingLineService.chainAbove(eq(requesterId), any())).thenReturn(List.of(manager));
+
+        assertThat(escalationService.escalateOverdueSteps(tenantId, thursday)).isEqualTo(1);
+        // The step stays on the role queue; only the requester's manager is told.
+        assertThat(step.getAssigneeRoleId()).isEqualTo(roleId);
+        assertThat(step.getAssigneeEmployeeId()).isNull();
+
+        // Next day's run: the clock restarted at the escalation, so nothing happens again.
+        assertThat(escalationService.escalateOverdueSteps(tenantId, nextFriday)).isEqualTo(0);
+        verify(stepRepository).save(step);
+    }
+
+    @Test
     @DisplayName("an approver with no manager above yields unassignable rather than looping")
     void approverWithNoManagerAboveYieldsUnassignable() {
         LocalDate friday = LocalDate.of(2026, 9, 18);

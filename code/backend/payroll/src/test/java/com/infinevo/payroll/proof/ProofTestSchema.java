@@ -52,7 +52,7 @@ final class ProofTestSchema {
             if (!tableExists(conn, "core", "approval_email_action_token")) {
                 executeResource(conn, "db/migration/core/V309__approval_escalation_warning_and_email_tokens.sql");
             }
-            if (!columnExists(conn, "approval_step", "assignee_role_id")) {
+            if (!TaxDeclarationTestSchema.columnExists(conn, "core", "approval_step", "assignee_role_id")) {
                 executeResource(conn, "db/migration/core/V315__approval_step_role_queue.sql");
             }
             if (!functionExists(conn, "core", "seed_proof_roles")) {

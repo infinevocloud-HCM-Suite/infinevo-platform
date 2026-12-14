@@ -163,11 +163,14 @@ public class EscalationServiceImpl implements EscalationService {
                     }
                 }
 
-                Instant baseline =
-                        (step.getEscalatedFromEmployeeId() != null || step.getReassignedFromEmployeeId() != null)
-                                        && step.getUpdatedAt() != null
-                                ? step.getUpdatedAt()
-                                : (step.getCreatedAt() != null ? step.getCreatedAt() : step.getUpdatedAt());
+                // W-126.5: a role-queue step keeps no person in escalatedFrom, so its clock restarts from the last
+                // escalation (updatedAt); otherwise the requester's manager is told again on every daily run.
+                Instant baseline = (step.getEscalatedFromEmployeeId() != null
+                                        || step.getReassignedFromEmployeeId() != null
+                                        || (assigneeId == null && roleId != null))
+                                && step.getUpdatedAt() != null
+                        ? step.getUpdatedAt()
+                        : (step.getCreatedAt() != null ? step.getCreatedAt() : step.getUpdatedAt());
                 if (baseline == null) {
                     baseline = Instant.now();
                 }
