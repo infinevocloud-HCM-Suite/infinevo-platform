@@ -248,6 +248,21 @@ class RoleToolProviderTest {
     }
 
     @Test
+    @DisplayName("the proposal card goes back to the model with its summary and every field wrapped as untrusted text")
+    void cardWrapped() throws Exception {
+        AiToolResult result = run("core.propose_role_create", "{\"name\":\"Pay desk\",\"add\":[\"View roles\"]}");
+        assertThat(result.ok()).as(result.error()).isTrue();
+        JsonNode data = result.data();
+        assertThat(data.path("summary").path("quotedText").asText()).contains("Pay desk");
+        assertThat(data.path("fields")).isNotEmpty();
+        for (JsonNode field : data.path("fields")) {
+            assertThat(field.path("value").isTextual())
+                    .as("field %s", field.path("label").asText())
+                    .isFalse();
+        }
+    }
+
+    @Test
     @DisplayName("tenant-admin, employee and platform-admin are locked for update and archive")
     void locked() throws Exception {
         assertThat(run("core.propose_role_update", "{\"role\":\"tenant-admin\",\"add\":[\"View roles\"]}")

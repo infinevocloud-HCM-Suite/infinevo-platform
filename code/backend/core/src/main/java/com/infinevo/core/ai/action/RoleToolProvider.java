@@ -2,13 +2,13 @@ package com.infinevo.core.ai.action;
 
 import static com.infinevo.core.ai.AiToolInputs.rejectUnknown;
 import static com.infinevo.core.ai.AiToolInputs.schema;
-import static com.infinevo.core.ai.action.OrgMasterActionToolProvider.answer;
 import static com.infinevo.core.ai.action.OrgMasterActionToolProvider.given;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.infinevo.core.ai.AiActionField;
 import com.infinevo.core.ai.AiProposedAction;
 import com.infinevo.core.ai.AiTool;
 import com.infinevo.core.ai.AiToolContext;
@@ -715,6 +715,22 @@ public class RoleToolProvider implements AiToolProvider {
         for (int i = 0; i < pairs.length; i += 2) {
             out.put((String) pairs[i], (ObjectNode) pairs[i + 1]);
         }
+        return out;
+    }
+
+    /**
+     * What the model reads for a proposal: the card, and that the user must confirm. Role names are typed by people in
+     * the company, so the summary and every field value go back wrapped as untrusted text (W-114 T1, spec section 10).
+     */
+    static JsonNode answer(AiProposedAction card) {
+        ObjectNode out = JsonNodeFactory.instance.objectNode();
+        out.put("status", card.status().name());
+        out.set("summary", AiUntrustedText.wrap(card.summary()));
+        ArrayNode fields = out.putArray("fields");
+        for (AiActionField field : card.fields()) {
+            fields.addObject().put("label", field.label()).set("value", AiUntrustedText.wrap(field.value()));
+        }
+        out.put("note", "Nothing has been changed yet. The user must press Confirm on the card.");
         return out;
     }
 }
