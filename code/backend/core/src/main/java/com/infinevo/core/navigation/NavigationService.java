@@ -1,5 +1,6 @@
 package com.infinevo.core.navigation;
 
+import com.infinevo.core.ai.help.HelpLibrary;
 import com.infinevo.core.employee.EmployeeService;
 import com.infinevo.core.setup.SetupChecklistService;
 import com.infinevo.core.tenant.TenantBranding;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -62,6 +64,9 @@ public class NavigationService {
      */
     private final EmployeeService employees;
 
+    /** Screen key to plain label from {@code help/screens.json}; empty in unit tests without {@link HelpLibrary}. */
+    private final Map<String, String> screenNames;
+
     @Autowired
     public NavigationService(
             EntitlementService entitlementService,
@@ -71,7 +76,8 @@ public class NavigationService {
             ObjectProvider<SetupChecklistService> setupChecklist,
             ObjectProvider<PlatformTenant> platformTenant,
             ObjectProvider<TenantProfileService> tenantProfiles,
-            ObjectProvider<EmployeeService> employees) {
+            ObjectProvider<EmployeeService> employees,
+            ObjectProvider<HelpLibrary> helpLibrary) {
         this(
                 entitlementService,
                 permissionService,
@@ -80,7 +86,10 @@ public class NavigationService {
                 setupChecklist.getIfAvailable(),
                 platformTenant.getIfAvailable(PlatformTenant::new),
                 tenantProfiles.getIfAvailable(),
-                employees.getIfAvailable());
+                employees.getIfAvailable(),
+                Optional.ofNullable(helpLibrary.getIfAvailable())
+                        .map(HelpLibrary::screenNames)
+                        .orElse(Map.of()));
     }
 
     public NavigationService(EntitlementService entitlementService, PermissionService permissionService) {
@@ -140,10 +149,33 @@ public class NavigationService {
             PlatformTenant platformTenant,
             TenantProfileService tenantProfiles,
             EmployeeService employees) {
+        this(
+                entitlementService,
+                permissionService,
+                catalogueItems,
+                jdbcTemplate,
+                setupChecklist,
+                platformTenant,
+                tenantProfiles,
+                employees,
+                Map.of());
+    }
+
+    public NavigationService(
+            EntitlementService entitlementService,
+            PermissionService permissionService,
+            List<NavigationCatalogue.ItemDefinition> catalogueItems,
+            JdbcTemplate jdbcTemplate,
+            SetupChecklistService setupChecklist,
+            PlatformTenant platformTenant,
+            TenantProfileService tenantProfiles,
+            EmployeeService employees,
+            Map<String, String> screenNames) {
         this.jdbcTemplate = jdbcTemplate;
         this.setupChecklist = setupChecklist;
         this.tenantProfiles = tenantProfiles;
         this.employees = employees;
+        this.screenNames = screenNames == null ? Map.of() : Map.copyOf(screenNames);
         this.platformTenant = Objects.requireNonNull(platformTenant, "platformTenant must not be null");
         this.entitlementService = Objects.requireNonNull(entitlementService, "entitlementService must not be null");
         this.permissionService = Objects.requireNonNull(permissionService, "permissionService must not be null");
@@ -181,6 +213,47 @@ public class NavigationService {
                 homePath(items, actions),
                 branding.logoUrl(),
                 branding.tagline());
+    }
+
+    /**
+     * Live menu preview for the Role Builder (W-126.2): runs the feed filter against {@code actions}
+     * within the bound tenant's held modules, returning visible leaf screens (label and path only).
+     */
+    @Transactional(readOnly = true)
+    public List<NavigationPreviewItem> preview(Set<String> actions) {
+        Set<String> held = actions == null ? Set.of() : actions;
+        boolean platform =
+                TenantContext.current().map(platformTenant::isPlatformTenant).orElse(false);
+        List<NavigationItemResponse> visibleItems = new ArrayList<>();
+        for (NavigationCatalogue.ItemDefinition itemDef : catalogueItems) {
+            filterItem(itemDef, held, platform, true).ifPresent(visibleItems::add);
+        }
+        List<NavigationPreviewItem> screens = new ArrayList<>();
+        collectPreviewLeaves(visibleItems, screens);
+        return List.copyOf(screens);
+    }
+
+    private void collectPreviewLeaves(List<NavigationItemResponse> items, List<NavigationPreviewItem> into) {
+        for (NavigationItemResponse item : items) {
+            if (item.children() != null && !item.children().isEmpty()) {
+                collectPreviewLeaves(item.children(), into);
+            } else if (item.path() != null) {
+                String label = screenNames.getOrDefault(item.key(), fallbackLabel(item.labelKey()));
+                into.add(new NavigationPreviewItem(label, item.path()));
+            }
+        }
+    }
+
+    private static String fallbackLabel(String labelKey) {
+        if (labelKey == null || labelKey.isBlank()) {
+            return "";
+        }
+        String stripped = labelKey.startsWith("nav.") ? labelKey.substring(4) : labelKey;
+        String words = stripped.replace('.', ' ').replace('_', ' ').trim();
+        if (words.isEmpty()) {
+            return labelKey;
+        }
+        return Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
     /** The portal's own page: mounted for every signed-in user whatever the feed says, so always a safe home. */
@@ -362,12 +435,21 @@ public class NavigationService {
 
     private Optional<NavigationItemResponse> filterItem(
             NavigationCatalogue.ItemDefinition itemDef, Set<String> actions, boolean platformTenantBound) {
+        return filterItem(itemDef, actions, platformTenantBound, false);
+    }
+
+    private Optional<NavigationItemResponse> filterItem(
+            NavigationCatalogue.ItemDefinition itemDef,
+            Set<String> actions,
+            boolean platformTenantBound,
+            boolean preview) {
         if (platformTenantBound && CUSTOMER_ONLY_KEYS.contains(itemDef.key())) {
             return Optional.empty();
         }
 
-        // Record check: the portal shows only to a caller with an employee record of their own (D-75)
-        if (PORTAL_KEY.equals(itemDef.key()) && !hasEmployeeRecord()) {
+        // Record check: the portal shows only to a caller with an employee record of their own (D-75).
+        // Preview asks which screens a role's actions unlock regardless of whether the admin holds an employee row.
+        if (!preview && PORTAL_KEY.equals(itemDef.key()) && !hasEmployeeRecord()) {
             return Optional.empty();
         }
 
@@ -385,7 +467,7 @@ public class NavigationService {
         if (itemDef.hasChildren()) {
             List<NavigationItemResponse> visibleChildren = new ArrayList<>();
             for (NavigationCatalogue.ItemDefinition childDef : itemDef.children()) {
-                filterItem(childDef, actions, platformTenantBound).ifPresent(visibleChildren::add);
+                filterItem(childDef, actions, platformTenantBound, preview).ifPresent(visibleChildren::add);
             }
             // A parent with no visible children is itself hidden (W-12.3 §7)
             if (visibleChildren.isEmpty()) {

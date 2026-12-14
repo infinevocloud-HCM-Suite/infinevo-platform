@@ -18,6 +18,7 @@ import com.infinevo.shared.entitlement.PlatformModule;
 import com.infinevo.shared.tenant.PlatformTenant;
 import com.infinevo.shared.tenant.TenantContext;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -813,6 +814,68 @@ class NavigationServiceTest {
 
         assertThat(keysOf(feed)).doesNotContain("core.me");
         assertThat(keysOf(feed)).contains("core.people");
+    }
+
+    @Test
+    @DisplayName("W-126.2: preview returns leaf screen labels and paths for the given actions within entitled modules")
+    void previewFiltersByModuleAndActionsAndResolvesScreenLabels() {
+        when(entitlementService.holds(PlatformModule.PAYROLL)).thenReturn(true);
+        when(entitlementService.holds(PlatformModule.HRMS)).thenReturn(false);
+
+        NavigationService svc = new NavigationService(
+                entitlementService,
+                permissionService,
+                CATALOGUE,
+                null,
+                null,
+                new PlatformTenant(),
+                null,
+                null,
+                Map.of(
+                        "core.org.departments", "Departments",
+                        "payroll.runs", "Payroll runs"));
+
+        List<NavigationPreviewItem> items =
+                svc.preview(Set.of("core.org.read", "hrms.timesheet.read", "payroll.run.read"));
+
+        assertThat(items)
+                .containsExactly(
+                        new NavigationPreviewItem("Departments", "/org/departments"),
+                        new NavigationPreviewItem("Designations", "/org/designations"),
+                        new NavigationPreviewItem("Payroll runs", "/payroll/runs"));
+    }
+
+    @Test
+    @DisplayName("W-126.2: preview skips the caller's own employee record check for the self-service portal")
+    void previewShowsPortalWhenReadOwnIsIncludedEvenWithoutCallerEmployeeRecord() {
+        TenantContext.set(UUID.randomUUID());
+        EmployeeService noEmployee = mock(EmployeeService.class);
+        when(noEmployee.currentEmployee()).thenReturn(Optional.empty());
+
+        NavigationService svc = new NavigationService(
+                entitlementService,
+                permissionService,
+                NavigationCatalogue.DEFAULT_ITEMS,
+                null,
+                null,
+                new PlatformTenant(),
+                null,
+                noEmployee,
+                Map.of("core.me", "My self-service", "core.roles", "Roles"));
+
+        List<NavigationPreviewItem> items = svc.preview(Set.of("core.employee.read_own", "core.role.read"));
+
+        assertThat(items)
+                .containsExactly(
+                        new NavigationPreviewItem("My self-service", "/me"),
+                        new NavigationPreviewItem("Roles", "/roles"));
+    }
+
+    @Test
+    @DisplayName("W-126.2: preview returns empty list for empty or null action sets")
+    void previewEmptyActionsReturnsEmpty() {
+        assertThat(navigationService.preview(Set.of())).isEmpty();
+        assertThat(navigationService.preview(null)).isEmpty();
     }
 
     private NavigationService withEmployees(EmployeeService employees) {
