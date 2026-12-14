@@ -83,6 +83,7 @@ public final class RetentionWorkerTestSchema {
                 }
                 // W-114.10: the W-114.3 chat tables (V200, which needs only tenant, employee, reference.action,
                 // role and role_action above) and the retention grants and indexes on them (V230).
+                PostgresTestContainerInitializer.ensureRoleArchivedAtColumn(conn);
                 if (!tableExists(conn, "core", "ai_session")) {
                     for (String script :
                             new String[] {"core/V200__ai_chat.sql", "core/V230__ai_chat_retention_grants.sql"}) {

@@ -86,6 +86,7 @@ class JobStatusGuardIT extends AbstractIntegrationTest {
                 executeSqlScript(conn, "db/migration/core/V023__user_role.sql");
                 executeSqlScript(conn, "db/migration/core/V025__catalogue_correction.sql");
             }
+            PostgresTestContainerInitializer.ensureRoleArchivedAtColumn(conn);
             if (!tableExists(conn, "core", "job_status")) {
                 executeSqlScript(conn, "db/migration/core/V006__job_status_and_shedlock.sql");
             }

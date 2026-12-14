@@ -208,6 +208,7 @@ public final class PayrollTestSchema {
             if (!tableExists(conn, "core", "role")) {
                 executeResource(conn, "db/migration/core/V021__role.sql");
             }
+            PostgresTestContainerInitializer.ensureRoleArchivedAtColumn(conn);
             if (!tableExists(conn, "core", "role_action")) {
                 executeResource(conn, "db/migration/core/V022__role_action.sql");
             }

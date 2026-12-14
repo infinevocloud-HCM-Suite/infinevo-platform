@@ -274,6 +274,16 @@ public class PostgresTestContainerInitializer
     }
 
     /**
+     * Ensures {@code core.role.archived_at} (W-126.1 / V313) exists when a module test schema applies
+     * {@code V021__role.sql} without the full {@code V313} role-unlock and seed rewrite.
+     */
+    public static void ensureRoleArchivedAtColumn(Connection conn) throws SQLException {
+        try (var stmt = conn.createStatement()) {
+            stmt.execute("ALTER TABLE core.role ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ NULL");
+        }
+    }
+
+    /**
      * A JWK set URI that resolves to nothing, so a context carrying {@code ResourceServerConfig}
      * can start without a Keycloak.
      *

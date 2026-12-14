@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.infinevo.payroll.PayrollTestSchema;
 import com.infinevo.shared.test.AbstractIntegrationTest;
 import com.infinevo.shared.test.EnabledIfDockerAvailable;
+import com.infinevo.shared.test.PostgresTestContainerInitializer;
 import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -41,6 +42,7 @@ class EmployeeDeductionActionSeedIT extends AbstractIntegrationTest {
             if (!PayrollTestSchema.tableExists(conn, "core", "role")) {
                 PayrollTestSchema.executeResource(conn, "db/migration/core/V021__role.sql");
             }
+            PostgresTestContainerInitializer.ensureRoleArchivedAtColumn(conn);
             if (!PayrollTestSchema.tableExists(conn, "core", "role_action")) {
                 PayrollTestSchema.executeResource(conn, "db/migration/core/V022__role_action.sql");
             }

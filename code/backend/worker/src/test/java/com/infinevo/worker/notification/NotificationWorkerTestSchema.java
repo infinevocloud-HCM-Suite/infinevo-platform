@@ -76,6 +76,7 @@ public final class NotificationWorkerTestSchema {
                         executeResource(conn, "db/migration/" + script);
                     }
                 }
+                PostgresTestContainerInitializer.ensureRoleArchivedAtColumn(conn);
             } catch (Exception e) {
                 throw new IllegalStateException("Could not prepare " + DATABASE, e);
             }

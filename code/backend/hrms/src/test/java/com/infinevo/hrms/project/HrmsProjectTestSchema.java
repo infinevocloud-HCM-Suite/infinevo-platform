@@ -100,6 +100,7 @@ public final class HrmsProjectTestSchema {
                 try (var drop = conn.createStatement()) {
                     drop.execute("DROP INDEX IF EXISTS hrms.uk_tte_tenant_entry_task");
                 }
+                PostgresTestContainerInitializer.ensureRoleArchivedAtColumn(conn);
                 if (!tableExists(conn, "hrms", "employee_exit")) {
                     // W-103: the exit actions, their grants and the EXIT approval definition (seeded for each tenant
                     // inserted from now on by the trigger), the exit table, and the clearance and settings tables
