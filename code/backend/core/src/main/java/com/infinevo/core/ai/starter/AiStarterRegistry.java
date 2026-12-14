@@ -32,6 +32,7 @@ public class AiStarterRegistry {
     private static final List<String> PAYROLL_ACTIONS =
             List.of("payroll.run.read", "payroll.salary.read", "payroll.run.execute");
     private static final List<String> ADMIN_ACTIONS = List.of("core.tenant.manage", "core.role.manage");
+    private static final List<String> ROLE_MANAGE_ACTIONS = List.of("core.role.manage");
 
     static final List<AiStarter> SHIPPED = List.of(
             // Self-service
@@ -201,7 +202,15 @@ public class AiStarterRegistry {
                     "core.settings.company",
                     "admin",
                     ADMIN_ACTIONS),
-            t("go-roles", "Take me to roles", "core.find_screen", "core.roles", "admin", ADMIN_ACTIONS));
+            t("go-roles", "Take me to roles", "core.find_screen", "core.roles", "admin", ADMIN_ACTIONS),
+            // W-126.6: only a caller who may change roles
+            t(
+                    "role-from-existing",
+                    "Make a new role from an existing one",
+                    "core.propose_role_create",
+                    "core.roles",
+                    "admin",
+                    ROLE_MANAGE_ACTIONS));
 
     private final List<AiStarter> starters;
 

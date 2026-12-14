@@ -17,10 +17,10 @@ class AiStarterRegistryTest {
     }
 
     @Test
-    @DisplayName("the shipped list loads: 31 starters, labels at most 40, every action group present")
+    @DisplayName("the shipped list loads: 32 starters, labels at most 40, every action group present")
     void shippedListLoads() {
         AiStarterRegistry registry = new AiStarterRegistry();
-        assertThat(registry.all()).hasSize(31);
+        assertThat(registry.all()).hasSize(32);
         assertThat(registry.all())
                 .allSatisfy(s -> assertThat(s.label().length()).isLessThanOrEqualTo(40));
         assertThat(registry.all()).extracting(AiStarter::group).containsAll(AiStarterRegistry.GROUP_ORDER);

@@ -20,3 +20,11 @@ A role is a set of actions a person is allowed to do. Protected roles (`tenant-a
 8. Select Edit to update a configurable role's name or permissions, or Archive to remove an unused role (or archive one still held by users).
 
 To assign roles to people, open Users & access and read the article "Give a person a login and a role".
+
+## Ask the AI helper
+
+The AI helper can list your roles and their permissions, and propose a new role, a change to a role, or archiving one. Nothing changes until you press Confirm on the card, and you can only give permissions you hold yourself. For example:
+
+- "Make a Junior payroll role like Payroll officer but without View pay run amounts."
+- "Give the HR role View payroll runs."
+- "Archive the Interns role."
