@@ -20,6 +20,25 @@ const show = (v) => (v === null || v === undefined || v === '' ? EMPTY : String(
  */
 export function ClaimDescriptions({ claim, showApprovalLink = false, showEmployee = true }) {
   const status = claimStatus(claim.status);
+  const [openingReceipt, setOpeningReceipt] = useState(false);
+  const [receiptError, setReceiptError] = useState(null);
+
+  const handleOpenReceipt = async () => {
+    if (!claim.document_id || openingReceipt) return;
+    setOpeningReceipt(true);
+    setReceiptError(null);
+    try {
+      const { url } = await claimService.receiptLink(claim.document_id);
+      if (url) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err) {
+      setReceiptError(readError(err, 'Could not open the receipt').message);
+    } finally {
+      setOpeningReceipt(false);
+    }
+  };
+
   return (
     <Descriptions bordered column={1} size="small">
       {showEmployee && (
@@ -50,7 +69,24 @@ export function ClaimDescriptions({ claim, showApprovalLink = false, showEmploye
       </Descriptions.Item>
       <Descriptions.Item label="Remarks">{show(claim.remarks)}</Descriptions.Item>
       <Descriptions.Item label="Posted period">{show(claim.posted_period)}</Descriptions.Item>
-      <Descriptions.Item label="Document">{show(claim.document_id)}</Descriptions.Item>
+      <Descriptions.Item label="Document">
+        {claim.document_id ? (
+          <Space direction="vertical" size={2}>
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0, height: 'auto' }}
+              loading={openingReceipt}
+              onClick={handleOpenReceipt}
+            >
+              View receipt
+            </Button>
+            {receiptError && <Text type="danger">{receiptError}</Text>}
+          </Space>
+        ) : (
+          EMPTY
+        )}
+      </Descriptions.Item>
       <Descriptions.Item label="Approval">{show(claim.approval_instance_id)}</Descriptions.Item>
       <Descriptions.Item label="Pay input">{show(claim.pay_input_id)}</Descriptions.Item>
       <Descriptions.Item label="Approved by">{show(claim.approved_by_name)}</Descriptions.Item>

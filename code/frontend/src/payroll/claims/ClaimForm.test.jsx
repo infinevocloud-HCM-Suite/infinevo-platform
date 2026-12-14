@@ -5,9 +5,14 @@ import { ClaimForm, claimSchema } from './ClaimForm.jsx';
 import { claimService } from './claimService.js';
 
 vi.mock('./claimService.js', () => ({
+  ACCEPTED_RECEIPT_TYPES: '.pdf,.png,.jpg,.jpeg',
+  MAX_RECEIPT_BYTES: 10 * 1024 * 1024,
   claimService: {
     components: vi.fn(),
     submit: vi.fn(),
+    updateOwn: vi.fn(),
+    uploadReceipt: vi.fn(),
+    getDocument: vi.fn(),
   },
 }));
 
@@ -173,5 +178,65 @@ describe('ClaimForm (W-47.4 §7)', () => {
     ).toBeDefined();
     expect(screen.getByRole('combobox', { name: 'Component' })).toHaveProperty('disabled', true);
     expect(submitButton().disabled).toBe(true);
+  });
+
+  it('uploads a payment receipt and sends its document_id on submit', async () => {
+    claimService.uploadReceipt.mockResolvedValueOnce({ id: 'doc-receipt-1' });
+    claimService.submit.mockResolvedValueOnce({ id: 'claim-3', status: 'SUBMITTED' });
+    await renderForm();
+
+    await chooseComponent('Fuel');
+    typeAmount('550');
+    const yesterday = dayjs().subtract(1, 'day').format('YYYY-MM-DD');
+    typeBillDate(yesterday);
+
+    const fileInput = document.querySelector('input[type="file"]');
+    const file = new File(['%PDF-1.4'], 'parking-receipt.pdf', { type: 'application/pdf' });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => expect(claimService.uploadReceipt).toHaveBeenCalledWith(file));
+    fireEvent.click(submitButton());
+
+    await waitFor(() =>
+      expect(claimService.submit).toHaveBeenCalledWith({
+        reimbursement_id: 'c-fuel',
+        requested_amount: '550.00',
+        bill_date: yesterday,
+        description: null,
+        document_id: 'doc-receipt-1',
+      })
+    );
+  });
+
+  it('pre-populates existing receipt on edit and preserves document_id', async () => {
+    claimService.getDocument.mockResolvedValueOnce({
+      id: 'doc-existing',
+      originalFilename: 'taxi-bill.jpg',
+    });
+    claimService.updateOwn.mockResolvedValueOnce({ id: 'claim-9', status: 'SUBMITTED' });
+
+    await renderForm({
+      claim: {
+        id: 'claim-9',
+        reimbursement_id: 'c-fuel',
+        requested_amount: '450.00',
+        bill_date: dayjs().subtract(2, 'day').format('YYYY-MM-DD'),
+        description: 'Airport cab',
+        document_id: 'doc-existing',
+      },
+    });
+
+    expect(await screen.findByText('taxi-bill.jpg')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    await waitFor(() =>
+      expect(claimService.updateOwn).toHaveBeenCalledWith('claim-9', {
+        reimbursement_id: 'c-fuel',
+        requested_amount: '450.00',
+        bill_date: dayjs().subtract(2, 'day').format('YYYY-MM-DD'),
+        description: 'Airport cab',
+        document_id: 'doc-existing',
+      })
+    );
   });
 });

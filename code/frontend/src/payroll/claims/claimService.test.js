@@ -100,4 +100,33 @@ describe('claimService (W-47.4 §7)', () => {
     await expect(claimService.deleteOwn('claim-1')).resolves.toBeNull();
     expect(apiClient.delete).toHaveBeenCalledWith('/v1/me/reimbursement-claims/claim-1');
   });
+
+  it('uploadReceipt, getDocument, and receiptLink call the core document endpoints without envelope', async () => {
+    const file = new File(['receipt'], 'receipt.pdf', { type: 'application/pdf' });
+    apiClient.post.mockResolvedValueOnce({ data: { id: 'doc-1', kind: 'REIMBURSEMENT_RECEIPT' } });
+
+    await expect(claimService.uploadReceipt(file)).resolves.toEqual({
+      id: 'doc-1',
+      kind: 'REIMBURSEMENT_RECEIPT',
+    });
+    expect(apiClient.post).toHaveBeenCalledWith(
+      '/v1/documents?kind=REIMBURSEMENT_RECEIPT',
+      expect.any(FormData),
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    );
+
+    apiClient.get.mockResolvedValueOnce({ data: { id: 'doc-1', originalFilename: 'receipt.pdf' } });
+    await expect(claimService.getDocument('doc-1')).resolves.toEqual({
+      id: 'doc-1',
+      originalFilename: 'receipt.pdf',
+    });
+    expect(apiClient.get).toHaveBeenCalledWith('/v1/documents/doc-1');
+
+    apiClient.get.mockResolvedValueOnce({ data: { url: 'https://blob.example/signed', expiresAt: '2026-12-14T12:00:00Z' } });
+    await expect(claimService.receiptLink('doc-1')).resolves.toEqual({
+      url: 'https://blob.example/signed',
+      expiresAt: '2026-12-14T12:00:00Z',
+    });
+    expect(apiClient.get).toHaveBeenCalledWith('/v1/documents/doc-1/link');
+  });
 });
