@@ -3,12 +3,15 @@ import PropTypes from 'prop-types';
 import dayjs from 'dayjs';
 import { Formik } from 'formik';
 import * as Yup from 'yup';
-import { Alert, Button, DatePicker, Drawer, Form, Input, InputNumber, Result, Select, Space } from 'antd';
+import { Alert, Button, DatePicker, Drawer, Form, Input, InputNumber, Result, Select, Space, Upload } from 'antd';
+import { UploadOutlined } from '@ant-design/icons';
 import { claimService } from './claimService.js';
 import { compareAmounts, formatAmount, toAmountString } from './claimLabels.js';
 import { readError } from '../tax/apiError.js';
 
 const DESCRIPTION_MAX = 500;
+const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
+const ACCEPTED_RECEIPT_TYPES = '.pdf,.png,.jpg,.jpeg';
 
 // A 400's fieldErrors may name the wire field or its Java name; both land on the same field.
 const FIELD_OF = {
@@ -23,7 +26,20 @@ const FIELD_OF = {
 
 const isFuture = (day) => Boolean(day) && dayjs(day).isAfter(dayjs(), 'day');
 
-const INITIAL = { reimbursement_id: undefined, requested_amount: null, bill_date: null, description: '' };
+const INITIAL = {
+  reimbursement_id: undefined,
+  requested_amount: null,
+  bill_date: null,
+  description: '',
+  document_id: null,
+};
+
+const isAllowedReceipt = (file) => {
+  const name = (file?.name || '').toLowerCase();
+  const validExt = ['.pdf', '.png', '.jpg', '.jpeg'].some((ext) => name.endsWith(ext));
+  const validMime = ['application/pdf', 'image/png', 'image/jpeg'].includes(file?.type);
+  return validExt || validMime;
+};
 
 // Money stays text throughout: the checks below compare decimal digits, never floats.
 export const claimSchema = Yup.object({
@@ -54,6 +70,9 @@ export function ClaimForm({ open, onClose, onSubmitted, claim = null }) {
   const [loadError, setLoadError] = useState(null);
   const [loadingComponents, setLoadingComponents] = useState(false);
   const [submitError, setSubmitError] = useState(null);
+  const [fileList, setFileList] = useState([]);
+  const [uploading, setUploading] = useState(false);
+  const [receiptError, setReceiptError] = useState(null);
   const inFlight = useRef(false);
 
   const loadComponents = useCallback(async () => {
@@ -71,11 +90,45 @@ export function ClaimForm({ open, onClose, onSubmitted, claim = null }) {
   }, []);
 
   useEffect(() => {
-    if (open) {
-      setSubmitError(null);
-      loadComponents();
+    if (!open) return;
+    setSubmitError(null);
+    setReceiptError(null);
+    setUploading(false);
+    loadComponents();
+
+    if (claim?.document_id) {
+      let active = true;
+      setFileList([
+        {
+          uid: claim.document_id,
+          name: 'Attached receipt',
+          status: 'done',
+          documentId: claim.document_id,
+        },
+      ]);
+      claimService
+        .getDocument?.(claim.document_id)
+        .then((doc) => {
+          const filename = doc?.originalFilename || doc?.fileName || doc?.filename;
+          if (active && filename) {
+            setFileList([
+              {
+                uid: claim.document_id,
+                name: filename,
+                status: 'done',
+                documentId: claim.document_id,
+              },
+            ]);
+          }
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
     }
-  }, [open, loadComponents]);
+    setFileList([]);
+    return undefined;
+  }, [open, claim?.document_id, loadComponents]);
 
   const handleSubmit = async (values, { setSubmitting, setErrors }) => {
     if (inFlight.current) return;
@@ -87,7 +140,7 @@ export function ClaimForm({ open, onClose, onSubmitted, claim = null }) {
         requested_amount: toAmountString(values.requested_amount),
         bill_date: dayjs(values.bill_date).format('YYYY-MM-DD'),
         description: values.description?.trim() || null,
-        document_id: null,
+        document_id: values.document_id || null,
       };
       const result = claim?.id
         ? await claimService.updateOwn(claim.id, payload)
@@ -133,6 +186,7 @@ export function ClaimForm({ open, onClose, onSubmitted, claim = null }) {
                   requested_amount: claim.requested_amount,
                   bill_date: claim.bill_date ? dayjs(claim.bill_date) : null,
                   description: claim.description || '',
+                  document_id: claim.document_id ?? null,
                 }
               : INITIAL
           }
@@ -244,12 +298,61 @@ export function ClaimForm({ open, onClose, onSubmitted, claim = null }) {
                     onBlur={() => setFieldTouched('description', true)}
                   />
                 </Form.Item>
+                <Form.Item
+                  label="Payment receipt"
+                  validateStatus={receiptError ? 'error' : ''}
+                  help={receiptError || 'PDF, PNG or JPG, up to 10 MB'}
+                >
+                  <Upload
+                    accept={ACCEPTED_RECEIPT_TYPES}
+                    maxCount={1}
+                    fileList={fileList}
+                    beforeUpload={(file) => {
+                      if (!isAllowedReceipt(file)) {
+                        setReceiptError('Upload a PDF, PNG, or JPG file');
+                        return Upload.LIST_IGNORE;
+                      }
+                      if (file.size > MAX_RECEIPT_BYTES) {
+                        setReceiptError('File size must be 10 MB or less');
+                        return Upload.LIST_IGNORE;
+                      }
+                      setReceiptError(null);
+                      return true;
+                    }}
+                    customRequest={async ({ file, onSuccess, onError }) => {
+                      setUploading(true);
+                      setReceiptError(null);
+                      try {
+                        const doc = await claimService.uploadReceipt(file);
+                        setFieldValue('document_id', doc?.id ?? null);
+                        onSuccess?.(doc, file);
+                      } catch (err) {
+                        setReceiptError(readError(err, 'Could not upload the receipt').message);
+                        onError?.(err);
+                      } finally {
+                        setUploading(false);
+                      }
+                    }}
+                    onChange={({ fileList: nextList }) => {
+                      setFileList(nextList);
+                    }}
+                    onRemove={() => {
+                      setFieldValue('document_id', null);
+                      setFileList([]);
+                      setReceiptError(null);
+                    }}
+                  >
+                    <Button icon={<UploadOutlined />} disabled={uploading}>
+                      {uploading ? 'Uploading...' : 'Upload receipt'}
+                    </Button>
+                  </Upload>
+                </Form.Item>
                 <Space>
                   <Button
                     type="primary"
                     htmlType="submit"
                     loading={isSubmitting}
-                    disabled={isSubmitting || components.length === 0}
+                    disabled={isSubmitting || uploading || components.length === 0}
                   >
                     {claim ? 'Save changes' : 'Submit claim'}
                   </Button>

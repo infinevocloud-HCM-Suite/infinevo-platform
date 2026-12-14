@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { ClaimDetail } from './ClaimDetail.jsx';
 import { claimService } from './claimService.js';
@@ -11,6 +11,7 @@ vi.mock('@shell/screens', () => ({
 vi.mock('./claimService.js', () => ({
   claimService: {
     get: vi.fn(),
+    receiptLink: vi.fn(),
   },
 }));
 
@@ -112,5 +113,19 @@ describe('ClaimDetail (W-47.4 §7)', () => {
     claimService.get.mockResolvedValueOnce(CLAIM);
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(await screen.findByText('Asha Rao')).toBeDefined();
+  });
+
+  it('opens a signed receipt link when document_id is present', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    claimService.get.mockResolvedValueOnce({ ...CLAIM, document_id: 'doc-receipt-7' });
+    claimService.receiptLink.mockResolvedValueOnce({ url: 'https://blob.example/receipt-7' });
+
+    renderDetail();
+    const viewBtn = await screen.findByRole('button', { name: /view receipt/i });
+    fireEvent.click(viewBtn);
+
+    await waitFor(() => expect(claimService.receiptLink).toHaveBeenCalledWith('doc-receipt-7'));
+    await waitFor(() => expect(openSpy).toHaveBeenCalledWith('https://blob.example/receipt-7', '_blank', 'noopener,noreferrer'));
+    openSpy.mockRestore();
   });
 });
