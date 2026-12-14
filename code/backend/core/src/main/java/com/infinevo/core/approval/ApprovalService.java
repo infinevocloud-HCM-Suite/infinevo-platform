@@ -6,6 +6,7 @@ import com.infinevo.core.authz.UserRoleRepository;
 import com.infinevo.core.employee.EmployeeResponse;
 import com.infinevo.core.employee.EmployeeService;
 import com.infinevo.shared.authz.PermissionService;
+import com.infinevo.shared.authz.UserAccountIdResolver;
 import com.infinevo.shared.tenant.TenantContext;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -31,6 +32,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -112,6 +114,9 @@ public class ApprovalService {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private RoleRepository roleRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private UserAccountIdResolver userAccountIdResolver;
 
     /** Thrown when a step has already been decided (mapped to HTTP 409 ALREADY_DECIDED). */
     public static class StepAlreadyDecidedException extends IllegalStateException {
@@ -548,14 +553,40 @@ public class ApprovalService {
     }
 
     private Set<UUID> callerRoleIds(UUID tenantId, Optional<EmployeeResponse> currentEmployee) {
-        if (userRoleRepository == null
-                || currentEmployee.isEmpty()
-                || currentEmployee.get().userAccountId() == null) {
+        if (userRoleRepository == null) {
             return Set.of();
         }
-        Set<UUID> roleIds = userRoleRepository.findRoleIdsOfUser(
-                tenantId, currentEmployee.get().userAccountId());
+        UUID userAccountId =
+                currentEmployee.map(EmployeeResponse::userAccountId).orElse(null);
+        if (userAccountId == null) {
+            userAccountId = resolveUserAccountIdFromSecurityContext(tenantId);
+        }
+        if (userAccountId == null) {
+            return Set.of();
+        }
+        Set<UUID> roleIds = userRoleRepository.findRoleIdsOfUser(tenantId, userAccountId);
         return roleIds != null ? roleIds : Set.of();
+    }
+
+    private UUID resolveUserAccountIdFromSecurityContext(UUID tenantId) {
+        if (userAccountIdResolver == null) {
+            return null;
+        }
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+            return null;
+        }
+        String subject = auth.getPrincipal() instanceof Jwt jwt ? jwt.getSubject() : auth.getName();
+        if (subject == null || subject.isBlank()) {
+            return null;
+        }
+        try {
+            return userAccountIdResolver
+                    .userAccountIdOf(tenantId, UUID.fromString(subject.trim()))
+                    .orElse(null);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /**
