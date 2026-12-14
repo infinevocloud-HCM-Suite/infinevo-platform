@@ -175,6 +175,12 @@ export function Inbox() {
     loadPending();
   };
 
+  const handleDecideAlreadyDecided = () => {
+    setDecideModal({ open: false, decision: 'APPROVED', step: null });
+    clearSelection();
+    loadPending();
+  };
+
   const clearSelection = () => {
     setSelectedRowKeys([]);
     setSelectedSteps([]);
@@ -229,6 +235,11 @@ export function Inbox() {
             <Link to={`/approvals/${record.instanceId}`} state={{ from }} id={`link-instance-${record.id}`}>
               <Text strong>{formatSummary(record.summary || record.itemRef) || `Instance #${record.instanceId?.substring(0, 8)}`}</Text>
             </Link>
+            {record.assigneeRoleName && (
+              <Tag color="geekblue" style={{ width: 'fit-content' }}>
+                {`For role: ${record.assigneeRoleName}`}
+              </Tag>
+            )}
             {record.subjectEmployeeId && (
               <Text type="secondary" style={{ fontSize: 12 }}>
                 {record.subjectEmployeeName
@@ -470,6 +481,7 @@ export function Inbox() {
           step={decideModal.step}
           onCancel={() => setDecideModal({ open: false, decision: 'APPROVED', step: null })}
           onSuccess={handleDecideSuccess}
+          onAlreadyDecided={handleDecideAlreadyDecided}
         />
       )}
 

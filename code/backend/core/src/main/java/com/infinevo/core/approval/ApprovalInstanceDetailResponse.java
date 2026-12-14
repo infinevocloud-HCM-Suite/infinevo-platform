@@ -45,6 +45,15 @@ public record ApprovalInstanceDetailResponse(
      */
     public static ApprovalInstanceDetailResponse from(
             ApprovalInstance instance, List<ApprovalStep> steps, Map<UUID, String> names, String summary) {
+        return from(instance, steps, names, null, summary);
+    }
+
+    public static ApprovalInstanceDetailResponse from(
+            ApprovalInstance instance,
+            List<ApprovalStep> steps,
+            Map<UUID, String> names,
+            Map<UUID, String> roleNames,
+            String summary) {
         Map<UUID, String> safe = names != null ? names : Map.of();
         List<ApprovalStepResponse> stepResponses = steps.stream()
                 .map(step -> ApprovalStepResponse.from(
@@ -52,7 +61,8 @@ public record ApprovalInstanceDetailResponse(
                                 instance,
                                 null,
                                 ApprovalStepResponse.nameOf(safe, instance.getSubjectEmployeeId()),
-                                safe)
+                                safe,
+                                roleNames)
                         .withSummary(summary))
                 .toList();
         return new ApprovalInstanceDetailResponse(

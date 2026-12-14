@@ -134,7 +134,8 @@ public class EscalationServiceImpl implements EscalationService {
 
             for (ApprovalStep step : pendingSteps) {
                 UUID assigneeId = step.getAssigneeEmployeeId();
-                if (assigneeId == null) {
+                UUID roleId = step.getAssigneeRoleId();
+                if (assigneeId == null && roleId == null) {
                     // Already unassignable, avoid cycling
                     continue;
                 }
@@ -173,7 +174,8 @@ public class EscalationServiceImpl implements EscalationService {
                 LocalDate fromDate = baseline.atZone(ZoneOffset.UTC).toLocalDate();
 
                 UUID workLocationId = null;
-                Optional<Employee> empOpt = employeeRepository.findById(assigneeId);
+                Optional<Employee> empOpt =
+                        assigneeId != null ? employeeRepository.findById(assigneeId) : Optional.empty();
                 if (empOpt.isPresent() && empOpt.get().getWorkLocation() != null) {
                     workLocationId = empOpt.get().getWorkLocation().getId();
                 }
@@ -182,7 +184,8 @@ public class EscalationServiceImpl implements EscalationService {
 
                 int workingDays = countWorkingDays(fromDate, evaluationDate, holidays);
 
-                if (threshold >= 2
+                if (assigneeId != null
+                        && threshold >= 2
                         && step.getEscalationWarningSentAt() == null
                         && workingDays >= (threshold - 1)
                         && workingDays <= threshold) {
@@ -197,18 +200,23 @@ public class EscalationServiceImpl implements EscalationService {
                         escalateToNextStep(tenantId, instance, step, stepDefs, evaluationDate, empOpt.orElse(null));
                     } else {
                         // Overdue! Escalate one level up via ReportingLineService
-                        List<Employee> chain = reportingLineService.chainAbove(assigneeId, evaluationDate);
+                        UUID reportingSubjectId = assigneeId != null ? assigneeId : instance.getSubjectEmployeeId();
+                        List<Employee> chain = reportingLineService.chainAbove(reportingSubjectId, evaluationDate);
                         step.setEscalatedFromEmployeeId(assigneeId);
                         if (chain != null && !chain.isEmpty() && chain.get(0) != null) {
                             Employee nextManager = chain.get(0);
-                            step.setAssigneeEmployeeId(nextManager.getId());
+                            if (assigneeId != null) {
+                                step.setAssigneeEmployeeId(nextManager.getId());
+                            }
                             step.setEscalationWarningSentAt(null);
                             notifyEscalatedApprover(
                                     tenantId,
                                     instance,
                                     nextManager.getId(),
-                                    displayName(empOpt.orElse(null), "Previous approver"));
-                        } else {
+                                    displayName(
+                                            empOpt.orElse(null),
+                                            assigneeId == null ? "Role queue" : "Previous approver"));
+                        } else if (assigneeId != null) {
                             // An approver with no manager above yields unassignable rather than looping
                             step.setAssigneeEmployeeId(null);
                         }
@@ -267,6 +275,7 @@ public class EscalationServiceImpl implements EscalationService {
 
         pendingStep.setReassignedFromEmployeeId(pendingStep.getAssigneeEmployeeId());
         pendingStep.setAssigneeEmployeeId(targetEmployeeId);
+        pendingStep.setAssigneeRoleId(null);
         pendingStep.setReassignReason(request.reason());
         pendingStep.setEscalationWarningSentAt(null);
         pendingStep.setUpdatedAt(Instant.now());
@@ -408,10 +417,14 @@ public class EscalationServiceImpl implements EscalationService {
                 stepRepository.findByTenantIdAndInstanceIdAndStepIndex(tenantId, stepInstanceId, nextIndex);
 
         if (existingNext.isEmpty()) {
+            CoreApproverResolver.Resolved nextTarget =
+                    resolveTargetSafe(tenantId, instance, nextDef, currentStep.getItemRef(), evaluationDate);
             UUID nextAssigneeId =
-                    resolveAssignee(tenantId, instance, nextDef, currentStep.getItemRef(), evaluationDate);
+                    nextTarget instanceof CoreApproverResolver.Resolved.Employee emp ? emp.employeeId() : null;
+            UUID nextRoleId = nextTarget instanceof CoreApproverResolver.Resolved.Role role ? role.roleId() : null;
             ApprovalStep nextStep = new ApprovalStep(
                     tenantId, stepInstanceId, nextIndex, currentStep.getItemRef(), nextDef.kind(), nextAssigneeId);
+            nextStep.setAssigneeRoleId(nextRoleId);
             nextStep.setEscalatedFromEmployeeId(previousAssigneeId);
             nextStep.setCreatedAt(now);
             nextStep.setUpdatedAt(now);
@@ -422,9 +435,14 @@ public class EscalationServiceImpl implements EscalationService {
             }
         } else {
             for (ApprovalStep nextStep : existingNext) {
-                if (nextStep.getAssigneeEmployeeId() == null) {
-                    nextStep.setAssigneeEmployeeId(
-                            resolveAssignee(tenantId, instance, nextDef, nextStep.getItemRef(), evaluationDate));
+                if (nextStep.getAssigneeEmployeeId() == null && nextStep.getAssigneeRoleId() == null) {
+                    CoreApproverResolver.Resolved nextTarget =
+                            resolveTargetSafe(tenantId, instance, nextDef, nextStep.getItemRef(), evaluationDate);
+                    if (nextTarget instanceof CoreApproverResolver.Resolved.Role role) {
+                        nextStep.setAssigneeRoleId(role.roleId());
+                    } else if (nextTarget instanceof CoreApproverResolver.Resolved.Employee emp) {
+                        nextStep.setAssigneeEmployeeId(emp.employeeId());
+                    }
                 }
                 nextStep.setEscalatedFromEmployeeId(previousAssigneeId);
                 nextStep.setCreatedAt(now);
@@ -441,28 +459,37 @@ public class EscalationServiceImpl implements EscalationService {
         }
     }
 
-    private UUID resolveAssignee(
+    private CoreApproverResolver.Resolved resolveTargetSafe(
             UUID tenantId,
             ApprovalInstance instance,
             ApprovalStepDefinition stepDef,
             String itemRef,
             LocalDate evaluationDate) {
         if (approverResolver == null) {
-            return null;
+            return CoreApproverResolver.Resolved.unassigned();
         }
         String contextRef =
                 stepDef.kind() == ApproverKind.PROJECT_MANAGER && itemRef != null ? itemRef : stepDef.assignee();
-        Optional<UUID> resolved =
-                approverResolver.resolve(tenantId, instance.getSubjectEmployeeId(), stepDef.kind(), contextRef);
-        UUID assignedId = resolved.orElse(null);
-        if (delegationService != null && assignedId != null) {
-            Optional<UUID> delegate =
-                    delegationService.resolveDelegate(tenantId, assignedId, instance.getFlowType(), evaluationDate);
-            if (delegate.isPresent()) {
-                assignedId = delegate.get();
-            }
+        CoreApproverResolver.Resolved resolved =
+                approverResolver.resolveTarget(tenantId, instance.getSubjectEmployeeId(), stepDef.kind(), contextRef);
+        if (resolved == null) {
+            resolved = approverResolver
+                    .resolve(tenantId, instance.getSubjectEmployeeId(), stepDef.kind(), contextRef)
+                    .map(CoreApproverResolver.Resolved::employee)
+                    .orElseGet(CoreApproverResolver.Resolved::unassigned);
         }
-        return assignedId;
+        if (resolved instanceof CoreApproverResolver.Resolved.Employee emp) {
+            UUID assignedId = emp.employeeId();
+            if (delegationService != null && assignedId != null) {
+                Optional<UUID> delegate =
+                        delegationService.resolveDelegate(tenantId, assignedId, instance.getFlowType(), evaluationDate);
+                if (delegate.isPresent()) {
+                    assignedId = delegate.get();
+                }
+            }
+            return CoreApproverResolver.Resolved.employee(assignedId);
+        }
+        return resolved;
     }
 
     private void notifyEscalatedApprover(

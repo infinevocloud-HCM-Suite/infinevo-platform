@@ -28,6 +28,7 @@ import java.util.UUID;
         schema = "core",
         indexes = {
             @Index(name = "idx_approval_step_pending", columnList = "tenant_id, assignee_employee_id, decision"),
+            @Index(name = "idx_approval_step_role_pending", columnList = "tenant_id, assignee_role_id, decision"),
             @Index(name = "idx_approval_step_instance", columnList = "tenant_id, instance_id, step_index"),
             @Index(name = "idx_approval_step_escalation_sweep", columnList = "tenant_id, decision, created_at")
         })
@@ -56,6 +57,9 @@ public class ApprovalStep {
 
     @Column(name = "assignee_employee_id")
     private UUID assigneeEmployeeId;
+
+    @Column(name = "assignee_role_id")
+    private UUID assigneeRoleId;
 
     @Column(name = "delegated_from_employee_id")
     private UUID delegatedFromEmployeeId;
@@ -184,6 +188,14 @@ public class ApprovalStep {
 
     public void setAssigneeEmployeeId(UUID assigneeEmployeeId) {
         this.assigneeEmployeeId = assigneeEmployeeId;
+    }
+
+    public UUID getAssigneeRoleId() {
+        return assigneeRoleId;
+    }
+
+    public void setAssigneeRoleId(UUID assigneeRoleId) {
+        this.assigneeRoleId = assigneeRoleId;
     }
 
     public UUID getDelegatedFromEmployeeId() {

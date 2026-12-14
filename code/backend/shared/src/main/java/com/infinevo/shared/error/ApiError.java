@@ -10,6 +10,7 @@ public enum ApiError {
     VALIDATION_FAILED("The request was not valid"),
     NOT_FOUND("The requested resource does not exist"),
     CONFLICT("The request conflicts with the current state"),
+    ALREADY_DECIDED("This step has already been decided"),
 
     UNAUTHENTICATED("Authentication is required"),
     FORBIDDEN("Not permitted"),

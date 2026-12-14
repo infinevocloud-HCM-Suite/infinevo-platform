@@ -101,6 +101,12 @@ public class ApprovalController {
                 .body(ApiErrorResponse.of(ApiError.NOT_FOUND, e.getMessage(), traceId()));
     }
 
+    @ExceptionHandler(ApprovalService.StepAlreadyDecidedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAlreadyDecided(ApprovalService.StepAlreadyDecidedException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiErrorResponse.of(ApiError.ALREADY_DECIDED, e.getMessage(), traceId()));
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ApiErrorResponse> handleIllegalState(IllegalStateException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)

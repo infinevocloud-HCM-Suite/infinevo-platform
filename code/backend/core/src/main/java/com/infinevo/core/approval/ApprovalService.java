@@ -1,5 +1,8 @@
 package com.infinevo.core.approval;
 
+import com.infinevo.core.authz.Role;
+import com.infinevo.core.authz.RoleRepository;
+import com.infinevo.core.authz.UserRoleRepository;
 import com.infinevo.core.employee.EmployeeResponse;
 import com.infinevo.core.employee.EmployeeService;
 import com.infinevo.shared.authz.PermissionService;
@@ -103,6 +106,19 @@ public class ApprovalService {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ApprovalEmailTokenInvalidator emailTokenInvalidator;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private UserRoleRepository userRoleRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RoleRepository roleRepository;
+
+    /** Thrown when a step has already been decided (mapped to HTTP 409 ALREADY_DECIDED). */
+    public static class StepAlreadyDecidedException extends IllegalStateException {
+        public StepAlreadyDecidedException(String message) {
+            super(message);
+        }
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setSummaryProviders(List<ApprovalSummaryProvider> providers) {
@@ -219,6 +235,19 @@ public class ApprovalService {
         return stepDef.kind() == ApproverKind.PROJECT_MANAGER && itemRef != null ? itemRef : stepDef.assignee();
     }
 
+    private CoreApproverResolver.Resolved resolveTargetSafe(
+            UUID tenantId, UUID subjectEmployeeId, ApproverKind kind, String contextRef) {
+        CoreApproverResolver.Resolved resolved =
+                approverResolver.resolveTarget(tenantId, subjectEmployeeId, kind, contextRef);
+        if (resolved != null) {
+            return resolved;
+        }
+        return approverResolver
+                .resolve(tenantId, subjectEmployeeId, kind, contextRef)
+                .map(CoreApproverResolver.Resolved::employee)
+                .orElseGet(CoreApproverResolver.Resolved::unassigned);
+    }
+
     private void createSingleStep(
             UUID tenantId,
             ApprovalInstance instance,
@@ -227,20 +256,27 @@ public class ApprovalService {
             ApprovalStepDefinition stepDef,
             int stepIndex,
             String itemRef) {
-        Optional<UUID> assignee = approverResolver.resolve(
-                tenantId, subjectEmployeeId, stepDef.kind(), resolverContextRef(stepDef, itemRef));
-        UUID assignedId = assignee.orElse(null);
+        CoreApproverResolver.Resolved resolved =
+                resolveTargetSafe(tenantId, subjectEmployeeId, stepDef.kind(), resolverContextRef(stepDef, itemRef));
+        UUID assignedId = null;
+        UUID assignedRoleId = null;
         UUID delegatedFromId = null;
-        if (delegationService != null && assignedId != null) {
-            Optional<UUID> delegate =
-                    delegationService.resolveDelegate(tenantId, assignedId, flowType, LocalDate.now());
-            if (delegate.isPresent()) {
-                delegatedFromId = assignedId;
-                assignedId = delegate.get();
+        if (resolved instanceof CoreApproverResolver.Resolved.Role roleTarget) {
+            assignedRoleId = roleTarget.roleId();
+        } else if (resolved instanceof CoreApproverResolver.Resolved.Employee empTarget) {
+            assignedId = empTarget.employeeId();
+            if (delegationService != null && assignedId != null) {
+                Optional<UUID> delegate =
+                        delegationService.resolveDelegate(tenantId, assignedId, flowType, LocalDate.now());
+                if (delegate.isPresent()) {
+                    delegatedFromId = assignedId;
+                    assignedId = delegate.get();
+                }
             }
         }
         ApprovalStep step =
                 new ApprovalStep(tenantId, instance.getId(), stepIndex, itemRef, stepDef.kind(), assignedId);
+        step.setAssigneeRoleId(assignedRoleId);
         step.setDelegatedFromEmployeeId(delegatedFromId);
         step.setCreatedAt(Instant.now());
         stepRepository.save(step);
@@ -256,20 +292,21 @@ public class ApprovalService {
         Objects.requireNonNull(request, "request must not be null");
 
         ApprovalStep step = stepRepository
-                .findByTenantIdAndId(tenantId, stepId)
+                .findByTenantIdAndIdForUpdate(tenantId, stepId)
+                .or(() -> stepRepository.findByTenantIdAndId(tenantId, stepId))
                 .orElseThrow(() -> new NoSuchElementException("No approval step found with id " + stepId));
 
         if (step.getDecision() != null) {
-            throw new IllegalStateException("Step " + stepId + " has already been decided");
+            throw new StepAlreadyDecidedException("Step " + stepId + " has already been decided");
         }
-
-        Optional<EmployeeResponse> currentEmployee = employeeService.currentEmployee();
-        boolean hasManage = permissionService != null && permissionService.holds("core.approval.manage");
-        verifyStepCaller(step, currentEmployee, hasManage);
 
         ApprovalInstance instance = instanceRepository
                 .findByTenantIdAndId(tenantId, step.getInstanceId())
                 .orElseThrow(() -> new NoSuchElementException("Approval instance not found: " + step.getInstanceId()));
+
+        Optional<EmployeeResponse> currentEmployee = employeeService.currentEmployee();
+        boolean hasManage = permissionService != null && permissionService.holds("core.approval.manage");
+        verifyStepCaller(tenantId, step, instance, currentEmployee, hasManage);
 
         ApprovalDefinition definition = definitionRepository
                 .findById(instance.getDefinitionId())
@@ -392,15 +429,16 @@ public class ApprovalService {
         for (UUID id : stepIds) {
             ApprovalStep step = stepsById.get(id);
             if (step.getDecision() != null) {
-                throw new IllegalStateException("Step " + step.getId() + " has already been decided");
+                throw new StepAlreadyDecidedException("Step " + step.getId() + " has already been decided");
             }
-            verifyStepCaller(step, currentEmployee, hasManage);
 
             ApprovalInstance instance =
                     instancesById.computeIfAbsent(step.getInstanceId(), instanceId -> instanceRepository
                             .findByTenantIdAndId(tenantId, instanceId)
                             .orElseThrow(
                                     () -> new NoSuchElementException("Approval instance not found: " + instanceId)));
+
+            verifyStepCaller(tenantId, step, instance, currentEmployee, hasManage);
 
             if (instance.getFlowType() == null || !ALLOWED_BULK_FLOW_TYPES.contains(instance.getFlowType())) {
                 throw new IllegalArgumentException(
@@ -474,32 +512,78 @@ public class ApprovalService {
         return new ApprovalBulkDecideResponse(lockedSteps.size(), decision);
     }
 
-    private void verifyStepCaller(ApprovalStep step, Optional<EmployeeResponse> currentEmployee, boolean hasManage) {
-        if (step.getAssigneeEmployeeId() == null) {
-            if (!hasManage) {
-                throw new AccessDeniedException(
-                        "Step has no assigned approver and caller does not hold core.approval.manage");
-            }
-        } else {
+    private void verifyStepCaller(
+            UUID tenantId,
+            ApprovalStep step,
+            ApprovalInstance instance,
+            Optional<EmployeeResponse> currentEmployee,
+            boolean hasManage) {
+        if (step.getAssigneeEmployeeId() != null) {
             if (currentEmployee.isEmpty()
                     || !step.getAssigneeEmployeeId()
                             .equals(currentEmployee.get().id())) {
                 throw new AccessDeniedException("Caller is not the assigned approver for step " + step.getId());
             }
+            return;
         }
+        if (step.getAssigneeRoleId() != null) {
+            if (currentEmployee.isPresent()
+                    && instance != null
+                    && currentEmployee.get().id().equals(instance.getSubjectEmployeeId())) {
+                throw new AccessDeniedException("Requester cannot decide their own role-queue step");
+            }
+            if (currentEmployee.isPresent()
+                    && callerRoleIds(tenantId, currentEmployee).contains(step.getAssigneeRoleId())) {
+                return;
+            }
+            if (hasManage) {
+                return;
+            }
+            throw new AccessDeniedException("Caller does not hold the assigned role for step " + step.getId());
+        }
+        if (!hasManage) {
+            throw new AccessDeniedException(
+                    "Step has no assigned approver and caller does not hold core.approval.manage");
+        }
+    }
+
+    private Set<UUID> callerRoleIds(UUID tenantId, Optional<EmployeeResponse> currentEmployee) {
+        if (userRoleRepository == null
+                || currentEmployee.isEmpty()
+                || currentEmployee.get().userAccountId() == null) {
+            return Set.of();
+        }
+        Set<UUID> roleIds = userRoleRepository.findRoleIdsOfUser(
+                tenantId, currentEmployee.get().userAccountId());
+        return roleIds != null ? roleIds : Set.of();
     }
 
     /**
      * The rule {@link #verifyStepCaller} applies, as a yes or no: the step's assignee (after delegation, escalation or
-     * reassignment the engine has already written the new assignee on the step), or anyone holding
-     * {@code core.approval.manage} for a step with no assignee.
+     * reassignment the engine has already written the new assignee on the step), a holder of the step's role queue
+     * (excluding the requester), or anyone holding {@code core.approval.manage} for an unassigned step.
      */
-    private static boolean mayAct(ApprovalStep step, Optional<EmployeeResponse> currentEmployee, boolean hasManage) {
-        if (step.getAssigneeEmployeeId() == null) {
-            return hasManage;
+    private boolean mayAct(
+            UUID tenantId,
+            ApprovalStep step,
+            ApprovalInstance instance,
+            Optional<EmployeeResponse> currentEmployee,
+            boolean hasManage) {
+        if (step.getAssigneeEmployeeId() != null) {
+            return currentEmployee.isPresent()
+                    && step.getAssigneeEmployeeId().equals(currentEmployee.get().id());
         }
-        return currentEmployee.isPresent()
-                && step.getAssigneeEmployeeId().equals(currentEmployee.get().id());
+        if (step.getAssigneeRoleId() != null) {
+            if (currentEmployee.isPresent()
+                    && instance != null
+                    && currentEmployee.get().id().equals(instance.getSubjectEmployeeId())) {
+                return false;
+            }
+            return hasManage
+                    || (currentEmployee.isPresent()
+                            && callerRoleIds(tenantId, currentEmployee).contains(step.getAssigneeRoleId()));
+        }
+        return hasManage;
     }
 
     /**
@@ -535,7 +619,7 @@ public class ApprovalService {
         boolean hasManage = permissionService != null && permissionService.holds("core.approval.manage");
         return open.stream()
                 .filter(s -> !sequential || s.getStepIndex() == first)
-                .anyMatch(s -> mayAct(s, currentEmployee, hasManage));
+                .anyMatch(s -> mayAct(tenantId, s, instance.get(), currentEmployee, hasManage));
     }
 
     /**
@@ -565,12 +649,21 @@ public class ApprovalService {
                 .collect(Collectors.toSet());
     }
 
-    /** The pending steps the caller may decide: their own, plus unassigned ones with {@code core.approval.manage}. */
+    /**
+     * The pending steps the caller may decide: their own, role-queue steps for roles they hold (excluding their own
+     * requests), plus unassigned ones with {@code core.approval.manage}.
+     */
     private Page<ApprovalStep> pendingForCaller(UUID tenantId, Pageable pageable) {
         Optional<EmployeeResponse> currentEmployee = employeeService.currentEmployee();
         boolean hasManage = permissionService != null && permissionService.holds("core.approval.manage");
         if (currentEmployee.isPresent()) {
             UUID empId = currentEmployee.get().id();
+            Set<UUID> roleIds = callerRoleIds(tenantId, currentEmployee);
+            if (!roleIds.isEmpty()) {
+                return hasManage
+                        ? stepRepository.findPendingForEmployeeOrRolesOrUnassigned(tenantId, empId, roleIds, pageable)
+                        : stepRepository.findPendingForEmployeeOrRoles(tenantId, empId, roleIds, pageable);
+            }
             if (hasManage) {
                 return stepRepository.findPendingForAssigneeOrUnassigned(tenantId, empId, pageable);
             }
@@ -680,13 +773,17 @@ public class ApprovalService {
                         } else {
                             // If next steps already existed (e.g. from tests), activate their clocks
                             for (ApprovalStep nextStep : existingNext) {
-                                if (nextStep.getAssigneeEmployeeId() == null) {
-                                    Optional<UUID> assignee = approverResolver.resolve(
+                                if (nextStep.getAssigneeEmployeeId() == null && nextStep.getAssigneeRoleId() == null) {
+                                    CoreApproverResolver.Resolved resolved = resolveTargetSafe(
                                             tenantId,
                                             instance.getSubjectEmployeeId(),
                                             stepDefs.get(nextIndex).kind(),
                                             resolverContextRef(stepDefs.get(nextIndex), nextStep.getItemRef()));
-                                    assignee.ifPresent(nextStep::setAssigneeEmployeeId);
+                                    if (resolved instanceof CoreApproverResolver.Resolved.Role roleTarget) {
+                                        nextStep.setAssigneeRoleId(roleTarget.roleId());
+                                    } else if (resolved instanceof CoreApproverResolver.Resolved.Employee empTarget) {
+                                        nextStep.setAssigneeEmployeeId(empTarget.employeeId());
+                                    }
                                 }
                                 nextStep.setCreatedAt(Instant.now());
                                 stepRepository.save(nextStep);
@@ -757,6 +854,7 @@ public class ApprovalService {
                 .toList();
         Map<UUID, String> subjectNames =
                 subjectIds.isEmpty() ? Collections.emptyMap() : employeeService.displayNames(subjectIds);
+        Map<UUID, String> roleNames = roleNames(tenantId, stepPage.getContent());
         Map<UUID, String> summaries = summariesFor(tenantId, instanceMap.values());
 
         return stepPage.map(step -> {
@@ -765,7 +863,7 @@ public class ApprovalService {
                     (inst != null && inst.getDefinitionId() != null) ? totalStepsMap.get(inst.getDefinitionId()) : null;
             String subjectName =
                     (inst != null && subjectNames != null) ? subjectNames.get(inst.getSubjectEmployeeId()) : null;
-            return ApprovalStepResponse.from(step, inst, totalSteps, subjectName)
+            return ApprovalStepResponse.from(step, inst, totalSteps, subjectName, null, roleNames)
                     .withSummary(summaries.get(step.getInstanceId()));
         });
     }
@@ -810,7 +908,23 @@ public class ApprovalService {
                 instance,
                 steps,
                 peopleNames(instance, steps),
+                roleNames(tenantId, steps),
                 summariesFor(tenantId, List.of(instance)).get(instance.getId()));
+    }
+
+    private Map<UUID, String> roleNames(UUID tenantId, Collection<ApprovalStep> steps) {
+        if (roleRepository == null || steps == null || steps.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Set<UUID> roleIds = steps.stream()
+                .map(ApprovalStep::getAssigneeRoleId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (roleIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return roleRepository.findByTenantIdAndIdIn(tenantId, roleIds).stream()
+                .collect(Collectors.toMap(Role::getId, Role::getName, (a, b) -> a));
     }
 
     /**
@@ -872,6 +986,7 @@ public class ApprovalService {
         List<ApprovalStep> steps = stepRepository.findByTenantIdAndInstanceIdOrderByStepIndexAsc(tenantId, instanceId);
         // D-71, D-79: one lookup for the trail, not one per step, as the inbox names its subjects.
         Map<UUID, String> names = peopleNames(instance, steps);
+        Map<UUID, String> roleNames = roleNames(tenantId, steps);
         return new ApprovalHistoryResponse(
                 instance.getId(),
                 instance.getFlowType(),
@@ -883,7 +998,7 @@ public class ApprovalService {
                 instance.getCreatedAt(),
                 instance.getCompletedAt(),
                 steps.stream()
-                        .map(step -> ApprovalHistoryResponse.ApprovalHistoryStepResponse.from(step, names))
+                        .map(step -> ApprovalHistoryResponse.ApprovalHistoryStepResponse.from(step, names, roleNames))
                         .toList());
     }
 

@@ -29,6 +29,9 @@ public record ApprovalHistoryResponse(
             ApproverKind approverKind,
             UUID assigneeEmployeeId,
             String assigneeName,
+            UUID assigneeRoleId,
+            String assigneeRoleName,
+            boolean decidedOnBehalfOfRole,
             UUID delegatedFromEmployeeId,
             String delegatedFromEmployeeName,
             UUID escalatedFromEmployeeId,
@@ -44,7 +47,7 @@ public record ApprovalHistoryResponse(
 
         /** {@code assigneeName} is the assignee's display name (D-71), or null when the step has no assignee. */
         public static ApprovalHistoryStepResponse from(ApprovalStep step, String assigneeName) {
-            return from(step, assigneeName, null);
+            return from(step, assigneeName, null, null);
         }
 
         /**
@@ -52,13 +55,22 @@ public record ApprovalHistoryResponse(
          * for the whole trail; an id the map does not hold gives a null name.
          */
         public static ApprovalHistoryStepResponse from(ApprovalStep step, Map<UUID, String> names) {
+            return from(step, names, null);
+        }
+
+        public static ApprovalHistoryStepResponse from(
+                ApprovalStep step, Map<UUID, String> names, Map<UUID, String> roleNames) {
             Map<UUID, String> safe = names != null ? names : Map.of();
-            return from(step, ApprovalStepResponse.nameOf(safe, step.getAssigneeEmployeeId()), safe);
+            return from(step, ApprovalStepResponse.nameOf(safe, step.getAssigneeEmployeeId()), safe, roleNames);
         }
 
         private static ApprovalHistoryStepResponse from(
-                ApprovalStep step, String assigneeName, Map<UUID, String> names) {
+                ApprovalStep step, String assigneeName, Map<UUID, String> names, Map<UUID, String> roleNames) {
             Map<UUID, String> safe = names != null ? names : Map.of();
+            Map<UUID, String> safeRoles = roleNames != null ? roleNames : Map.of();
+            boolean onBehalfOfRole = step.getAssigneeRoleId() != null
+                    && step.getAssigneeEmployeeId() != null
+                    && step.getDecision() != null;
             return new ApprovalHistoryStepResponse(
                     step.getId(),
                     step.getStepIndex(),
@@ -66,6 +78,9 @@ public record ApprovalHistoryResponse(
                     step.getApproverKind(),
                     step.getAssigneeEmployeeId(),
                     assigneeName,
+                    step.getAssigneeRoleId(),
+                    ApprovalStepResponse.nameOf(safeRoles, step.getAssigneeRoleId()),
+                    onBehalfOfRole,
                     step.getDelegatedFromEmployeeId(),
                     ApprovalStepResponse.nameOf(safe, step.getDelegatedFromEmployeeId()),
                     step.getEscalatedFromEmployeeId(),

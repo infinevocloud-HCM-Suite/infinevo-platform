@@ -124,7 +124,18 @@ export function InstanceDetail({ instanceId: propInstanceId } = {}) {
     {
       title: 'Assignee',
       key: 'assignee',
-      render: (_, step) => personName(step.assigneeEmployeeName),
+      render: (_, step) => {
+        if (step.assigneeEmployeeName && step.assigneeRoleName) {
+          return `${step.assigneeEmployeeName} (on behalf of role ${step.assigneeRoleName})`;
+        }
+        if (step.assigneeEmployeeName) {
+          return step.assigneeEmployeeName;
+        }
+        if (step.assigneeRoleName) {
+          return <Tag color="geekblue">{`For role: ${step.assigneeRoleName}`}</Tag>;
+        }
+        return EMPTY;
+      },
     },
     {
       title: 'Decision',
@@ -276,6 +287,11 @@ export function InstanceDetail({ instanceId: propInstanceId } = {}) {
                             : ''}
                           {event.assigneeEmployeeId
                             ? ` • Assignee: ${personName(event.assigneeName || event.assigneeEmployeeName)}`
+                            : ''}
+                          {event.assigneeRoleName && (event.decidedOnBehalfOfRole || event.assigneeEmployeeId)
+                            ? ` • on behalf of role ${event.assigneeRoleName}`
+                            : event.assigneeRoleName
+                            ? ` • For role: ${event.assigneeRoleName}`
                             : ''}
                           {event.delegatedFromEmployeeId
                             ? ` • Delegated from: ${personName(event.delegatedFromEmployeeName)}`

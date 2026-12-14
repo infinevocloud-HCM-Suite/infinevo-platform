@@ -14,6 +14,7 @@ public record ApprovalStepResponse(
         String itemRef,
         ApproverKind approverKind,
         UUID assigneeEmployeeId,
+        UUID assigneeRoleId,
         UUID delegatedFromEmployeeId,
         UUID escalatedFromEmployeeId,
         UUID reassignedFromEmployeeId,
@@ -30,9 +31,67 @@ public record ApprovalStepResponse(
         Integer totalSteps,
         String subjectEmployeeName,
         String assigneeEmployeeName,
+        String assigneeRoleName,
         String delegatedFromEmployeeName,
         String escalatedFromEmployeeName,
         String reassignedFromEmployeeName) {
+
+    /** Pre-W-126.5 constructor without role queue fields, kept for existing test fixtures. */
+    public ApprovalStepResponse(
+            UUID id,
+            UUID instanceId,
+            int stepIndex,
+            String itemRef,
+            ApproverKind approverKind,
+            UUID assigneeEmployeeId,
+            UUID delegatedFromEmployeeId,
+            UUID escalatedFromEmployeeId,
+            UUID reassignedFromEmployeeId,
+            String reassignReason,
+            ApprovalDecision decision,
+            String comment,
+            BigDecimal approvedAmount,
+            Instant decidedAt,
+            Instant createdAt,
+            ApprovalFlowType flowType,
+            UUID subjectEmployeeId,
+            UUID itemId,
+            String summary,
+            Integer totalSteps,
+            String subjectEmployeeName,
+            String assigneeEmployeeName,
+            String delegatedFromEmployeeName,
+            String escalatedFromEmployeeName,
+            String reassignedFromEmployeeName) {
+        this(
+                id,
+                instanceId,
+                stepIndex,
+                itemRef,
+                approverKind,
+                assigneeEmployeeId,
+                null,
+                delegatedFromEmployeeId,
+                escalatedFromEmployeeId,
+                reassignedFromEmployeeId,
+                reassignReason,
+                decision,
+                comment,
+                approvedAmount,
+                decidedAt,
+                createdAt,
+                flowType,
+                subjectEmployeeId,
+                itemId,
+                summary,
+                totalSteps,
+                subjectEmployeeName,
+                assigneeEmployeeName,
+                null,
+                delegatedFromEmployeeName,
+                escalatedFromEmployeeName,
+                reassignedFromEmployeeName);
+    }
 
     /** This step with its title replaced; a blank title keeps the current one. */
     public ApprovalStepResponse withSummary(String newSummary) {
@@ -46,6 +105,7 @@ public record ApprovalStepResponse(
                 itemRef,
                 approverKind,
                 assigneeEmployeeId,
+                assigneeRoleId,
                 delegatedFromEmployeeId,
                 escalatedFromEmployeeId,
                 reassignedFromEmployeeId,
@@ -62,6 +122,7 @@ public record ApprovalStepResponse(
                 totalSteps,
                 subjectEmployeeName,
                 assigneeEmployeeName,
+                assigneeRoleName,
                 delegatedFromEmployeeName,
                 escalatedFromEmployeeName,
                 reassignedFromEmployeeName);
@@ -99,7 +160,18 @@ public record ApprovalStepResponse(
             Integer totalSteps,
             String subjectEmployeeName,
             java.util.Map<UUID, String> names) {
+        return from(step, instance, totalSteps, subjectEmployeeName, names, null);
+    }
+
+    public static ApprovalStepResponse from(
+            ApprovalStep step,
+            ApprovalInstance instance,
+            Integer totalSteps,
+            String subjectEmployeeName,
+            java.util.Map<UUID, String> names,
+            java.util.Map<UUID, String> roleNames) {
         java.util.Map<UUID, String> safe = names != null ? names : java.util.Map.of();
+        java.util.Map<UUID, String> safeRoles = roleNames != null ? roleNames : java.util.Map.of();
         ApprovalFlowType flowType = instance != null ? instance.getFlowType() : null;
         UUID subjectEmployeeId = instance != null ? instance.getSubjectEmployeeId() : null;
         UUID itemId = instance != null ? instance.getSubjectId() : null;
@@ -121,6 +193,7 @@ public record ApprovalStepResponse(
                 step.getItemRef(),
                 step.getApproverKind(),
                 step.getAssigneeEmployeeId(),
+                step.getAssigneeRoleId(),
                 step.getDelegatedFromEmployeeId(),
                 step.getEscalatedFromEmployeeId(),
                 step.getReassignedFromEmployeeId(),
@@ -137,6 +210,7 @@ public record ApprovalStepResponse(
                 totalSteps,
                 subjectEmployeeName,
                 nameOf(safe, step.getAssigneeEmployeeId()),
+                nameOf(safeRoles, step.getAssigneeRoleId()),
                 nameOf(safe, step.getDelegatedFromEmployeeId()),
                 nameOf(safe, step.getEscalatedFromEmployeeId()),
                 nameOf(safe, step.getReassignedFromEmployeeId()));

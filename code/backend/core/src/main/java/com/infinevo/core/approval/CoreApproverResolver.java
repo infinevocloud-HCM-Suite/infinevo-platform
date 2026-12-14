@@ -47,6 +47,44 @@ public class CoreApproverResolver {
         this.customResolvers = customResolvers != null ? customResolvers : Collections.emptyList();
     }
 
+    public sealed interface Resolved permits Resolved.Employee, Resolved.Role, Resolved.Unassigned {
+        record Employee(UUID employeeId) implements Resolved {}
+
+        record Role(UUID roleId) implements Resolved {}
+
+        record Unassigned() implements Resolved {}
+
+        static Resolved employee(UUID employeeId) {
+            return new Employee(employeeId);
+        }
+
+        static Resolved role(UUID roleId) {
+            return new Role(roleId);
+        }
+
+        static Resolved unassigned() {
+            return new Unassigned();
+        }
+    }
+
+    /**
+     * Resolves an approval step target (W-126.5): {@link ApproverKind#ROLE} resolves to a {@link Resolved.Role}
+     * queue so every active holder of the role sees the step, while employee-based kinds resolve to
+     * {@link Resolved.Employee} or {@link Resolved.Unassigned}.
+     */
+    public Resolved resolveTarget(UUID tenantId, UUID employeeId, ApproverKind kind, String contextRef) {
+        Objects.requireNonNull(tenantId, "tenantId must not be null");
+        Objects.requireNonNull(employeeId, "employeeId must not be null");
+        Objects.requireNonNull(kind, "kind must not be null");
+
+        if (kind == ApproverKind.ROLE) {
+            return resolveRoleTarget(tenantId, contextRef);
+        }
+        return resolve(tenantId, employeeId, kind, contextRef)
+                .map(Resolved::employee)
+                .orElseGet(Resolved::unassigned);
+    }
+
     public Optional<UUID> resolve(UUID tenantId, UUID employeeId, ApproverKind kind, String contextRef) {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(employeeId, "employeeId must not be null");
@@ -81,6 +119,17 @@ public class CoreApproverResolver {
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }
+    }
+
+    private Resolved resolveRoleTarget(UUID tenantId, String roleCode) {
+        if (roleCode == null || roleCode.isBlank()) {
+            return Resolved.unassigned();
+        }
+        return roleRepository
+                .findByTenantIdAndCode(tenantId, roleCode.trim())
+                .filter(role -> role.getArchivedAt() == null)
+                .map(role -> Resolved.role(role.getId()))
+                .orElseGet(Resolved::unassigned);
     }
 
     private Optional<UUID> resolveRole(UUID tenantId, String roleCode) {

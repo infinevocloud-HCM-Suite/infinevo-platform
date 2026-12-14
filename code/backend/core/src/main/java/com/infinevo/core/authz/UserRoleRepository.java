@@ -58,6 +58,24 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UUID> {
     Set<String> findRoleCodesOfUser(@Param("tenantId") UUID tenantId, @Param("userAccountId") UUID userAccountId);
 
     /**
+     * The IDs of every active (non-archived) role a user holds in a tenant (W-126.5 role approval queue).
+     */
+    @Query(
+            """
+            select distinct r.id
+              from UserRole ur, Role r, UserAccount ua
+             where ur.tenantId = :tenantId
+               and ur.userAccountId = :userAccountId
+               and r.tenantId = ur.tenantId
+               and r.id = ur.roleId
+               and r.archivedAt is null
+               and ua.tenantId = ur.tenantId
+               and ua.id = ur.userAccountId
+               and ua.status = 'ACTIVE'
+            """)
+    Set<UUID> findRoleIdsOfUser(@Param("tenantId") UUID tenantId, @Param("userAccountId") UUID userAccountId);
+
+    /**
      * How many active accounts hold this role in this tenant — the "last tenant-admin" guard (W-73.4). A
      * disabled holder ({@code core.user_account.status} not {@code ACTIVE}) cannot sign in, so does not count.
      */

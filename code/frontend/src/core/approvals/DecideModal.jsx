@@ -7,7 +7,7 @@ import { approvalService } from './approvalService.js';
 const { Text } = Typography;
 const { TextArea } = Input;
 
-export function DecideModal({ open, decision, step, onCancel, onSuccess }) {
+export function DecideModal({ open, decision, step, onCancel, onSuccess, onAlreadyDecided }) {
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
 
@@ -42,6 +42,16 @@ export function DecideModal({ open, decision, step, onCancel, onSuccess }) {
       onSuccess();
     } catch (err) {
       if (err?.errorFields) return; // Form validation error
+      const isAlreadyDecided =
+        err?.status === 409 ||
+        err?.response?.status === 409 ||
+        err?.code === 'ALREADY_DECIDED' ||
+        err?.response?.data?.code === 'ALREADY_DECIDED';
+      if (isAlreadyDecided) {
+        await errorMsg('Already Decided', 'Already decided by a colleague');
+        onAlreadyDecided?.();
+        return;
+      }
       await errorMsg(err);
     } finally {
       setSubmitting(false);
@@ -135,4 +145,5 @@ DecideModal.propTypes = {
   }),
   onCancel: PropTypes.func.isRequired,
   onSuccess: PropTypes.func.isRequired,
+  onAlreadyDecided: PropTypes.func,
 };

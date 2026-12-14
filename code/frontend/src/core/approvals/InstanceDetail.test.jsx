@@ -158,4 +158,61 @@ describe('InstanceDetail component', () => {
       expect(screen.getByText('No history events recorded.')).toBeDefined();
     });
   });
+
+  it('renders role queue tag when pending and on-behalf-of-role text when decided', async () => {
+    approvalService.get.mockResolvedValueOnce({
+      id: 'inst-rq',
+      flowType: 'REGULARIZATION',
+      status: 'APPROVED',
+      subjectEmployeeId: 'emp-req',
+      subjectEmployeeName: 'Requester One',
+      steps: [
+        {
+          id: 'step-rq-1',
+          stepIndex: 0,
+          approverKind: 'ROLE',
+          assigneeEmployeeId: 'emp-hr',
+          assigneeEmployeeName: 'Priya Nair',
+          assigneeRoleName: 'Senior HR',
+          decision: 'APPROVED',
+          decidedAt: '2026-10-02T10:00:00Z',
+        },
+        {
+          id: 'step-rq-2',
+          stepIndex: 1,
+          approverKind: 'ROLE',
+          assigneeEmployeeId: null,
+          assigneeEmployeeName: null,
+          assigneeRoleName: 'Finance Lead',
+          decision: null,
+        },
+      ],
+    });
+    approvalService.history.mockResolvedValueOnce({
+      steps: [
+        {
+          stepId: 'step-rq-1',
+          stepIndex: 0,
+          decision: 'APPROVED',
+          assigneeEmployeeId: 'emp-hr',
+          assigneeName: 'Priya Nair',
+          assigneeRoleName: 'Senior HR',
+          decidedOnBehalfOfRole: true,
+          decidedAt: '2026-10-02T10:00:00Z',
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <InstanceDetail instanceId="inst-rq" />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Priya Nair (on behalf of role Senior HR)')).toBeDefined();
+      expect(screen.getByText('For role: Finance Lead')).toBeDefined();
+      expect(screen.getAllByText(/on behalf of role Senior HR/).length).toBeGreaterThanOrEqual(2);
+    });
+  });
 });

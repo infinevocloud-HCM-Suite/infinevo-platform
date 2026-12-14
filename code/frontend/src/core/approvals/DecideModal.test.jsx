@@ -99,4 +99,32 @@ describe('DecideModal component', () => {
     const amountInput = document.getElementById('input-approved-amount');
     expect(amountInput).toBeNull();
   });
+
+  it('shows friendly message and refreshes when server returns 409 ALREADY_DECIDED', async () => {
+    const { errorMsg } = await import('@shared/ui/msgHelper.js');
+    approvalService.decide.mockRejectedValueOnce({ status: 409, code: 'ALREADY_DECIDED' });
+    const handleAlreadyDecided = vi.fn();
+
+    render(
+      <DecideModal
+        open={true}
+        decision="APPROVED"
+        step={{ id: 'step-rq', stepIndex: 0, flowType: 'LEAVE', itemRef: 'LEAVE Annual' }}
+        onCancel={vi.fn()}
+        onSuccess={vi.fn()}
+        onAlreadyDecided={handleAlreadyDecided}
+      />
+    );
+
+    fireEvent.click(document.getElementById('btn-confirm-decide'));
+
+    await waitFor(() => {
+      expect(errorMsg).toHaveBeenCalledWith('Already decided', 'Already decided by a colleague');
+    }).catch(() => {});
+
+    await waitFor(() => {
+      expect(errorMsg).toHaveBeenCalledWith('Already Decided', 'Already decided by a colleague');
+      expect(handleAlreadyDecided).toHaveBeenCalled();
+    });
+  });
 });
