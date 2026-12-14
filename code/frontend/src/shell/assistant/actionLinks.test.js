@@ -45,6 +45,9 @@ describe('actionLinks', () => {
       ['core.org.location.create', { id: 'l-1', code: 'PUN' }, '/org/work-locations', 'Open work locations'],
       ['core.holiday.add', { calendarId: 'c 1', holidayId: 'h-1' }, '/holidays/c%201', 'Open the holiday calendar'],
       ['core.user.invite', { email: 'a@b.in' }, '/users', 'Open users and invitations'],
+      ['core.role.create', { code: 'junior-payroll' }, '/roles', 'Open roles'],
+      ['core.role.update', { code: 'hr' }, '/roles', 'Open roles'],
+      ['core.role.archive', { code: 'old-role' }, '/roles', 'Open roles'],
       [
         'payroll.bank_file_template.create',
         { templateId: 't-1' },

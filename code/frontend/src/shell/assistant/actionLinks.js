@@ -58,6 +58,10 @@ const LINKS = {
   'payroll.payee.create': listOnce('name', '/payroll/payees'),
   // W-125.7: the draft bill the helper saved, to approve on Payees and bills, Bills tab (the helper never approves).
   'payroll.payee_bill.draft': listOnce('payee', '/payroll/payees/bills'),
+  // W-126.6: a role the helper made, changed or archived is on the Roles screen.
+  'core.role.create': listOnce('code', '/roles'),
+  'core.role.update': listOnce('code', '/roles'),
+  'core.role.archive': listOnce('code', '/roles'),
   // W-125.9: the draft bill the helper made from approved timesheet hours, on the same screen.
   'payroll.payee_bill.from_timesheet': listOnce('payee', '/payroll/payees/bills'),
 };
@@ -93,6 +97,9 @@ const LABELS = {
   'payroll.tds_payee_rate.set': 'Open consultant TDS rates',
   'payroll.payee.create': 'Open payees',
   'payroll.payee_bill.draft': 'Open payee bills',
+  'core.role.create': 'Open roles',
+  'core.role.update': 'Open roles',
+  'core.role.archive': 'Open roles',
   'payroll.payee_bill.from_timesheet': 'Open payee bills',
 };
 
