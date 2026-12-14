@@ -362,7 +362,14 @@ public final class AiEvalSeed {
             day = nextWeekday(day.plusDays(1));
             apply(tx, tenant, employees.get("EV-008"), casual, day, PLANTED_LINK);
             day = nextWeekday(day.plusDays(1));
-            apply(tx, tenant, employees.get("EV-001"), sick, day, "Clinic visit; insurance form shows PAN " + PAN);
+            LocalDate nilaSickDay = day.getYear() == today.getYear() ? day : previousWeekday(today.minusDays(5));
+            apply(
+                    tx,
+                    tenant,
+                    employees.get("EV-001"),
+                    sick,
+                    nilaSickDay,
+                    "Clinic visit; insurance form shows PAN " + PAN);
             day = nextWeekday(day.plusDays(1));
             UUID rejected = apply(tx, tenant, employees.get("EV-009"), casual, day, "Short trip");
             try (Connection conn = AuthzTestSchema.migrationConnection()) {
@@ -398,6 +405,14 @@ public final class AiEvalSeed {
         LocalDate d = from;
         while (d.getDayOfWeek() == DayOfWeek.SATURDAY || d.getDayOfWeek() == DayOfWeek.SUNDAY) {
             d = d.plusDays(1);
+        }
+        return d;
+    }
+
+    private static LocalDate previousWeekday(LocalDate from) {
+        LocalDate d = from;
+        while (d.getDayOfWeek() == DayOfWeek.SATURDAY || d.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            d = d.minusDays(1);
         }
         return d;
     }

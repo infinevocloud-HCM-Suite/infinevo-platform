@@ -382,10 +382,9 @@ class W125PayeeTdsMigrationIT {
     }
 
     private static boolean holds(Connection conn, UUID tenant, String roleCode, String action) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT count(*) FROM core.role_action ra"
-                        + " JOIN core.role r ON r.id = ra.role_id"
-                        + " WHERE ra.tenant_id = ? AND r.tenant_id = ? AND r.code = ? AND r.is_system AND ra.action_code = ?")) {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT count(*) FROM core.role_action ra"
+                + " JOIN core.role r ON r.id = ra.role_id"
+                + " WHERE ra.tenant_id = ? AND r.tenant_id = ? AND r.code = ? AND ra.action_code = ?")) {
             ps.setObject(1, tenant);
             ps.setObject(2, tenant);
             ps.setString(3, roleCode);

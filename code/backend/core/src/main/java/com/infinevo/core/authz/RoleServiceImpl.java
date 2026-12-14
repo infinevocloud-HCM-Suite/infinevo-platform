@@ -203,6 +203,12 @@ public class RoleServiceImpl implements RoleService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<RoleResponse> list() {
+        return list(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<RoleResponse> list(boolean includeArchived) {
         UUID tenantId = TenantContext.require();
         List<Role> roles = includeArchived

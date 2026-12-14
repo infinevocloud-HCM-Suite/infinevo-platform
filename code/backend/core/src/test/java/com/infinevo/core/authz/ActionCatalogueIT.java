@@ -183,7 +183,10 @@ class ActionCatalogueIT extends AbstractIntegrationTest {
 
         List<RoleResponse> roles = roleService.list();
         Map<String, Set<String>> held = systemRoleActions(tenant);
-        assertThat(roles).allSatisfy(r -> assertThat(r.system()).isTrue());
+        assertThat(roles)
+                .filteredOn(RoleResponse::system)
+                .extracting(RoleResponse::code)
+                .containsExactlyInAnyOrder("platform-admin", "tenant-admin", "employee");
         assertThat(roles).hasSize(7).allSatisfy(r -> assertThat(Set.copyOf(r.actionCodes()))
                 .as(r.code())
                 .isEqualTo(held.get(r.code())));
@@ -211,7 +214,7 @@ class ActionCatalogueIT extends AbstractIntegrationTest {
         return codes;
     }
 
-    /** System role code to the action codes it holds, in one tenant, as the schema owner. */
+    /** Seeded role code to the action codes it holds, in one tenant, as the schema owner. */
     private static Map<String, Set<String>> systemRoleActions(UUID tenantId) throws SQLException {
         Map<String, Set<String>> held = new HashMap<>();
         try (Connection conn = AuthzTestSchema.migrationConnection();
@@ -220,7 +223,8 @@ class ActionCatalogueIT extends AbstractIntegrationTest {
                         SELECT r.code, ra.action_code
                           FROM core.role r
                           LEFT JOIN core.role_action ra ON ra.tenant_id = r.tenant_id AND ra.role_id = r.id
-                         WHERE r.tenant_id = ? AND r.is_system
+                         WHERE r.tenant_id = ?
+                           AND r.code IN ('platform-admin', 'tenant-admin', 'hr', 'manager', 'payroll-officer', 'finance', 'employee')
                         """)) {
             ps.setObject(1, tenantId);
             try (ResultSet rs = ps.executeQuery()) {

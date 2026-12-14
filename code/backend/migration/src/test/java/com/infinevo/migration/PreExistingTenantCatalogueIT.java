@@ -113,7 +113,7 @@ class PreExistingTenantCatalogueIT {
     private static boolean holds(Connection conn, UUID tenant, String role, String action) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("SELECT count(*) FROM core.role_action ra"
                 + " JOIN core.role r ON r.id = ra.role_id AND r.tenant_id = ra.tenant_id"
-                + " WHERE r.tenant_id = ? AND r.code = ? AND r.is_system AND ra.action_code = ?")) {
+                + " WHERE r.tenant_id = ? AND r.code = ? AND ra.action_code = ?")) {
             ps.setObject(1, tenant);
             ps.setString(2, role);
             ps.setString(3, action);

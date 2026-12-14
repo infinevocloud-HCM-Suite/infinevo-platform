@@ -26,9 +26,7 @@ public interface RoleService {
     RoleResponse create(RoleCreateRequest request);
 
     /** Active (non-archived) roles in the bound tenant, with actions and user counts. */
-    default List<RoleResponse> list() {
-        return list(false);
-    }
+    List<RoleResponse> list();
 
     /** Roles in the bound tenant, optionally including archived roles (W-126.1). */
     List<RoleResponse> list(boolean includeArchived);
