@@ -116,6 +116,9 @@ public final class AuthzTestSchema {
                         executeResource(
                                 conn, "db/migration/core/V309__approval_escalation_warning_and_email_tokens.sql");
                     }
+                    if (!columnExists(conn, "core", "approval_step", "assignee_role_id")) {
+                        executeResource(conn, "db/migration/core/V315__approval_step_role_queue.sql");
+                    }
                     if (!tableExists(conn, "core", "attendance")) {
                         executeResource(conn, "db/migration/core/V030__attendance.sql");
                     }

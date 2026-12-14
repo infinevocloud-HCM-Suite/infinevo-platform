@@ -107,6 +107,12 @@ public final class ApprovalTestSchema {
             if (!columnExists(conn, "approval_step", "escalation_warning_sent_at")) {
                 executeResource(conn, "db/migration/core/V309__approval_escalation_warning_and_email_tokens.sql");
             }
+            if (!tableExists(conn, "role")) {
+                executeResource(conn, "db/migration/core/V021__role.sql");
+            }
+            if (!columnExists(conn, "approval_step", "assignee_role_id")) {
+                executeResource(conn, "db/migration/core/V315__approval_step_role_queue.sql");
+            }
         }
     }
 

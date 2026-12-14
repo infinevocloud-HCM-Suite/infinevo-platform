@@ -276,6 +276,9 @@ public final class PayrollTestSchema {
             if (!columnExists(conn, "core", "approval_step", "escalation_warning_sent_at")) {
                 executeResource(conn, "db/migration/core/V309__approval_escalation_warning_and_email_tokens.sql");
             }
+            if (!columnExists(conn, "core", "approval_step", "assignee_role_id")) {
+                executeResource(conn, "db/migration/core/V315__approval_step_role_queue.sql");
+            }
             if (!tableExists(conn, "payroll", "employee_reimbursement_request")) {
                 executeResource(conn, "db/migration/payroll/V098__employee_reimbursement_request.sql");
             }
