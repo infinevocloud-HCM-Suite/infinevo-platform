@@ -117,7 +117,10 @@ class RoleRlsIT extends AbstractIntegrationTest {
 
         assertThat(roles).allSatisfy(r -> assertThat(r.tenantId()).isEqualTo(tenantA));
         assertThat(roles).extracting(RoleResponse::id).doesNotContain(roleOfB).contains(roleOfA);
-        assertThat(roles).filteredOn(RoleResponse::system).hasSize(7);
+        assertThat(roles)
+                .filteredOn(RoleResponse::system)
+                .extracting(RoleResponse::code)
+                .containsExactlyInAnyOrder("platform-admin", "tenant-admin", "employee");
         assertThat(roles).hasSize(8);
     }
 
