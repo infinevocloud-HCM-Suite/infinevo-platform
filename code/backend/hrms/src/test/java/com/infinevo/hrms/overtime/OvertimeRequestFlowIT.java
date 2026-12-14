@@ -49,10 +49,14 @@ class OvertimeRequestFlowIT extends OvertimeRequestItSupport {
         assertThat(pending)
                 .extracting(ApprovalStep::getApproverKind)
                 .containsExactlyInAnyOrder(ApproverKind.REPORTING_MANAGER, ApproverKind.ROLE);
-        assertThat(pending).extracting(ApprovalStep::getAssigneeEmployeeId).containsExactlyInAnyOrder(managerId, hrId);
+        assertThat(stepOfKind(instanceId, ApproverKind.REPORTING_MANAGER).getAssigneeEmployeeId())
+                .isEqualTo(managerId);
+        ApprovalStep roleStep = stepOfKind(instanceId, ApproverKind.ROLE);
+        assertThat(roleStep.getAssigneeEmployeeId()).isNull();
+        assertThat(roleStep.getAssigneeRoleId()).isNotNull();
 
         // HR first: the order does not matter, and one approval is not enough.
-        decide(stepFor(instanceId, hrId).getId(), hrId, hrSub, "APPROVED");
+        decide(roleStep.getId(), hrId, hrSub, "APPROVED");
         assertThat(statusOf(requestId)).isEqualTo("PENDING");
         assertThat(ledgerRows(requestId)).isEmpty();
 

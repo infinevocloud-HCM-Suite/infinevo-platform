@@ -28,7 +28,7 @@ class OvertimeRequestRejectIT extends OvertimeRequestItSupport {
         assertThat(ledgerRows(requestId)).isEmpty();
         assertThat(ledgerCount()).isZero();
 
-        ApprovalStep hrStep = stepFor(instanceId, hrId);
+        ApprovalStep hrStep = stepOfKind(instanceId, com.infinevo.core.approval.ApproverKind.ROLE);
         assertThat(hrStep.getDecision()).isEqualTo(ApprovalDecision.REJECTED);
         assertThat(hrStep.getDecidedAt()).isNotNull();
         assertThat(stepsOf(instanceId)).allMatch(s -> s.getDecision() != null);

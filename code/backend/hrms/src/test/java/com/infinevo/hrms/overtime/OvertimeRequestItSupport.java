@@ -219,6 +219,14 @@ abstract class OvertimeRequestItSupport extends AbstractIntegrationTest {
                 .orElseThrow(() -> new AssertionError("no step assigned to " + assignee));
     }
 
+    /** The step of {@code kind} (e.g. a {@code ROLE} queue step before it is claimed). */
+    protected ApprovalStep stepOfKind(UUID instanceId, com.infinevo.core.approval.ApproverKind kind) {
+        return stepsOf(instanceId).stream()
+                .filter(s -> kind == s.getApproverKind())
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no step of kind " + kind));
+    }
+
     /** {@code approver}, logged in as {@code sub}, decides the step through core's real endpoint. */
     protected void decide(UUID stepId, UUID approver, UUID sub, String decision) throws Exception {
         actAs(approver);
