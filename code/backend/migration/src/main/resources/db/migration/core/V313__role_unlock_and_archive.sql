@@ -209,3 +209,63 @@ CREATE TRIGGER zz_tenant_unlock_operational_roles
     AFTER INSERT ON core.tenant
     FOR EACH ROW
     EXECUTE FUNCTION core.tenant_unlock_operational_roles();
+
+-- 5. Keep standalone backfill helpers (V170, V171) working when invoked after the four operational
+--    roles have been unlocked (is_system = false).
+CREATE OR REPLACE FUNCTION core.grant_lop_policy_actions(p_tenant_id UUID)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF p_tenant_id = '00000000-0000-0000-0000-000000000001'::uuid THEN
+        RETURN;
+    END IF;
+
+    INSERT INTO core.role_action (tenant_id, role_id, action_code)
+    SELECT p_tenant_id, r.id, grants.action_code
+    FROM (VALUES
+        ('payroll-officer', 'core.lop_policy.read'),
+        ('payroll-officer', 'core.lop_policy.manage')
+    ) AS grants (role_code, action_code)
+    JOIN core.role r
+        ON r.tenant_id = p_tenant_id
+       AND r.code = grants.role_code
+       AND (r.is_system OR r.code = 'payroll-officer')
+       AND r.archived_at IS NULL
+    ON CONFLICT (tenant_id, role_id, action_code) DO NOTHING;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION core.grant_lop_policy_actions(UUID) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION core.grant_employee_read_own_actions(p_tenant_id UUID)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF p_tenant_id = '00000000-0000-0000-0000-000000000001'::uuid THEN
+        RETURN;
+    END IF;
+
+    INSERT INTO core.role_action (tenant_id, role_id, action_code)
+    SELECT p_tenant_id, r.id, grants.action_code
+    FROM (VALUES
+        ('hr', 'core.employee.read_own'),
+        ('manager', 'core.employee.read_own'),
+        ('payroll-officer', 'core.employee.read_own'),
+        ('finance', 'core.employee.read_own')
+    ) AS grants (role_code, action_code)
+    JOIN core.role r
+        ON r.tenant_id = p_tenant_id
+       AND r.code = grants.role_code
+       AND (r.is_system OR r.code IN ('hr', 'manager', 'payroll-officer', 'finance'))
+       AND r.archived_at IS NULL
+    ON CONFLICT (tenant_id, role_id, action_code) DO NOTHING;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION core.grant_employee_read_own_actions(UUID) FROM PUBLIC;
