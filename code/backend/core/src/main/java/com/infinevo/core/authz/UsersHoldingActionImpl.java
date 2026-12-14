@@ -8,6 +8,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,10 +22,16 @@ public class UsersHoldingActionImpl implements UsersHoldingAction {
     private final RoleActionRepository roleActionRepository;
     private final EmployeeRepository employeeRepository;
 
+    @Autowired
+    public UsersHoldingActionImpl(
+            RoleActionRepository roleActionRepository, ObjectProvider<EmployeeRepository> employeeRepository) {
+        this(roleActionRepository, employeeRepository.getIfAvailable());
+    }
+
     public UsersHoldingActionImpl(RoleActionRepository roleActionRepository, EmployeeRepository employeeRepository) {
         this.roleActionRepository =
                 Objects.requireNonNull(roleActionRepository, "roleActionRepository must not be null");
-        this.employeeRepository = Objects.requireNonNull(employeeRepository, "employeeRepository must not be null");
+        this.employeeRepository = employeeRepository;
     }
 
     @Override
@@ -40,6 +48,9 @@ public class UsersHoldingActionImpl implements UsersHoldingAction {
     @Override
     @Transactional(readOnly = true)
     public List<UUID> employeeIds(UUID tenantId, Collection<String> actions) {
+        if (employeeRepository == null) {
+            return List.of();
+        }
         List<UUID> accountIds = userAccountIds(tenantId, actions);
         if (accountIds.isEmpty()) {
             return List.of();
