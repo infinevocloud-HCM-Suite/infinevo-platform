@@ -1872,3 +1872,19 @@ Logged for later building. **Each has an owner since 2026-11-13 (see Assignments
 | **Resolution** | 1. **`claimService.js`**: Added `uploadReceipt(file)` (`POST /v1/documents?kind=REIMBURSEMENT_RECEIPT`, multipart), `getDocument(id)` (`GET /v1/documents/{id}`), and `receiptLink(id)` (`GET /v1/documents/{id}/link`) directly via `apiClient` (preserving the module boundary rule that `src/payroll` does not import `src/core`).<br>2. **`ClaimForm.jsx`**: Added `document_id` to form state (`INITIAL` and edit `claim.document_id`), rendered an AntD `Upload` control (`Payment receipt`, accepting `.pdf,.png,.jpg,.jpeg`, max 1 file, ≤ 10 MB, with remove support and filename hydration on edit), disabled submit while upload is in flight, and sent `values.document_id || null` in `payload` instead of `null`.<br>3. **`ClaimDetail.jsx` (`ClaimDescriptions`)**: Replaced raw `document_id` UUID text with a clickable **"View receipt"** link button that fetches `claimService.receiptLink(claim.document_id)` and opens the signed URL in a new tab.<br>4. **Testing & Verification**: Updated `claimService.test.js` (9/9 PASS), `ClaimForm.test.jsx` (10/10 PASS), and `ClaimDetail.test.jsx` (6/6 PASS); full `src/payroll/claims` + `lint-rules.test.js` suite (12/12 files, 77/77 PASS), `npm run lint` (0 warnings), and `npm run build` clean. |
 | **Status** | **fixed on main** (`PAYROLL-DEF-CLM-01` / `D-168`) — assigned to krushna (`dev-krushna`) |
 
+---
+
+## 53. Defect D-169 (PAYROLL-DEF-PAY-01) — Payees: Linked Person Picker Shows All Employees Instead of Only 'Not an employee'
+
+| Field | Value |
+|---|---|
+| **Defect ID** | `D-169` (`PAYROLL-DEF-PAY-01`) |
+| **Owner** | krushna (`dev-krushna`) |
+| **Found** | 2026-12-15, Payroll → Payees → New payee → Linked person (`PayeeDrawer.jsx`) |
+| **Module / Screen** | `code/frontend/src/payroll/payees/PayeeDrawer.jsx`, `code/frontend/src/payroll/claims/` (`EmployeeSelect.jsx`, `claimService.js`) & `code/backend/core/src/main/java/com/infinevo/core/employee/` (`EmployeeController.java`, `EmployeeQueryService.java`, `EmployeeRepository.java`) |
+| **Severity** | NORMAL / FUNCTIONAL-DEFECT |
+| **Description** | When creating a **Linked person** payee, typing in the **Person** filter dropdown returned all employees instead of only those whose employment type nature is **Not an employee** (`NON_EMPLOYEE`). |
+| **Root Cause** | `PayeeDrawer.jsx` used the shared `<EmployeeSelect />` component (`GET /api/v1/employees`), and `GET /api/v1/employees` had no `employmentNature` filter parameter. |
+| **Resolution** | 1. **Backend (`core`)**: Added optional `employmentNature` query parameter to `EmployeeController` (`GET /api/v1/employees` and `/search`), `EmployeeQueryService.search(...)`, and `EmployeeRepository.searchByEmploymentNature(...)` filtering via `EmployeeEmployment` → `EmploymentType.nature`.<br>2. **Frontend (`payroll`)**: Added optional `employmentNature` option to `claimService.searchEmployees` and `<EmployeeSelect />`, and passed `employmentNature="NON_EMPLOYEE"` only in `PayeeDrawer.jsx`'s Linked person picker (leaving all other employee pickers unchanged).<br>3. **Testing & Verification**: Added unit tests in `EmployeeControllerTest` (6/6 PASS), `EmployeeQueryServiceTest` (12/12 PASS), `claimService.test.js`, `EmployeeSelect.test.jsx`, and `PayeeDrawer.test.jsx` (27/27 PASS); `spotless:check`, `npm run lint` (0 warnings), and `npm run build` clean. |
+| **Status** | **fixed on main** (`PAYROLL-DEF-PAY-01` / `D-169`) — assigned to krushna (`dev-krushna`) |
+

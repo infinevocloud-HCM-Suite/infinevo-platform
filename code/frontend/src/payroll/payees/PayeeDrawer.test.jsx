@@ -158,6 +158,7 @@ describe('PayeeDrawer (W-125.6)', () => {
     expect(screen.getByText('From the employee record')).toBeDefined();
 
     await pick('Person', 'C-001 — Meera Iyer');
+    expect(claimService.searchEmployees).toHaveBeenCalledWith('', { employmentNature: 'NON_EMPLOYEE' });
     await pick('Payment kind', 'Professional fees');
     fireEvent.click(screen.getByLabelText('PAN not linked with Aadhaar'));
     fireEvent.click(screen.getByTestId('btn-save-payee'));
@@ -187,6 +188,7 @@ describe('PayeeDrawer (W-125.6)', () => {
     renderDrawer();
     fireEvent.click(await screen.findByText('Linked person'));
     await pick('Person', 'C-001 — Meera Iyer');
+    expect(claimService.searchEmployees).toHaveBeenCalledWith('', { employmentNature: 'NON_EMPLOYEE' });
     await pick('Payment kind', 'Professional fees');
     fireEvent.click(screen.getByTestId('btn-save-payee'));
 

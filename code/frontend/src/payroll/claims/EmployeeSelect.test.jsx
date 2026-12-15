@@ -43,4 +43,12 @@ describe('EmployeeSelect', () => {
     await waitFor(() => expect(claimService.searchEmployees).toHaveBeenCalledWith(''));
     expect(claimService.getEmployee).not.toHaveBeenCalled();
   });
+
+  it('forwards employmentNature when specified', async () => {
+    render(<EmployeeSelect onChange={() => {}} ariaLabel="Person" employmentNature="NON_EMPLOYEE" />);
+
+    await waitFor(() =>
+      expect(claimService.searchEmployees).toHaveBeenCalledWith('', { employmentNature: 'NON_EMPLOYEE' }),
+    );
+  });
 });

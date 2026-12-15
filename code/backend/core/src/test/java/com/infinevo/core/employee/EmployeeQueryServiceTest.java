@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.infinevo.core.org.EmploymentNature;
 import com.infinevo.shared.authz.PermissionDeniedException;
 import com.infinevo.shared.authz.PermissionService;
 import com.infinevo.shared.tenant.TenantContext;
@@ -221,6 +222,24 @@ class EmployeeQueryServiceTest {
         assertThat(res2.getContent()).extracting("firstName").containsExactly("Bob");
         assertThat(res3.getContent()).extracting("employeeNumber").containsExactly("EMP-103");
         assertThat(res4.getContent()).extracting("workEmail").containsExactly("alice@example.com");
+    }
+
+    @Test
+    @DisplayName("employmentNature filter delegates to searchByEmploymentNature")
+    void employmentNatureFilterDelegates() {
+        Employee consultant = employee("C-001", "Meera", "Iyer", "meera@example.com");
+        when(repository.searchByEmploymentNature(
+                        eq(TENANT), eq("Me"), eq(null), eq(false), eq(EmploymentNature.NON_EMPLOYEE), any()))
+                .thenReturn(new PageImpl<>(List.of(consultant)));
+
+        Page<EmployeeSummaryResponse> res =
+                service.search("Me", null, false, null, EmploymentNature.NON_EMPLOYEE, PageRequest.of(0, 25));
+
+        assertThat(res.getContent()).extracting("employeeNumber").containsExactly("C-001");
+        verify(repository)
+                .searchByEmploymentNature(
+                        eq(TENANT), eq("Me"), eq(null), eq(false), eq(EmploymentNature.NON_EMPLOYEE), any());
+        verify(repository, never()).search(any(), any(), any(), any(boolean.class), any());
     }
 
     /** Builds a minimal Employee for test assertions. */

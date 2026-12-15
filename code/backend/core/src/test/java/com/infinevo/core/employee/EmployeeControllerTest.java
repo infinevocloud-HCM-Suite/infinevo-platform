@@ -3,6 +3,7 @@ package com.infinevo.core.employee;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -14,10 +15,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.infinevo.core.org.EmploymentNature;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
@@ -30,17 +36,18 @@ class EmployeeControllerTest {
             "Your plan allows 2 employees and 2 are in use. Contact Infinevo to raise the limit.";
 
     private final EmployeeService employeeService = mock(EmployeeService.class);
+    private final EmployeeQueryService queryService = mock(EmployeeQueryService.class);
     private final EmployeeLimitGuard limitGuard = mock(EmployeeLimitGuard.class);
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
-        EmployeeController controller =
-                new EmployeeController(employeeService, mock(EmployeeQueryService.class), limitGuard);
+        EmployeeController controller = new EmployeeController(employeeService, queryService, limitGuard);
         ObjectMapper mapper = new ObjectMapper()
                 .registerModule(new JavaTimeModule())
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
                 .build();
     }
@@ -102,5 +109,17 @@ class EmployeeControllerTest {
         mvc.perform(get("/api/v1/employees/limit"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("{\"limit\":null,\"used\":12}", true));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/employees forwards employmentNature when provided")
+    void listForwardsEmploymentNature() throws Exception {
+        when(queryService.search(any(), any(), eq(false), any(), any(), any()))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 25), 0));
+
+        mvc.perform(get("/api/v1/employees").param("q", "Me").param("employmentNature", "NON_EMPLOYEE"))
+                .andExpect(status().isOk());
+
+        verify(queryService).search(eq("Me"), eq(null), eq(false), eq(null), eq(EmploymentNature.NON_EMPLOYEE), any());
     }
 }

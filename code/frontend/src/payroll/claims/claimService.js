@@ -70,9 +70,10 @@ export const claimService = {
    * `Page` with no envelope (`core/.../EmployeeController.java:71-79`), so this reads `res.data`.
    * Payroll reaches core over HTTP only, never by import.
    */
-  async searchEmployees(q = '') {
+  async searchEmployees(q = '', { employmentNature } = {}) {
     const params = { size: 20 };
     if (q) params.q = q;
+    if (employmentNature) params.employmentNature = employmentNature;
     const res = await apiClient.get('/v1/employees', { params });
     return res.data?.content ?? [];
   },

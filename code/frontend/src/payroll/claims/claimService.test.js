@@ -82,6 +82,16 @@ describe('claimService (W-47.4 §7)', () => {
     expect(apiClient.get).toHaveBeenCalledWith('/v1/employees', { params: { size: 20, q: 'As' } });
   });
 
+  it('searchEmployees forwards employmentNature when provided', async () => {
+    const content = [{ id: 'c1', firstName: 'Meera', lastName: 'Iyer', employeeNumber: 'C-001' }];
+    apiClient.get.mockResolvedValueOnce({ data: { content, totalElements: 1 } });
+
+    await expect(claimService.searchEmployees('Me', { employmentNature: 'NON_EMPLOYEE' })).resolves.toEqual(content);
+    expect(apiClient.get).toHaveBeenCalledWith('/v1/employees', {
+      params: { size: 20, q: 'Me', employmentNature: 'NON_EMPLOYEE' },
+    });
+  });
+
   it('getEmployee reads one core employee by id (no envelope)', async () => {
     const emp = { id: 'e1', firstName: 'Asha', lastName: 'Rao', employeeNumber: 'E01' };
     apiClient.get.mockResolvedValueOnce({ data: emp });

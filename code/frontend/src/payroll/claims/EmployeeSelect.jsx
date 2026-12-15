@@ -11,7 +11,15 @@ import { employeeLabel } from './claimLabels.js';
  * `?employeeId=`, or a pick followed by another search) is read by id so the box shows the name,
  * not the raw id.
  */
-export function EmployeeSelect({ value, onChange, placeholder = 'Search employee', status, style, ariaLabel }) {
+export function EmployeeSelect({
+  value,
+  onChange,
+  placeholder = 'Search employee',
+  status,
+  style,
+  ariaLabel,
+  employmentNature,
+}) {
   const [options, setOptions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [chosen, setChosen] = useState(null);
@@ -22,7 +30,9 @@ export function EmployeeSelect({ value, onChange, placeholder = 'Search employee
     const mine = ++seq.current;
     setLoading(true);
     try {
-      const rows = await claimService.searchEmployees(q);
+      const rows = employmentNature
+        ? await claimService.searchEmployees(q, { employmentNature })
+        : await claimService.searchEmployees(q);
       if (mine === seq.current) {
         setOptions((rows || []).map((emp) => ({ value: emp.id, label: employeeLabel(emp) })));
       }
@@ -31,7 +41,7 @@ export function EmployeeSelect({ value, onChange, placeholder = 'Search employee
     } finally {
       if (mine === seq.current) setLoading(false);
     }
-  }, []);
+  }, [employmentNature]);
 
   useEffect(() => {
     search('');
@@ -86,4 +96,5 @@ EmployeeSelect.propTypes = {
   status: PropTypes.string,
   style: PropTypes.object,
   ariaLabel: PropTypes.string,
+  employmentNature: PropTypes.string,
 };

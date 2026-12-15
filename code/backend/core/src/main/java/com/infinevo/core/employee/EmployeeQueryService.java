@@ -1,6 +1,7 @@
 package com.infinevo.core.employee;
 
 import com.infinevo.core.authz.UsersHoldingAction;
+import com.infinevo.core.org.EmploymentNature;
 import com.infinevo.shared.authz.PermissionService;
 import com.infinevo.shared.tenant.TenantContext;
 import java.time.LocalDate;
@@ -80,6 +81,21 @@ public class EmployeeQueryService {
             boolean includeDeleted,
             Collection<String> holdsAnyAction,
             Pageable pageable) {
+        return search(q, status, includeDeleted, holdsAnyAction, null, pageable);
+    }
+
+    /**
+     * Lists and searches employees in the bound tenant, optionally restricting to employees linked to an active
+     * user holding at least one action in {@code holdsAnyAction} (W-126.4) and/or having {@code employmentNature}.
+     */
+    @Transactional(readOnly = true)
+    public Page<EmployeeSummaryResponse> search(
+            String q,
+            EmploymentStatus status,
+            boolean includeDeleted,
+            Collection<String> holdsAnyAction,
+            EmploymentNature employmentNature,
+            Pageable pageable) {
 
         UUID tenantId = TenantContext.require();
 
@@ -102,7 +118,10 @@ public class EmployeeQueryService {
                     .map(EmployeeSummaryResponse::from);
         }
 
-        Page<Employee> page = repository.search(tenantId, safeQ, status, includeDeleted, clamped);
+        Page<Employee> page = employmentNature != null
+                ? repository.searchByEmploymentNature(
+                        tenantId, safeQ, status, includeDeleted, employmentNature, clamped)
+                : repository.search(tenantId, safeQ, status, includeDeleted, clamped);
         return page.map(EmployeeSummaryResponse::from);
     }
 

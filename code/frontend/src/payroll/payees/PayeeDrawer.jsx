@@ -331,7 +331,7 @@ export function PayeeDrawer({ open, payeeId, onClose, onSaved }) {
               extra="A person whose employment type is a non-employee (consultant) or a non-executive director. Name, PAN and bank come from their employee record."
               rules={[{ required: true, message: 'Pick the person' }]}
             >
-              <EmployeeSelect ariaLabel="Person" placeholder="Search a person" />
+              <EmployeeSelect ariaLabel="Person" placeholder="Search a person" employmentNature="NON_EMPLOYEE" />
             </Form.Item>
           )}
           {editing && (

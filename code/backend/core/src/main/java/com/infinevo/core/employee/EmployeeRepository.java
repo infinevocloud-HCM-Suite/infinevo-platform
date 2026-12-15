@@ -1,5 +1,6 @@
 package com.infinevo.core.employee;
 
+import com.infinevo.core.org.EmploymentNature;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -235,6 +236,51 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
             @Param("q") String q,
             @Param("status") EmploymentStatus status,
             @Param("includeDeleted") boolean includeDeleted,
+            Pageable pageable);
+
+    /**
+     * Paginated, filtered, free-text search over a tenant's employees restricted to those whose
+     * employment type has {@code employmentNature}. Employees with no employment type default to
+     * {@link EmploymentNature#EMPLOYEE}.
+     */
+    @EntityGraph(attributePaths = {"department", "designation", "workLocation"})
+    @Query(
+            """
+            SELECT e FROM Employee e
+            WHERE e.tenantId = :tenantId
+              AND (:includeDeleted = true OR e.deleted = false)
+              AND (:status IS NULL OR e.status = :status)
+              AND (
+                    EXISTS (
+                        SELECT 1 FROM EmployeeEmployment ee
+                        JOIN ee.employmentType et
+                        WHERE ee.employee = e
+                          AND ee.tenantId = :tenantId
+                          AND et.nature = :employmentNature
+                    )
+                    OR (
+                        :employmentNature = com.infinevo.core.org.EmploymentNature.EMPLOYEE
+                        AND NOT EXISTS (
+                            SELECT 1 FROM EmployeeEmployment ee
+                            WHERE ee.employee = e
+                              AND ee.tenantId = :tenantId
+                              AND ee.employmentType IS NOT NULL
+                        )
+                    )
+              )
+              AND (:q IS NULL OR :q = '' OR (
+                   LOWER(e.firstName) LIKE LOWER(CONCAT(:q, '%'))
+                OR LOWER(e.lastName) LIKE LOWER(CONCAT(:q, '%'))
+                OR LOWER(e.employeeNumber) LIKE LOWER(CONCAT(:q, '%'))
+                OR LOWER(e.workEmail) LIKE LOWER(CONCAT(:q, '%'))
+              ))
+            """)
+    Page<Employee> searchByEmploymentNature(
+            @Param("tenantId") UUID tenantId,
+            @Param("q") String q,
+            @Param("status") EmploymentStatus status,
+            @Param("includeDeleted") boolean includeDeleted,
+            @Param("employmentNature") EmploymentNature employmentNature,
             Pageable pageable);
 
     /**
