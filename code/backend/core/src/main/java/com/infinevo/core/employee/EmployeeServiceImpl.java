@@ -17,6 +17,7 @@ import com.infinevo.core.org.WorkLocationRepository;
 import com.infinevo.shared.identity.UserAccount;
 import com.infinevo.shared.identity.UserAccountRepository;
 import com.infinevo.shared.identity.UserProfileSyncService;
+import com.infinevo.shared.impersonation.ActingAs;
 import com.infinevo.shared.tenant.TenantContext;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -416,6 +417,19 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Transactional(readOnly = true)
     public Optional<EmployeeResponse> currentEmployee() {
         UUID tenantId = TenantContext.require();
+        // D-169: an acting-as session is the target user's session. PermissionService already answers
+        // for the target; the employee record must follow, or the approvals inbox, My leave and every
+        // other "my" screen show the real login's records with the target's permissions.
+        Optional<ActingAs.Impersonation> actingAs = ActingAs.current();
+        if (actingAs.isPresent()) {
+            UUID targetUserAccountId = actingAs.get().targetUserAccountId();
+            if (targetUserAccountId == null) {
+                return Optional.empty();
+            }
+            return employeeRepository
+                    .findByTenantIdAndUserAccountIdAndDeletedFalse(tenantId, targetUserAccountId)
+                    .map(EmployeeResponse::from);
+        }
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
             return Optional.empty();

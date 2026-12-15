@@ -23,12 +23,14 @@ import com.infinevo.core.org.WorkLocationRepository;
 import com.infinevo.shared.identity.UserAccount;
 import com.infinevo.shared.identity.UserAccountRepository;
 import com.infinevo.shared.identity.UserProfileSyncService;
+import com.infinevo.shared.impersonation.ActingAs;
 import com.infinevo.shared.tenant.TenantContext;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -637,6 +639,36 @@ class EmployeeServiceImplTest {
     @DisplayName("currentEmployee returns empty when no authenticated user or no link")
     void currentEmployeeReturnsEmptyWhenNoLink() {
         assertThat(service.currentEmployee()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("D-169: currentEmployee is the acting-as target's employee, not the real login's")
+    void currentEmployeeFollowsActingAsTarget() {
+        UUID targetAccountId = UUID.randomUUID();
+        UUID targetId = service.create(request("E-9")).id();
+        Employee target = store.get(targetId);
+        target.setUserAccountId(targetAccountId);
+        when(repository.findByTenantIdAndUserAccountIdAndDeletedFalse(TENANT_A, targetAccountId))
+                .thenReturn(Optional.of(target));
+        ActingAs.set(new ActingAs.Impersonation(
+                UUID.randomUUID(), targetAccountId, UUID.randomUUID(), "target@example.com", Set.of()));
+        try {
+            assertThat(service.currentEmployee()).isPresent();
+            assertThat(service.currentEmployee().get().employeeNumber()).isEqualTo("E-9");
+        } finally {
+            ActingAs.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("D-169: a bootstrap acting-as session has no employee")
+    void currentEmployeeEmptyForBootstrapActingAs() {
+        ActingAs.set(new ActingAs.Impersonation(UUID.randomUUID(), null, UUID.randomUUID(), null, Set.of()));
+        try {
+            assertThat(service.currentEmployee()).isEmpty();
+        } finally {
+            ActingAs.clear();
+        }
     }
 
     @Test
