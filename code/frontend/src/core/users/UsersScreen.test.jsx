@@ -126,6 +126,41 @@ describe('UsersScreen (W-73.4)', () => {
     expect(await screen.findByText('You cannot remove your own tenant-admin role.')).toBeDefined();
   });
 
+  it('allows removing an archived role while keeping platform-admin locked', async () => {
+    can(['core.user.manage', 'core.role.assign']);
+    userService.list.mockResolvedValueOnce([
+      {
+        id: 'u-1',
+        email: 'asha@acme.test',
+        displayName: 'Asha Rao',
+        enabled: true,
+        roles: [
+          { id: 'r-emp', code: 'employee', name: 'Employee' },
+          { id: 'r-pm', code: 'project-manager', name: 'Project Manager' },
+          { id: 'r-plat', code: 'platform-admin', name: 'Platform Administrator' },
+        ],
+      },
+    ]);
+    renderAt();
+    await screen.findByText('Asha Rao');
+    fireEvent.click(document.getElementById('btn-change-roles-u-1'));
+    await waitFor(() => expect(userService.roles).toHaveBeenCalled());
+
+    const drawerForm = document.getElementById('form-change-roles');
+    const archivedTag = (await within(drawerForm).findByText('Project Manager (Archived)')).closest(
+      '.ant-select-selection-item',
+    );
+    const removeArchived = archivedTag.querySelector('.ant-select-selection-item-remove');
+    expect(removeArchived).not.toBeNull();
+
+    const platformTag = within(drawerForm).getByText('Platform Administrator').closest('.ant-select-selection-item');
+    expect(platformTag.querySelector('.ant-select-selection-item-remove')).toBeNull();
+
+    fireEvent.click(removeArchived);
+    fireEvent.click(document.getElementById('btn-save-roles'));
+    await waitFor(() => expect(userService.setRoles).toHaveBeenCalledWith('u-1', ['r-emp', 'r-plat']));
+  });
+
   it('hides Change roles without core.role.assign', async () => {
     can(['core.user.manage']);
     renderAt();
