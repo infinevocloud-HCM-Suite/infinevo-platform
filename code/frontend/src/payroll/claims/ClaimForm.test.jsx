@@ -49,6 +49,14 @@ function typeBillDate(value) {
 
 const submitButton = () => screen.getByRole('button', { name: /submit claim/i });
 
+async function uploadDummyReceipt(docId = 'doc-default') {
+  claimService.uploadReceipt.mockResolvedValueOnce({ id: docId });
+  const fileInput = document.querySelector('input[type="file"]');
+  const file = new File(['%PDF-1.4'], 'receipt.pdf', { type: 'application/pdf' });
+  fireEvent.change(fileInput, { target: { files: [file] } });
+  await waitFor(() => expect(claimService.uploadReceipt).toHaveBeenCalledWith(file));
+}
+
 describe('ClaimForm (W-47.4 §7)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -66,6 +74,7 @@ describe('ClaimForm (W-47.4 §7)', () => {
 
     const yesterday = dayjs().subtract(1, 'day').format('YYYY-MM-DD');
     typeBillDate(yesterday);
+    await uploadDummyReceipt('doc-1');
     fireEvent.click(submitButton());
 
     await waitFor(() =>
@@ -74,7 +83,7 @@ describe('ClaimForm (W-47.4 §7)', () => {
         requested_amount: '2500.00',
         bill_date: yesterday,
         description: null,
-        document_id: null,
+        document_id: 'doc-1',
       })
     );
     await waitFor(() => expect(onSubmitted).toHaveBeenCalledWith({ id: 'claim-1', status: 'SUBMITTED' }));
@@ -123,6 +132,7 @@ describe('ClaimForm (W-47.4 §7)', () => {
     await chooseComponent('Phone');
     typeAmount('100');
     typeBillDate(dayjs().subtract(1, 'day').format('YYYY-MM-DD'));
+    await uploadDummyReceipt('doc-2');
     fireEvent.click(submitButton());
 
     expect(await screen.findByText('Amount exceeds what this component allows')).toBeDefined();
@@ -143,6 +153,7 @@ describe('ClaimForm (W-47.4 §7)', () => {
     await chooseComponent('Phone');
     typeAmount('100');
     typeBillDate(dayjs().subtract(1, 'day').format('YYYY-MM-DD'));
+    await uploadDummyReceipt('doc-3');
 
     fireEvent.click(submitButton());
     fireEvent.click(submitButton());
@@ -238,5 +249,16 @@ describe('ClaimForm (W-47.4 §7)', () => {
         document_id: 'doc-existing',
       })
     );
+  });
+
+  it('refuses to submit without a payment receipt', async () => {
+    await renderForm();
+    await chooseComponent('Fuel');
+    typeAmount('100');
+    typeBillDate(dayjs().subtract(1, 'day').format('YYYY-MM-DD'));
+    fireEvent.click(submitButton());
+
+    expect(await screen.findByText('Upload a payment receipt')).toBeDefined();
+    expect(claimService.submit).not.toHaveBeenCalled();
   });
 });

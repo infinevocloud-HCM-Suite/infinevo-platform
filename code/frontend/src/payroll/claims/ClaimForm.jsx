@@ -22,6 +22,8 @@ const FIELD_OF = {
   bill_date: 'bill_date',
   billDate: 'bill_date',
   description: 'description',
+  document_id: 'document_id',
+  documentId: 'document_id',
 };
 
 const isFuture = (day) => Boolean(day) && dayjs(day).isAfter(dayjs(), 'day');
@@ -58,6 +60,7 @@ export const claimSchema = Yup.object({
     .test('required', 'Choose the bill date', (v) => Boolean(v))
     .test('future', 'The bill date cannot be in the future', (v) => !isFuture(v)),
   description: Yup.string().max(DESCRIPTION_MAX, `At most ${DESCRIPTION_MAX} characters`),
+  document_id: Yup.string().nullable().required('Upload a payment receipt'),
 });
 
 /**
@@ -300,8 +303,9 @@ export function ClaimForm({ open, onClose, onSubmitted, claim = null }) {
                 </Form.Item>
                 <Form.Item
                   label="Payment receipt"
-                  validateStatus={receiptError ? 'error' : ''}
-                  help={receiptError || 'PDF, PNG or JPG, up to 10 MB'}
+                  required
+                  validateStatus={receiptError ? 'error' : fieldStatus('document_id')}
+                  help={receiptError || fieldHelp('document_id') || 'PDF, PNG or JPG, up to 10 MB'}
                 >
                   <Upload
                     accept={ACCEPTED_RECEIPT_TYPES}
@@ -325,6 +329,7 @@ export function ClaimForm({ open, onClose, onSubmitted, claim = null }) {
                       try {
                         const doc = await claimService.uploadReceipt(file);
                         setFieldValue('document_id', doc?.id ?? null);
+                        setFieldTouched('document_id', true, false);
                         onSuccess?.(doc, file);
                       } catch (err) {
                         setReceiptError(readError(err, 'Could not upload the receipt').message);
@@ -338,6 +343,7 @@ export function ClaimForm({ open, onClose, onSubmitted, claim = null }) {
                     }}
                     onRemove={() => {
                       setFieldValue('document_id', null);
+                      setFieldTouched('document_id', true, false);
                       setFileList([]);
                       setReceiptError(null);
                     }}
