@@ -33,8 +33,20 @@ COPY code/backend/migration/pom.xml   migration/
 # multi-module reactor, so a failure here must not fail the build — but it must be VISIBLE
 # in the build log, because stage 2 will then re-resolve everything and take minutes for a
 # reason nobody can see.
-RUN mvn -B -q dependency:go-offline -DskipTests \
-    || echo "WARN: dependency:go-offline did not complete; stage 2 will resolve from the network"
+# Limit parallel artifact downloads (-Dmaven.artifact.threads=2) and retry with
+# *.lastUpdated cleanup to avoid transient HTTP 429 rate-limits from Maven Central.
+RUN set -eu; \
+    for attempt in 1 2 3; do \
+      if mvn -B -q -Dmaven.artifact.threads=2 dependency:go-offline -DskipTests; then \
+        break; \
+      fi; \
+      [ ! -d /root/.m2/repository ] || find /root/.m2/repository -name '*.lastUpdated' -delete; \
+      if [ "$attempt" -eq 3 ]; then \
+        echo "WARN: dependency:go-offline did not complete; stage 2 will resolve from the network"; \
+      else \
+        sleep $((attempt * 10)); \
+      fi; \
+    done
 
 # ── Stage 2: compile and package ─────────────────────────────────────────────
 FROM deps AS build
@@ -43,7 +55,17 @@ COPY code/backend/ .
 
 # Package the full reactor. app, worker and migration each produce a repackaged fat jar.
 # Tests are skipped here — they ran in CI's backend job before the images job.
-RUN mvn -B -q package -DskipTests
+RUN set -eu; \
+    for attempt in 1 2 3; do \
+      [ ! -d /root/.m2/repository ] || find /root/.m2/repository -name '*.lastUpdated' -delete; \
+      if mvn -B -U -q -Dmaven.artifact.threads=2 package -DskipTests; then \
+        break; \
+      fi; \
+      if [ "$attempt" -eq 3 ]; then \
+        exit 1; \
+      fi; \
+      sleep $((attempt * 10)); \
+    done
 
 # Resolve each fat jar to a fixed name here, where a wrong match can still fail loudly.
 # `COPY app-*.jar` in the runtime stage fails with an opaque error if the glob ever
