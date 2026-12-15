@@ -12,6 +12,8 @@ vi.mock('./claimService.js', () => ({
   claimService: {
     get: vi.fn(),
     receiptLink: vi.fn(),
+    approvalHistory: vi.fn(),
+    fetchReceiptBlob: vi.fn(),
   },
 }));
 
@@ -52,6 +54,7 @@ const renderDetail = () =>
 describe('ClaimDetail (W-47.4 §7)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    claimService.approvalHistory.mockResolvedValue({ steps: [] });
   });
 
   it('describes the claim and links a SUBMITTED claim to its approval', async () => {
@@ -115,17 +118,86 @@ describe('ClaimDetail (W-47.4 §7)', () => {
     expect(await screen.findByText('Asha Rao')).toBeDefined();
   });
 
-  it('opens a signed receipt link when document_id is present', async () => {
+  it('previews receipt inline in a Modal on screen with a Download button instead of auto-downloading', async () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:receipt-preview');
+    const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
     claimService.get.mockResolvedValueOnce({ ...CLAIM, document_id: 'doc-receipt-7' });
-    claimService.receiptLink.mockResolvedValueOnce({ url: 'https://blob.example/receipt-7' });
+    claimService.fetchReceiptBlob.mockResolvedValueOnce({
+      blob: new Blob(['img'], { type: 'image/jpeg' }),
+      filename: 'parking-bill.jpg',
+      contentType: 'image/jpeg',
+    });
 
     renderDetail();
     const viewBtn = await screen.findByRole('button', { name: /view receipt/i });
     fireEvent.click(viewBtn);
 
-    await waitFor(() => expect(claimService.receiptLink).toHaveBeenCalledWith('doc-receipt-7'));
-    await waitFor(() => expect(openSpy).toHaveBeenCalledWith('https://blob.example/receipt-7', '_blank', 'noopener,noreferrer'));
+    await waitFor(() => expect(claimService.fetchReceiptBlob).toHaveBeenCalledWith('doc-receipt-7'));
+    expect(await screen.findByText('parking-bill.jpg')).toBeDefined();
+    const img = screen.getByAltText('parking-bill.jpg');
+    expect(img.getAttribute('src')).toBe('blob:receipt-preview');
+    expect(screen.getByRole('button', { name: /download/i })).toBeDefined();
+    expect(openSpy).not.toHaveBeenCalled();
+
+    const closeButtons = screen.getAllByRole('button', { name: 'Close' });
+    fireEvent.click(closeButtons[closeButtons.length - 1]);
+    expect(revokeUrlSpy).toHaveBeenCalledWith('blob:receipt-preview');
+
     openSpy.mockRestore();
+    createUrlSpy.mockRestore();
+    revokeUrlSpy.mockRestore();
+  });
+
+  it('renders Approval Trail with pending assignee and hides raw internal UUIDs', async () => {
+    claimService.get.mockResolvedValueOnce({ ...CLAIM, pay_input_id: 'pi-99' });
+    claimService.approvalHistory.mockResolvedValueOnce({
+      steps: [
+        {
+          stepId: 'step-1',
+          stepIndex: 0,
+          decision: null,
+          assigneeName: 'K. Mohapatra',
+          decidedAt: null,
+          comment: null,
+        },
+      ],
+    });
+
+    renderDetail();
+
+    expect(await screen.findByText('Approval Trail')).toBeDefined();
+    expect(await screen.findByText('Step 1 — Pending')).toBeDefined();
+    expect(screen.getByText('by K. Mohapatra')).toBeDefined();
+    expect(screen.queryByText('claim-1')).toBeNull();
+    expect(screen.queryByText('appr-7')).toBeNull();
+    expect(screen.queryByText('pi-99')).toBeNull();
+  });
+
+  it('renders decided Approval Trail steps with timestamp and comment, and degrades gracefully on error', async () => {
+    claimService.get.mockResolvedValueOnce({ ...CLAIM, status: 'APPROVED', approved_amount: 2000 });
+    claimService.approvalHistory.mockResolvedValueOnce({
+      steps: [
+        {
+          stepId: 'step-1',
+          stepIndex: 0,
+          decision: 'APPROVED',
+          assigneeName: 'Krushna Sonalkar',
+          decidedAt: '2026-12-14T10:00:00Z',
+          comment: 'Looks good',
+        },
+      ],
+    });
+
+    renderDetail();
+    expect(await screen.findByText('Step 1 — Approved')).toBeDefined();
+    expect(screen.getByText(/by Krushna Sonalkar/)).toBeDefined();
+    expect(screen.getByText(/Looks good/)).toBeDefined();
+
+    claimService.get.mockResolvedValueOnce(CLAIM);
+    claimService.approvalHistory.mockRejectedValueOnce(new Error('Network down'));
+    renderDetail();
+    expect(await screen.findByText('No approval steps recorded.')).toBeDefined();
   });
 });

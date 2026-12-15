@@ -105,4 +105,29 @@ export const claimService = {
     const res = await apiClient.get(`/v1/documents/${encodeURIComponent(id)}/link`);
     return res.data;
   },
+
+  /** Fetch approval trail for a claim's approval instance (core's `GET /v1/approvals/{id}/history`, no envelope). */
+  async approvalHistory(instanceId) {
+    const res = await apiClient.get(`/v1/approvals/${encodeURIComponent(instanceId)}/history`);
+    return res.data;
+  },
+
+  /** Fetch receipt bytes as a Blob + metadata so the UI can preview inline without auto-downloading. */
+  async fetchReceiptBlob(id) {
+    const [link, doc] = await Promise.all([
+      this.receiptLink(id),
+      this.getDocument(id).catch(() => null),
+    ]);
+    if (!link?.url) {
+      throw new Error('Receipt link is unavailable');
+    }
+    const response = await fetch(link.url);
+    if (!response.ok) {
+      throw new Error(`Could not load the receipt (${response.status})`);
+    }
+    const blob = await response.blob();
+    const filename = doc?.originalFilename || doc?.fileName || doc?.filename || 'receipt';
+    const contentType = blob.type || doc?.contentType || 'application/octet-stream';
+    return { blob, filename, contentType };
+  },
 };

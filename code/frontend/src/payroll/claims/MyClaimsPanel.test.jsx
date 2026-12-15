@@ -97,7 +97,8 @@ describe('MyClaimsPanel (W-47.4 §7)', () => {
 
     fireEvent.click(await screen.findByText('Fuel'));
     await waitFor(() => expect(claimService.getOwn).toHaveBeenCalledWith('claim-1'));
-    expect(await screen.findByText('Claim id')).toBeDefined();
+    expect(await screen.findByText('Created on')).toBeDefined();
+    expect(screen.queryByText('Claim id')).toBeNull();
     // The employee does not get the approval link.
     expect(screen.queryByText('Open the approval')).toBeNull();
   });

@@ -138,5 +138,25 @@ describe('claimService (W-47.4 §7)', () => {
       expiresAt: '2026-12-14T12:00:00Z',
     });
     expect(apiClient.get).toHaveBeenCalledWith('/v1/documents/doc-1/link');
+
+    apiClient.get.mockResolvedValueOnce({ data: { instanceId: 'appr-1', steps: [] } });
+    await expect(claimService.approvalHistory('appr-1')).resolves.toEqual({ instanceId: 'appr-1', steps: [] });
+    expect(apiClient.get).toHaveBeenCalledWith('/v1/approvals/appr-1/history');
+  });
+
+  it('fetchReceiptBlob fetches signed link, metadata, and file blob', async () => {
+    const fakeBlob = new Blob(['img'], { type: 'image/png' });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      blob: vi.fn().mockResolvedValueOnce(fakeBlob),
+    });
+    apiClient.get
+      .mockResolvedValueOnce({ data: { url: '/api/v1/documents/download?t=abc' } })
+      .mockResolvedValueOnce({ data: { originalFilename: 'bill.png', contentType: 'image/png' } });
+
+    const res = await claimService.fetchReceiptBlob('doc-77');
+    expect(res).toEqual({ blob: fakeBlob, filename: 'bill.png', contentType: 'image/png' });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/v1/documents/download?t=abc');
+    fetchSpy.mockRestore();
   });
 });
