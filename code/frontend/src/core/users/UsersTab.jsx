@@ -112,12 +112,17 @@ export function UsersTab() {
     }
   };
 
-  // Roles the user holds that the picker would not offer (platform-admin) still show as chosen.
+  // Roles the user holds that the picker would not offer (platform-admin or archived) still show as chosen.
+  // Only platform-admin is locked; archived roles remain removable so admins can unassign them.
   const options = [
     ...roles.map((r) => ({ value: r.id, label: r.name || r.code })),
     ...(editing?.roles || [])
       .filter((held) => !roles.some((r) => r.id === held.id))
-      .map((held) => ({ value: held.id, label: held.name || held.code, disabled: true })),
+      .map((held) => ({
+        value: held.id,
+        label: held.code === 'platform-admin' ? held.name || held.code : `${held.name || held.code} (Archived)`,
+        disabled: held.code === 'platform-admin',
+      })),
   ];
 
   const columns = [
