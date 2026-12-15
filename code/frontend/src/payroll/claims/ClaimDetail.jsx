@@ -163,7 +163,13 @@ export function ClaimDescriptions({ claim, showApprovalLink = false, showEmploye
             EMPTY
           )}
         </Descriptions.Item>
-        <Descriptions.Item label="Approved by">{show(claim.approved_by_name)}</Descriptions.Item>
+        <Descriptions.Item label="Approved by">
+          {claim.approved_by_name
+            ? show(claim.approved_by_name)
+            : claim.status === 'SUBMITTED'
+              ? <Text type="secondary">Pending approval</Text>
+              : EMPTY}
+        </Descriptions.Item>
         <Descriptions.Item label="Approved on">{formatDate(claim.approved_at)}</Descriptions.Item>
         <Descriptions.Item label="Created on">{formatDate(claim.created_at)}</Descriptions.Item>
         <Descriptions.Item label="Updated on">{formatDate(claim.updated_at)}</Descriptions.Item>
@@ -177,7 +183,11 @@ export function ClaimDescriptions({ claim, showApprovalLink = false, showEmploye
             <Timeline
               items={trailSteps.map((step) => {
                 const decision = TRAIL_DECISIONS[step.decision] || PENDING_DECISION;
-                const by = step.assigneeName ? `by ${step.assigneeName}` : null;
+                const by = step.assigneeName
+                  ? (step.assigneeRoleName
+                      ? `by ${step.assigneeName} (on behalf of role ${step.assigneeRoleName})`
+                      : `by ${step.assigneeName}`)
+                  : (step.assigneeRoleName ? `Pending by ${step.assigneeRoleName}` : null);
                 const when = step.decidedAt ? dayjs(step.decidedAt).format('D MMM YYYY, HH:mm') : null;
                 return {
                   key: step.stepId || String(step.stepIndex),

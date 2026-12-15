@@ -381,7 +381,11 @@ export function LeaveRequestDetail({ readOnly = false, backPath = null }) {
             <Timeline
               items={approvalHistory.map((step) => {
                 const decision = DECISIONS[step.decision] || PENDING_DECISION;
-                const by = step.assigneeName ? `by ${step.assigneeName}` : null;
+                const by = step.assigneeName
+                  ? (step.assigneeRoleName
+                      ? `by ${step.assigneeName} (on behalf of role ${step.assigneeRoleName})`
+                      : `by ${step.assigneeName}`)
+                  : (step.assigneeRoleName ? `Pending by ${step.assigneeRoleName}` : null);
                 const when = step.decidedAt ? dayjs(step.decidedAt).format('D MMM YYYY, HH:mm') : null;
                 return {
                   key: step.stepId,

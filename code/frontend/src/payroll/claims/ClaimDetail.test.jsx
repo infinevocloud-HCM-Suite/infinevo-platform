@@ -200,4 +200,50 @@ describe('ClaimDetail (W-47.4 §7)', () => {
     renderDetail();
     expect(await screen.findByText('No approval steps recorded.')).toBeDefined();
   });
+
+  it('renders Pending by <Role Name> and Pending approval when step is assigned to a role', async () => {
+    claimService.get.mockResolvedValueOnce(CLAIM);
+    claimService.approvalHistory.mockResolvedValueOnce({
+      steps: [
+        {
+          stepId: 'step-role-1',
+          stepIndex: 0,
+          decision: null,
+          assigneeName: null,
+          assigneeRoleName: 'HR',
+          decidedAt: null,
+          comment: null,
+        },
+      ],
+    });
+
+    renderDetail();
+
+    expect(await screen.findByText('Step 1 — Pending')).toBeDefined();
+    expect(screen.getByText('Pending by HR')).toBeDefined();
+    expect(screen.getByText('Pending approval')).toBeDefined();
+    expect(screen.queryByText('Awaiting decision')).toBeNull();
+  });
+
+  it('renders decider name with role attribution when decided on behalf of a role', async () => {
+    claimService.get.mockResolvedValueOnce({ ...CLAIM, status: 'APPROVED', approved_by_name: 'Dhanashree' });
+    claimService.approvalHistory.mockResolvedValueOnce({
+      steps: [
+        {
+          stepId: 'step-role-2',
+          stepIndex: 0,
+          decision: 'APPROVED',
+          assigneeName: 'Dhanashree',
+          assigneeRoleName: 'HR',
+          decidedAt: '2026-12-15T10:00:00Z',
+          comment: null,
+        },
+      ],
+    });
+
+    renderDetail();
+
+    expect(await screen.findByText('Step 1 — Approved')).toBeDefined();
+    expect(screen.getByText(/by Dhanashree \(on behalf of role HR\)/)).toBeDefined();
+  });
 });

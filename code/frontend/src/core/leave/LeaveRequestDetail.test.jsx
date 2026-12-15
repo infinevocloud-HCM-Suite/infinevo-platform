@@ -401,5 +401,26 @@ describe('LeaveRequestDetail component', () => {
       expect(screen.getByText('Asha Rao')).toBeDefined();
     });
   });
+
+  it('renders Pending by <Role Name> when a pending approval step is assigned to a role', async () => {
+    approvalService.history.mockResolvedValueOnce({
+      steps: [
+        {
+          stepId: 'step-role-1',
+          stepIndex: 0,
+          decision: null,
+          assigneeName: null,
+          assigneeRoleName: 'HR',
+          decidedAt: null,
+          comment: null,
+        },
+      ],
+    });
+
+    renderDetail();
+
+    expect(await screen.findByText('Step 1 — Pending')).toBeDefined();
+    expect(screen.getByText('Pending by HR')).toBeDefined();
+  });
 });
 

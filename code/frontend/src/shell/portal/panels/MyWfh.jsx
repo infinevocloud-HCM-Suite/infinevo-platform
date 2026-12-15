@@ -475,8 +475,12 @@ export function MyWfh({ onNavigate }) {
                   items={approvalHistory.map((step) => {
                     const decision = DECISIONS[step.decision] || PENDING_DECISION;
                     const by = step.assigneeName
-                      ? `by ${step.assigneeName}`
-                      : (step.role ? `by ${humanize(step.role)}` : null);
+                      ? (step.assigneeRoleName
+                          ? `by ${step.assigneeName} (on behalf of role ${step.assigneeRoleName})`
+                          : `by ${step.assigneeName}`)
+                      : (step.assigneeRoleName
+                          ? `Pending by ${step.assigneeRoleName}`
+                          : (step.role ? `by ${humanize(step.role)}` : null));
                     const when = step.decidedAt ? dayjs(step.decidedAt).format('D MMM YYYY, HH:mm') : null;
                     return {
                       key: step.stepId || step.id,
