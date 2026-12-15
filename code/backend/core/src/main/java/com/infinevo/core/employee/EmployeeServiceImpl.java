@@ -417,7 +417,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Transactional(readOnly = true)
     public Optional<EmployeeResponse> currentEmployee() {
         UUID tenantId = TenantContext.require();
-        // D-169: an acting-as session is the target user's session. PermissionService already answers
+        // D-170: an acting-as session is the target user's session. PermissionService already answers
         // for the target; the employee record must follow, or the approvals inbox, My leave and every
         // other "my" screen show the real login's records with the target's permissions.
         Optional<ActingAs.Impersonation> actingAs = ActingAs.current();

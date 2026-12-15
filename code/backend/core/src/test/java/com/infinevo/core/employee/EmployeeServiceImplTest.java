@@ -642,7 +642,7 @@ class EmployeeServiceImplTest {
     }
 
     @Test
-    @DisplayName("D-169: currentEmployee is the acting-as target's employee, not the real login's")
+    @DisplayName("D-170: currentEmployee is the acting-as target's employee, not the real login's")
     void currentEmployeeFollowsActingAsTarget() {
         UUID targetAccountId = UUID.randomUUID();
         UUID targetId = service.create(request("E-9")).id();
@@ -661,7 +661,7 @@ class EmployeeServiceImplTest {
     }
 
     @Test
-    @DisplayName("D-169: a bootstrap acting-as session has no employee")
+    @DisplayName("D-170: a bootstrap acting-as session has no employee")
     void currentEmployeeEmptyForBootstrapActingAs() {
         ActingAs.set(new ActingAs.Impersonation(UUID.randomUUID(), null, UUID.randomUUID(), null, Set.of()));
         try {
