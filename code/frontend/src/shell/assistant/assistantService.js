@@ -48,6 +48,11 @@ export const assistantService = {
     return bodyOf(await apiClient.get('/v1/ai/status'));
   },
 
+  /** `GET /api/v1/ai/home` → `{ tiles, attention }` (W-114.37). */
+  async getHome() {
+    return bodyOf(await apiClient.get('/v1/ai/home'));
+  },
+
   /** `POST /api/v1/ai/sessions` → `{ id, title, createdAt, lastMessageAt }` (W-114.3). */
   async createSession(title) {
     const clean = titleFrom(title);

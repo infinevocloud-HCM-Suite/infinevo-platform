@@ -1,20 +1,46 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { FloatButton } from 'antd';
+import { FloatButton, Typography, theme } from 'antd';
 import { RobotOutlined } from '@ant-design/icons';
 import { assistantService } from './assistantService.js';
 import { AssistantDrawer } from './AssistantDrawer.jsx';
 
+export const BUBBLE_TEXT = 'I can help with leave, payslips and more';
+export const BUBBLE_MS = 8000;
+export const NO_AUTO_OPEN_KEY = 'ai_helper_no_auto_open';
+
+export function seenTodayKey(date = new Date()) {
+  return `ai_helper_seen_${date.toISOString().slice(0, 10)}`;
+}
+
+function readStorage(key) {
+  try {
+    // eslint-disable-next-line no-restricted-syntax -- W-114.37: "seen today" and opt-out live in browser localStorage.
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    // eslint-disable-next-line no-restricted-syntax -- W-114.37: "seen today" and opt-out live in browser localStorage.
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota / privacy mode errors.
+  }
+}
+
 /**
- * The AI helper's floating button and its drawer (W-114.5). It asks `GET /api/v1/ai/status` once, when
- * the shell mounts - not on every route change - and renders nothing when the helper is off or the call
- * fails. A switch turned off mid-session takes the button away at the next load; until then the drawer
- * shows the refusal.
+ * The AI helper's floating button and its drawer (W-114.5, W-114.37).
  */
 export function AssistantLauncher({ phone = false }) {
+  const { token } = theme.useToken();
   const [enabled, setEnabled] = useState(false);
   const [status, setStatus] = useState(null);
+  const [home, setHome] = useState(null);
   const [open, setOpen] = useState(false);
+  const [bubbleVisible, setBubbleVisible] = useState(false);
   const buttonRef = useRef(null);
 
   useEffect(() => {
@@ -26,12 +52,48 @@ export function AssistantLauncher({ phone = false }) {
         setStatus(s || null);
         setEnabled(s?.enabled === true);
       })
-      // No button is the whole answer to a failed status call.
       .catch(() => {});
     return () => {
       live = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    let timerId = null;
+
+    const loadHome = typeof assistantService.getHome === 'function'
+      ? assistantService.getHome()
+      : Promise.resolve(null);
+
+    loadHome
+      .then((h) => {
+        if (!live || !h) return;
+        setHome(h);
+        const attention = Number(h.attention) || 0;
+        const seenKey = seenTodayKey();
+        const seenToday = readStorage(seenKey) === '1';
+        const noAutoOpen = readStorage(NO_AUTO_OPEN_KEY) === '1';
+        if (!seenToday) {
+          writeStorage(seenKey, '1');
+          if (!phone && attention > 0 && !noAutoOpen) {
+            setOpen(true);
+          } else {
+            setBubbleVisible(true);
+            timerId = setTimeout(() => {
+              if (live) setBubbleVisible(false);
+            }, BUBBLE_MS);
+          }
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      live = false;
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [enabled, phone]);
 
   // The usage line after each answer; a failed refresh keeps the last line.
   const refreshStatus = useCallback(() => {
@@ -43,6 +105,10 @@ export function AssistantLauncher({ phone = false }) {
       .catch(() => {});
   }, []);
 
+  const disableAutoOpen = useCallback(() => {
+    writeStorage(NO_AUTO_OPEN_KEY, '1');
+  }, []);
+
   const focusButton = useCallback(() => {
     const el = buttonRef.current || document.getElementById('btn-ai-helper');
     el?.focus?.();
@@ -50,22 +116,55 @@ export function AssistantLauncher({ phone = false }) {
 
   if (!enabled) return null;
 
+  const attention = Number(home?.attention) || 0;
+
   return (
     <>
+      {bubbleVisible && !open && (
+        <div
+          role="status"
+          data-testid="assistant-bubble"
+          onClick={() => {
+            setBubbleVisible(false);
+            setOpen(true);
+          }}
+          style={{
+            position: 'fixed',
+            right: 84,
+            bottom: 28,
+            zIndex: 1000,
+            maxWidth: 260,
+            padding: '8px 12px',
+            borderRadius: token.borderRadiusLG,
+            background: token.colorBgElevated,
+            border: `1px solid ${token.colorBorderSecondary}`,
+            boxShadow: token.boxShadowSecondary,
+            cursor: 'pointer',
+          }}
+        >
+          <Typography.Text style={{ fontSize: 13 }}>{BUBBLE_TEXT}</Typography.Text>
+        </div>
+      )}
       <FloatButton
         ref={buttonRef}
         id="btn-ai-helper"
         type="primary"
         icon={<RobotOutlined />}
+        badge={attention > 0 ? { count: attention } : undefined}
         aria-label="Ask the AI helper"
         tooltip="Ask the AI helper"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setBubbleVisible(false);
+          setOpen(true);
+        }}
       />
       <AssistantDrawer
         open={open}
         onClose={() => setOpen(false)}
         phone={phone}
         status={status}
+        home={home}
+        onDisableAutoOpen={disableAutoOpen}
         onAnswered={refreshStatus}
         onClosed={focusButton}
       />
