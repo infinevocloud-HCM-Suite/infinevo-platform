@@ -7,6 +7,7 @@ import { SalarySetupDrawer } from './SalarySetupDrawer.jsx';
 import { salaryService } from './salaryService.js';
 import { statutoryProfileService } from './statutoryProfileService.js';
 import { statutoryService } from '../settings/statutoryService.js';
+import { successMsg } from '@shared/ui/msgHelper.js';
 import salaryReducer from './salarySlice.js';
 import * as useCanModule from '@shell/screens';
 
@@ -477,5 +478,32 @@ describe('SalarySetupDrawer (W-75.2 §7)', () => {
       'Company TDS is off. This setting takes effect when it is turned on'
     );
     expect(document.getElementById('chk-statutory-tds').disabled).toBe(true);
+  });
+
+  it('W-114.32: shows pay run impact line, one-click earlier date button sets effectiveFrom, and save repeats sentence', async () => {
+    const impact = {
+      first_period: '2026-12',
+      first_period_state: 'OPEN_RUN',
+      earlier_open_period: '2026-11',
+      message:
+        'The December 2026 pay run will use this salary. November 2026 is not approved yet and will keep the old salary.',
+    };
+    salaryService.preview.mockResolvedValue({ ...PREVIEW, pay_run_impact: impact });
+    salaryService.revise.mockResolvedValue({ id: 'ver-2' });
+
+    renderDrawer({ mode: 'revise', initialValues: { annualCtc: 600000, earnings: [] } });
+
+    await waitFor(() => expect(screen.getByText(impact.message)).toBeDefined(), SLOW);
+    const useBtn = screen.getByRole('button', { name: 'Use 1 Nov 2026' });
+    fireEvent.click(useBtn);
+
+    await waitFor(() => {
+      const lastCall = salaryService.preview.mock.calls.at(-1)?.[1];
+      expect(lastCall?.effectiveFrom).toBe('2026-11-01');
+    }, SLOW);
+
+    fireEvent.click(document.getElementById('btn-salary-version-submit'));
+    await waitFor(() => expect(salaryService.revise).toHaveBeenCalled(), SLOW);
+    expect(successMsg).toHaveBeenCalledWith('Success', `Salary revision created. ${impact.message}`);
   });
 });

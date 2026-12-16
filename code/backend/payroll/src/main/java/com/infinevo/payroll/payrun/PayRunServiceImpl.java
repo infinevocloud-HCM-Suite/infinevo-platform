@@ -303,6 +303,14 @@ public class PayRunServiceImpl implements PayRunService {
      */
     private com.infinevo.core.user.ActorNameService actorNameService;
 
+    /** W-114.36: refresh keeps the lines it removes, so "What changed?" lists who dropped out. */
+    private PayRunLineSnapshotRepository snapshots;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSnapshots(PayRunLineSnapshotRepository snapshots) {
+        this.snapshots = snapshots;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setActorNameService(com.infinevo.core.user.ActorNameService actorNameService) {
         this.actorNameService = actorNameService;
@@ -1190,6 +1198,105 @@ public class PayRunServiceImpl implements PayRunService {
                 started.getProgressDone(),
                 started.getProgressTotal());
         return new ComputeAcceptedResponse(jobId, PayRunStatus.COMPUTING, attempt);
+    }
+
+    @Override
+    public ComputeAcceptedResponse refresh(UUID id) {
+        Objects.requireNonNull(id, "id must not be null");
+        UUID tenantId = TenantContext.require();
+        String actor = currentActor();
+
+        writeTransaction.executeWithoutResult(status -> {
+            PayRun run = payRuns.findForUpdate(id, tenantId).orElseThrow(() -> new PayRunNotFoundException(id));
+            PayRunStatus currentStatus = run.getStatus();
+            if (currentStatus != PayRunStatus.DRAFT
+                    && currentStatus != PayRunStatus.COMPUTED
+                    && currentStatus != PayRunStatus.FAILED) {
+                throw new IllegalPayRunTransitionException(currentStatus, PayRunStatus.COMPUTING);
+            }
+
+            if (run.getRunType() == PayRunType.REGULAR) {
+                List<EmployeeResponse> employees =
+                        employeeService.listEmployedBetween(run.getPeriodStart(), run.getPeriodEnd());
+                List<InclusionDecision> decisions = inclusionService.decide(
+                        tenantId, run.getPeriod(), employees, run.getPeriodStart(), run.getPeriodEnd());
+
+                List<EmployeePayRun> existingRows = employeePayRuns.findByTenantIdAndPayrunId(tenantId, run.getId());
+                Map<UUID, EmployeePayRun> byEmployeeId = new HashMap<>();
+                for (EmployeePayRun row : existingRows) {
+                    byEmployeeId.put(row.getEmployeeId(), row);
+                }
+
+                List<EmployeePayRun> toSave = new ArrayList<>(decisions.size());
+                int included = 0;
+                for (InclusionDecision decision : decisions) {
+                    if (decision.inclusionStatus() == InclusionStatus.INCLUDED) {
+                        included++;
+                    }
+                    EmployeePayRun existing = byEmployeeId.remove(decision.employeeId());
+                    if (existing != null) {
+                        if (decision.inclusionStatus() == InclusionStatus.SKIPPED) {
+                            snapshotLines(tenantId, run.getId(), existing);
+                            lines.deleteByTenantIdAndEmployeePayrunId(tenantId, existing.getId());
+                        }
+                        existing.applyInclusion(decision, actor);
+                        toSave.add(existing);
+                    } else {
+                        toSave.add(new EmployeePayRun(tenantId, run.getId(), decision, actor));
+                    }
+                }
+                // Rows left over are people no longer employed in the period (left earlier, or
+                // deleted): creation would not have added them, so refresh takes them out.
+                for (EmployeePayRun gone : byEmployeeId.values()) {
+                    snapshotLines(tenantId, run.getId(), gone);
+                    lines.deleteByTenantIdAndEmployeePayrunId(tenantId, gone.getId());
+                    employeePayRuns.delete(gone);
+                }
+                int skipped = decisions.size() - included;
+                employeePayRuns.saveAll(toSave);
+                employeePayRuns.flush();
+                run.updateInclusionCounts(included, skipped, actor);
+            }
+
+            if (currentStatus == PayRunStatus.DRAFT) {
+                if (run.getRunType() == PayRunType.REGULAR) {
+                    payInputService.lock(run.getPeriod());
+                } else {
+                    payInputService.lockRun(run.getId(), run.getPeriod());
+                }
+                run.lock(actor, now());
+            }
+            payRuns.saveAndFlush(run);
+        });
+
+        return compute(id);
+    }
+
+    /**
+     * Keeps a row's computed lines as its snapshot before refresh removes them, labelled with the
+     * attempt that computed them, as compute labels the lines it replaces (W-114.36).
+     */
+    private void snapshotLines(UUID tenantId, UUID payrunId, EmployeePayRun row) {
+        if (snapshots == null || row.getComputedAttempt() <= 0) {
+            return;
+        }
+        List<EmployeePayRunLine> existing =
+                lines.findByTenantIdAndEmployeePayrunIdOrderBySortOrderAsc(tenantId, row.getId());
+        if (existing.isEmpty()) {
+            return;
+        }
+        snapshots.deleteByTenantIdAndPayrunIdAndEmployeeId(tenantId, payrunId, row.getEmployeeId());
+        snapshots.saveAll(existing.stream()
+                .map(l -> new PayRunLineSnapshot(
+                        tenantId,
+                        payrunId,
+                        row.getEmployeeId(),
+                        row.getComputedAttempt(),
+                        l.getLineKind(),
+                        l.getComponentCode(),
+                        l.getComponentName(),
+                        l.getAmount()))
+                .toList());
     }
 
     /**

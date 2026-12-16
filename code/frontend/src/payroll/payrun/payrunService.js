@@ -212,6 +212,40 @@ export const payrunService = {
   },
 
   /**
+   * Compare pay run lines against PREVIOUS_COMPUTE or LAST_PAID (W-114.36).
+   */
+  async comparison(id, withTarget = 'PREVIOUS_COMPUTE') {
+    const res = await apiClient.get(`${BASE_PATH}/${id}/comparison`, {
+      params: { with: withTarget },
+    });
+    return unwrap(res);
+  },
+
+  /**
+   * List pre-compute and post-compute checks for a pay run (W-114.35).
+   */
+  async checks(id) {
+    const res = await apiClient.get(`${BASE_PATH}/${id}/checks`);
+    return unwrap(res);
+  },
+
+  /**
+   * List what changed since the run was computed (or inclusion changes if never computed) (W-114.34).
+   */
+  async changes(id) {
+    const res = await apiClient.get(`${BASE_PATH}/${id}/changes`);
+    return unwrap(res);
+  },
+
+  /**
+   * Re-decide inclusion and queue compute without cancelling (W-114.34).
+   */
+  async refresh(id) {
+    const res = await apiClient.post(`${BASE_PATH}/${id}/refresh`);
+    return unwrap(res);
+  },
+
+  /**
    * Search employees by query for off-cycle employee select.
    * Note: Module boundary rule forbids importing from @core, so this calls core API path directly.
    */

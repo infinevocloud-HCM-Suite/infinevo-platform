@@ -13,6 +13,6 @@ Who can do this: the payroll officer, or anyone whose role lets them read reimbu
 3. Click a row to open the claim. It shows the Limit, the Requested amount, the Description and the Remarks.
 4. To decide a claim that is Submitted, click Open the approval, or open Approvals, then Inbox.
 5. Click Approve or Reject. To approve, enter the Approved Amount (INR); it can be less than the amount asked for. To reject, a Comment is needed.
-6. Click Approve or Reject to confirm. An approved claim is paid in the pay run of its Posted period.
+6. Click Approve or Reject to confirm. An approved claim is paid in the earliest open pay run from the month the claim was made (never after the approval month). The Approve popup shows which pay run will pay it; if that run is already computed, recompute the run to include the claim.
 
 The helper explains these steps but does not approve or reject a claim for you. That decision stays on the screen.

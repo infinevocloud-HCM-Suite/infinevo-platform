@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { assistantService } from './assistantService.js';
-import { AssistantLauncher } from './AssistantLauncher.jsx';
+import { AssistantLauncher, seenTodayKey } from './AssistantLauncher.jsx';
 import PropTypes from 'prop-types';
 import { MemoryRouter } from 'react-router-dom';
 import { NavigationProvider } from '../navigation/useNavigation.js';
@@ -24,7 +24,9 @@ const on = { enabled: true, monthlyRequestCap: 500, usedThisMonth: 0, month: '20
 describe('AssistantLauncher', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    window.localStorage.clear();
     vi.spyOn(assistantService, 'linkTargets').mockResolvedValue([]);
+    vi.spyOn(assistantService, 'getHome').mockResolvedValue(null);
   });
 
   it('renders no button when the helper is off', async () => {
@@ -88,5 +90,52 @@ describe('AssistantLauncher', () => {
     expect(await screen.findByText('Answer')).toBeDefined();
     await waitFor(() => expect(screen.getByTestId('assistant-usage').textContent).toBe('1 of 500 this month'));
     expect(getStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens once a day when attention > 0, shows tiles, and respects Dont open by itself (W-114.37)', async () => {
+    vi.spyOn(assistantService, 'getStatus').mockResolvedValue(on);
+    vi.spyOn(assistantService, 'getHome').mockResolvedValue({
+      attention: 2,
+      tiles: [
+        {
+          id: 'approvals-pending',
+          label: 'Approve requests',
+          count: 2,
+          hint: 'Waiting in your approvals inbox',
+          kind: 'OPEN_SCREEN',
+          route: '/approvals',
+        },
+      ],
+    });
+
+    const { unmount } = render(<AssistantLauncher />, { wrapper: Shell });
+    expect(await screen.findByText('I can help you with')).toBeDefined();
+    expect(screen.getByText('Approve requests (2)')).toBeDefined();
+    fireEvent.click(screen.getByTestId('btn-ai-dont-open'));
+    unmount();
+
+    // Subsequent load respects opt-out and seen-today
+    render(<AssistantLauncher />, { wrapper: Shell });
+    await screen.findByRole('button', { name: 'Ask the AI helper' });
+    expect(screen.queryByText('I can help you with')).toBeNull();
+  });
+
+  it('shows bubble when attention is 0 and never auto-opens on phone (W-114.37)', async () => {
+    vi.spyOn(assistantService, 'getStatus').mockResolvedValue(on);
+    vi.spyOn(assistantService, 'getHome').mockResolvedValue({
+      attention: 0,
+      tiles: [],
+    });
+
+    render(<AssistantLauncher phone={true} />, { wrapper: Shell });
+    expect(await screen.findByTestId('assistant-bubble')).toBeDefined();
+    expect(screen.queryByText('I can help you with')).toBeNull();
+  });
+});
+
+describe('seenTodayKey', () => {
+  it('uses the local calendar day, not the UTC one', () => {
+    // 1 Dec, 00:30 local time: the key is 1 Dec wherever the browser is, whatever the UTC date.
+    expect(seenTodayKey(new Date(2026, 11, 1, 0, 30))).toBe('ai_helper_seen_2026-12-01');
   });
 });

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Alert, Button, Drawer, Space, Spin, Typography } from 'antd';
 import { HistoryOutlined, PlusOutlined } from '@ant-design/icons';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useNavigation } from '../navigation/useNavigation.js';
 import { onTenantChange } from '../auth/keycloak.js';
 import { feedPaths } from './answerLinks.js';
@@ -11,6 +11,7 @@ import { MessageList } from './MessageList.jsx';
 import { AssistantInput } from './AssistantInput.jsx';
 import { SessionList } from './SessionList.jsx';
 import { AssistantEmptyState } from './AssistantEmptyState.jsx';
+import { AssistantHome } from './AssistantHome.jsx';
 import './assistant.css';
 
 /** The drawer's width on a desktop, in px; a phone gets the full width. */
@@ -54,7 +55,7 @@ function localMessage(content) {
  * is local - nothing else reads the chat - and lives as long as the shell, so closing and reopening the
  * drawer shows the same chat.
  */
-export function AssistantDrawer({ open, onClose, phone, status, onAnswered, onClosed }) {
+export function AssistantDrawer({ open, onClose, phone, status, home, onDisableAutoOpen, onAnswered, onClosed }) {
   const [sessionId, setSessionId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [pending, setPending] = useState(false);
@@ -71,6 +72,7 @@ export function AssistantDrawer({ open, onClose, phone, status, onAnswered, onCl
   // W-114.13: the screen the user is on goes with each question; answers link only to the caller's own
   // menu paths and the sub-routes the server allows them.
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const pathRef = useRef(pathname);
   pathRef.current = pathname;
   const { items } = useNavigation();
@@ -285,7 +287,19 @@ export function AssistantDrawer({ open, onClose, phone, status, onAnswered, onCl
           ) : chatError ? (
             <Alert type="error" showIcon message={TEXT.chatNotLoaded} className="assistant-alert" />
           ) : messages.length === 0 && !pending ? (
-            <AssistantEmptyState onPick={pending || blocked ? undefined : onSend} />
+            home?.tiles?.length > 0 ? (
+              <AssistantHome
+                tiles={home.tiles}
+                onPick={pending || blocked ? undefined : onSend}
+                onNavigate={(route) => {
+                  navigate(route);
+                  onClose();
+                }}
+                onDisableAutoOpen={onDisableAutoOpen}
+              />
+            ) : (
+              <AssistantEmptyState onPick={pending || blocked ? undefined : onSend} />
+            )
           ) : (
             <MessageList
               messages={messages}
@@ -327,6 +341,11 @@ AssistantDrawer.propTypes = {
     usedThisMonth: PropTypes.number,
     month: PropTypes.string,
   }),
+  home: PropTypes.shape({
+    tiles: PropTypes.array,
+    attention: PropTypes.number,
+  }),
+  onDisableAutoOpen: PropTypes.func,
   onAnswered: PropTypes.func,
   onClosed: PropTypes.func,
 };

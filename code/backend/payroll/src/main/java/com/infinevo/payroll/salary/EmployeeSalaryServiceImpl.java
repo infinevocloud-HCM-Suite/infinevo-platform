@@ -83,6 +83,7 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
     private final ApplicationEventPublisher publisher;
     private final ProfessionalTaxService professionalTaxService;
     private final WorkLocationService workLocationService;
+    private final SalaryPayRunImpact salaryPayRunImpact;
 
     public EmployeeSalaryServiceImpl(
             CtcStructureRepository ctcStructureRepository,
@@ -184,6 +185,49 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
                 null);
     }
 
+    public EmployeeSalaryServiceImpl(
+            CtcStructureRepository ctcStructureRepository,
+            EmployeeEarningRepository employeeEarningRepository,
+            EmployeeBenefitRepository employeeBenefitRepository,
+            EmployeeReimbursementRepository employeeReimbursementRepository,
+            EarningRepository earningRepository,
+            BenefitRepository benefitRepository,
+            ReimbursementRepository reimbursementRepository,
+            EmployeeService employeeService,
+            EmployeeFbpComponentRepository employeeFbpComponentRepository,
+            FbpDeclarationService fbpDeclarationService,
+            EpfSettingRepository epfSettingRepository,
+            EsiSettingRepository esiSettingRepository,
+            EmployeeStatutoryProfileRepository employeeStatutoryProfileRepository,
+            EmployeePersonalService employeePersonalService,
+            CtcEpfComponentRepository ctcEpfComponentRepository,
+            CtcEsiComponentRepository ctcEsiComponentRepository,
+            ApplicationEventPublisher publisher,
+            ProfessionalTaxService professionalTaxService,
+            WorkLocationService workLocationService) {
+        this(
+                ctcStructureRepository,
+                employeeEarningRepository,
+                employeeBenefitRepository,
+                employeeReimbursementRepository,
+                earningRepository,
+                benefitRepository,
+                reimbursementRepository,
+                employeeService,
+                employeeFbpComponentRepository,
+                fbpDeclarationService,
+                epfSettingRepository,
+                esiSettingRepository,
+                employeeStatutoryProfileRepository,
+                employeePersonalService,
+                ctcEpfComponentRepository,
+                ctcEsiComponentRepository,
+                publisher,
+                professionalTaxService,
+                workLocationService,
+                null);
+    }
+
     @Autowired
     public EmployeeSalaryServiceImpl(
             CtcStructureRepository ctcStructureRepository,
@@ -204,7 +248,8 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
             @Autowired(required = false) CtcEsiComponentRepository ctcEsiComponentRepository,
             @Autowired(required = false) ApplicationEventPublisher publisher,
             @Autowired(required = false) ProfessionalTaxService professionalTaxService,
-            @Autowired(required = false) WorkLocationService workLocationService) {
+            @Autowired(required = false) WorkLocationService workLocationService,
+            @Autowired(required = false) SalaryPayRunImpact salaryPayRunImpact) {
         this.ctcStructureRepository =
                 Objects.requireNonNull(ctcStructureRepository, "ctcStructureRepository must not be null");
         this.employeeEarningRepository =
@@ -229,6 +274,7 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
         this.publisher = publisher;
         this.professionalTaxService = professionalTaxService;
         this.workLocationService = workLocationService;
+        this.salaryPayRunImpact = salaryPayRunImpact;
     }
 
     @Override
@@ -747,6 +793,9 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
                     takeHome.add(e.getValue())));
         }
 
+        SalaryPayRunImpact.PayRunImpact payRunImpact =
+                salaryPayRunImpact != null ? salaryPayRunImpact.assess(tenantId, request.effectiveFrom()) : null;
+
         return new SalaryPreviewResponse(
                 employeeId,
                 request.effectiveFrom(),
@@ -762,7 +811,8 @@ public class EmployeeSalaryServiceImpl implements EmployeeSalaryService {
                 takeHome,
                 ptEstimated,
                 balancingComponentId,
-                variableMonths);
+                variableMonths,
+                payRunImpact);
     }
 
     /**

@@ -27,6 +27,8 @@ import { resolveBackTarget } from '@shared/ui/listView.js';
 import { BankFileDrawer } from './BankFileDrawer.jsx';
 import { BankFileHistory } from './BankFileHistory.jsx';
 import { PfEcrDrawer } from './PfEcrDrawer.jsx';
+import { RunChecksCard } from './RunChecksCard.jsx';
+import { RunChangesDrawer } from './RunChangesDrawer.jsx';
 import {
   LockOutlined,
   PlayCircleOutlined,
@@ -126,6 +128,9 @@ export function RunPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [refreshNotice, setRefreshNotice] = useState(null);
+  const [changes, setChanges] = useState(null);
+  const [checks, setChecks] = useState([]);
+  const [changesDrawerOpen, setChangesDrawerOpen] = useState(false);
   const [payModalOpen, setPayModalOpen] = useState(false);
   const [paidOn, setPaidOn] = useState(null);
   const [payNotice, setPayNotice] = useState(null);
@@ -156,9 +161,45 @@ export function RunPage() {
     }
   }, [id, dispatch]);
 
+  const fetchChecks = useCallback(async () => {
+    if (!id) return;
+    try {
+      const data = await payrunService.checks(id);
+      setChecks(data?.checks || []);
+    } catch {
+      setChecks([]);
+    }
+  }, [id]);
+
   useEffect(() => {
     fetchRun();
   }, [fetchRun]);
+
+  // Checks again whenever the run moves on (a compute or Update this run finishing), so the
+  // after-compute checks appear without a reload.
+  useEffect(() => {
+    fetchChecks();
+  }, [fetchChecks, run?.status, run?.computed_at, run?.computedAt]);
+
+  useEffect(() => {
+    const st = run?.status;
+    if (!id || !['DRAFT', 'COMPUTED', 'FAILED'].includes(st) || typeof payrunService.changes !== 'function') {
+      setChanges(null);
+      return;
+    }
+    let active = true;
+    payrunService
+      .changes(id)
+      .then((res) => {
+        if (active) setChanges(res || null);
+      })
+      .catch(() => {
+        if (active) setChanges(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, run?.status, run?.computed_at, run?.computedAt]);
 
   // Handle polling when COMPUTING
   useEffect(() => {
@@ -265,6 +306,7 @@ export function RunPage() {
   ];
 
   const handleCompute = () => runAction(() => payrunService.compute(id), 'Compute failed');
+  const handleRefreshRun = () => runAction(() => payrunService.refresh(id), 'Update run failed');
   // W-73.6 follow-up: a schedule added after the run was created, or dated into this month, lands
   // on the ledger only through this; the first compute then reads it.
   const handleRefreshScheduled = async () => {
@@ -482,6 +524,12 @@ export function RunPage() {
               Refresh
             </Button>
 
+            {['COMPUTED', 'APPROVED', 'PAID'].includes(status) && canViewAmounts && (
+              <Button id="btn-what-changed" onClick={() => setChangesDrawerOpen(true)}>
+                What changed?
+              </Button>
+            )}
+
             {isRegular && (
               <Button
                 id="btn-refresh-scheduled-earnings"
@@ -578,7 +626,7 @@ export function RunPage() {
 
             <Popconfirm
               title="Cancel this pay run?"
-              description="Are you sure you want to cancel this pay run? This action cannot be undone."
+              description="Are you sure you want to cancel this pay run? You do not need to cancel to pick up changes. Use Update this run. This action cannot be undone."
               onConfirm={handleCancel}
               okText="Yes, Cancel"
               cancelText="No"
@@ -641,6 +689,51 @@ export function RunPage() {
           showIcon
           data-testid="final-settlement-run-note"
           style={{ marginBottom: 16 }}
+        />
+      )}
+
+      {changes?.total_count > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          data-testid="payrun-changes-banner"
+          style={{ marginBottom: 16 }}
+          message={
+            changes.computed_at
+              ? `${changes.total_count} ${changes.total_count === 1 ? 'thing' : 'things'} changed since this run was computed at ${dayjs(changes.computed_at).format('HH:mm')}`
+              : `${changes.total_count} ${changes.total_count === 1 ? 'change' : 'changes'} detected for this run`
+          }
+          description={
+            <div>
+              <ul style={{ margin: '4px 0 8px', paddingLeft: 18 }}>
+                {(changes.items || []).map((item, idx) => (
+                  <li key={`${item.kind}-${item.employee_number}-${idx}`}>
+                    <strong>
+                      {[item.employee_number, item.employee_name].filter(Boolean).join(' · ')}
+                    </strong>
+                    {item.detail ? ` — ${item.detail}` : ''}
+                  </li>
+                ))}
+              </ul>
+              <Space>
+                {canExecute && (
+                  <Button
+                    type="primary"
+                    size="small"
+                    loading={actionLoading}
+                    onClick={handleRefreshRun}
+                  >
+                    Update this run
+                  </Button>
+                )}
+                {['COMPUTED', 'APPROVED', 'PAID'].includes(status) && canViewAmounts && (
+                  <Button size="small" onClick={() => setChangesDrawerOpen(true)}>
+                    What changed?
+                  </Button>
+                )}
+              </Space>
+            </div>
+          }
         />
       )}
 
@@ -802,7 +895,16 @@ export function RunPage() {
 
       {canDownloadBankFile && <BankFileHistory payrunId={id} refreshKey={bankFilesMade} />}
 
-      <RunEmployees payrunId={id} canViewAmounts={canViewAmounts} />
+      <RunChecksCard
+        checks={checks}
+        onOpenLines={() => {
+          document.getElementById('run-employees-section')?.scrollIntoView({ behavior: 'smooth' });
+        }}
+      />
+
+      <div id="run-employees-section">
+        <RunEmployees payrunId={id} canViewAmounts={canViewAmounts} />
+      </div>
 
       {canDownloadBankFile && (
         <BankFileDrawer
@@ -821,6 +923,12 @@ export function RunPage() {
           onClose={() => setPfEcrDrawerOpen(false)}
         />
       )}
+
+      <RunChangesDrawer
+        open={changesDrawerOpen}
+        payrunId={id}
+        onClose={() => setChangesDrawerOpen(false)}
+      />
     </div>
   );
 }

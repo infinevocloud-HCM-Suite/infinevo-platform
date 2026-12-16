@@ -62,6 +62,9 @@ public final class PayRunTestSchema {
             if (!PayrollTestSchema.tableExists(conn, "payroll", "employee_payrun_line")) {
                 PayrollTestSchema.executeResource(conn, "db/migration/payroll/V057__employee_payrun_line.sql");
             }
+            if (!PayrollTestSchema.tableExists(conn, "payroll", "payrun_line_snapshot")) {
+                PayrollTestSchema.executeResource(conn, "db/migration/payroll/V316__payrun_line_snapshot.sql");
+            }
             if (!PayrollTestSchema.columnExists(conn, "payroll", "employee_payrun", "lop_days")) {
                 PayrollTestSchema.executeResource(conn, "db/migration/payroll/V058__employee_payrun_days.sql");
             }

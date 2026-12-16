@@ -55,11 +55,11 @@ public class EmployeePayRun {
     private UUID salaryVersionId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "inclusion_status", nullable = false, length = 16, updatable = false)
+    @Column(name = "inclusion_status", nullable = false, length = 16)
     private InclusionStatus inclusionStatus;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "skip_reason", length = 32, updatable = false)
+    @Column(name = "skip_reason", length = 32)
     private SkipReason skipReason;
 
     @Column(name = "gross_earnings", nullable = false, precision = 19, scale = 4)
@@ -151,6 +151,50 @@ public class EmployeePayRun {
         this.skipReason = decision.skipReason();
         this.createdBy = Objects.requireNonNull(actor, "actor must not be null");
         this.updatedBy = actor;
+    }
+
+    /** W-114.34: updates inclusion status, skip reason and salary version when refreshing a run. */
+    public void applyInclusion(InclusionDecision decision, String actor) {
+        Objects.requireNonNull(decision, "decision must not be null");
+        this.inclusionStatus = decision.inclusionStatus();
+        this.skipReason = decision.skipReason();
+        this.salaryVersionId = decision.salaryVersionId();
+        this.updatedBy = Objects.requireNonNull(actor, "actor must not be null");
+        if (decision.inclusionStatus() == InclusionStatus.SKIPPED) {
+            clearFigures();
+        }
+    }
+
+    /** The salary version the last computation used, so "what changed" compares with it (W-114.34). */
+    public void stampSalaryVersion(UUID versionId) {
+        if (versionId != null) {
+            this.salaryVersionId = versionId;
+        }
+    }
+
+    /** A row skipped on refresh keeps no figure from an earlier computation (W-114.34). */
+    private void clearFigures() {
+        this.grossEarnings = ZERO_AMOUNT;
+        this.totalReimbursements = ZERO_AMOUNT;
+        this.totalBenefits = ZERO_AMOUNT;
+        this.totalDeductions = ZERO_AMOUNT;
+        this.netPay = ZERO_AMOUNT;
+        this.lopDays = ZERO_DAYS;
+        this.unpaidDays = ZERO_DAYS;
+        this.paidDays = ZERO_DAYS;
+        this.unpricedInputCount = 0;
+        this.lopPolicyId = null;
+        this.workingDayBasis = null;
+        this.payDivisor = null;
+        this.payableDays = null;
+        this.lopRounding = null;
+        this.epfWage = null;
+        this.epsWage = null;
+        this.edliWage = null;
+        this.computedAt = null;
+        this.computationError = null;
+        this.computationNote = null;
+        this.computedAttempt = 0;
     }
 
     /** A named employee's row on an off-cycle run (W-30.2): included with or without a salary version. */

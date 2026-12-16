@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { Modal, Form, Input, InputNumber, Typography } from 'antd';
+import { apiClient } from '@shared/api/client.js';
+import { monthName } from '@shared/payInputs/postingPeriod.js';
 import { errorMsg } from '@shared/ui/msgHelper.js';
 import { approvalService } from './approvalService.js';
 
@@ -10,6 +12,10 @@ const { TextArea } = Input;
 export function DecideModal({ open, decision, step, onCancel, onSuccess, onAlreadyDecided }) {
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
+  const [claimPosting, setClaimPosting] = useState(null);
+
+  const flowType = step?.flowType || '';
+  const isMoneyFlow = flowType === 'REIMBURSEMENT' || flowType === 'PROOF_OF_INVESTMENT';
 
   useEffect(() => {
     if (open) {
@@ -17,8 +23,30 @@ export function DecideModal({ open, decision, step, onCancel, onSuccess, onAlrea
     }
   }, [open, form]);
 
-  const flowType = step?.flowType || '';
-  const isMoneyFlow = flowType === 'REIMBURSEMENT' || flowType === 'PROOF_OF_INVESTMENT';
+  useEffect(() => {
+    if (!open || decision === 'REJECTED' || flowType !== 'REIMBURSEMENT' || !step?.itemId) {
+      setClaimPosting(null);
+      return;
+    }
+    let cancelled = false;
+    apiClient
+      .get(`/v1/payroll/reimbursement-claims/${step.itemId}/posting`)
+      .then((res) => {
+        if (cancelled) return;
+        const data = res?.data?.data ?? res?.data;
+        if (data?.will_post_to) {
+          setClaimPosting({ period: data.will_post_to, state: data.will_post_state });
+        } else {
+          setClaimPosting(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setClaimPosting(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, decision, flowType, step?.itemId]);
 
   const handleOk = async () => {
     try {
@@ -79,6 +107,16 @@ export function DecideModal({ open, decision, step, onCancel, onSuccess, onAlrea
         <Text type="secondary">
           {step ? `Step ${step.stepIndex + 1} • ${step.summary || step.itemRef || flowType}` : ''}
         </Text>
+        {!isReject && flowType === 'REIMBURSEMENT' && claimPosting?.period && (
+          <Text
+            type={claimPosting.state === 'LOCKED' ? 'warning' : 'secondary'}
+            data-testid="claim-posting-note"
+            style={{ display: 'block', marginTop: 4 }}
+          >
+            {`This claim will be paid in the ${monthName(claimPosting.period)} pay run.`}
+            {claimPosting.state === 'LOCKED' ? ' Recompute the run to include it.' : ''}
+          </Text>
+        )}
       </div>
 
       <Form form={form} layout="vertical" preserve={false}>
@@ -138,6 +176,7 @@ DecideModal.propTypes = {
     id: PropTypes.string,
     instanceId: PropTypes.string,
     stepIndex: PropTypes.number,
+    itemId: PropTypes.string,
     itemRef: PropTypes.string,
     summary: PropTypes.string,
     flowType: PropTypes.string,

@@ -2,6 +2,7 @@ package com.infinevo.payroll.ai;
 
 import com.infinevo.payroll.payrun.EmployeePayRunResponse;
 import com.infinevo.payroll.payrun.InclusionStatus;
+import com.infinevo.payroll.payrun.LargeChangeRule;
 import com.infinevo.payroll.payrun.PayRunResponse;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -22,11 +23,9 @@ import java.util.UUID;
  */
 public final class PayRunSummary {
 
-    /** A net pay move this large, as a share of last month's net, is a large change - with {@link #MIN_CHANGE}. */
-    static final BigDecimal CHANGE_SHARE = new BigDecimal("0.20");
+    static final BigDecimal CHANGE_SHARE = LargeChangeRule.CHANGE_SHARE;
 
-    /** ... and at least this many rupees, so a small salary does not flood the list. */
-    static final BigDecimal MIN_CHANGE = new BigDecimal("1000");
+    static final BigDecimal MIN_CHANGE = LargeChangeRule.MIN_CHANGE;
 
     /** At most this many items in each list; each list carries its full count. */
     static final int LIST_MAX = 20;
@@ -130,23 +129,12 @@ public final class PayRunSummary {
                 cap(attention));
     }
 
-    /**
-     * A move of at least {@link #CHANGE_SHARE} of last month's net and at least {@link #MIN_CHANGE}, in either
-     * direction: {@code |this - last| >= max(MIN_CHANGE, |last| * CHANGE_SHARE)}.
-     */
     static boolean isLargeChange(BigDecimal lastNet, BigDecimal thisNet) {
-        if (lastNet == null || thisNet == null) {
-            return false;
-        }
-        BigDecimal move = thisNet.subtract(lastNet).abs();
-        if (move.compareTo(MIN_CHANGE) < 0) {
-            return false;
-        }
-        return move.compareTo(lastNet.abs().multiply(CHANGE_SHARE)) >= 0;
+        return LargeChangeRule.isLargeChange(lastNet, thisNet);
     }
 
     static BigDecimal difference(BigDecimal before, BigDecimal after) {
-        return orZero(after).subtract(orZero(before));
+        return LargeChangeRule.difference(before, after);
     }
 
     private static Totals totals(PayRunResponse run, List<EmployeePayRunResponse> rows) {

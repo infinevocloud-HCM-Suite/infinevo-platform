@@ -16,6 +16,8 @@ public interface EmployeePayRunRepository extends JpaRepository<EmployeePayRun, 
 
     Page<EmployeePayRun> findByTenantIdAndPayrunId(UUID tenantId, UUID payrunId, Pageable pageable);
 
+    List<EmployeePayRun> findByTenantIdAndPayrunId(UUID tenantId, UUID payrunId);
+
     Page<EmployeePayRun> findByTenantIdAndPayrunIdAndInclusionStatus(
             UUID tenantId, UUID payrunId, InclusionStatus inclusionStatus, Pageable pageable);
 

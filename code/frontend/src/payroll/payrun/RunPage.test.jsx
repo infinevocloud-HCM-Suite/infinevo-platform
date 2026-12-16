@@ -36,6 +36,9 @@ vi.mock('./payrunService.js', () => ({
   payrunService: {
     get: vi.fn(),
     compute: vi.fn(),
+    changes: vi.fn().mockResolvedValue({ items: [], total_count: 0, computed_at: null }),
+    checks: vi.fn().mockResolvedValue({ checks: [] }),
+    refresh: vi.fn(),
     refreshScheduledEarnings: vi.fn(),
     lock: vi.fn(),
     cancel: vi.fn(),
@@ -255,6 +258,22 @@ describe('RunPage component (W-47.2 §7)', () => {
       expect(payrunService.approve).toHaveBeenCalledWith('run-ap');
       expect(payrunService.get).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('W-114.35: reads the checks again when the run moves on, so after-compute checks appear', async () => {
+    payrunService.get
+      .mockResolvedValueOnce({ id: 'run-ck', period: '2026-10', status: 'COMPUTED' })
+      .mockResolvedValueOnce({ id: 'run-ck', period: '2026-10', status: 'APPROVED' });
+    payrunService.approve.mockResolvedValueOnce({ id: 'run-ck', status: 'APPROVED' });
+
+    renderRunPage('run-ck');
+    await waitFor(() => expect(payrunService.checks).toHaveBeenCalledWith('run-ck'));
+    const before = payrunService.checks.mock.calls.length;
+
+    fireEvent.click(await screen.findByRole('button', { name: /approve/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+
+    await waitFor(() => expect(payrunService.checks.mock.calls.length).toBeGreaterThan(before));
   });
 
   it('pays an APPROVED run with today as paid_on and reports the notifications', async () => {
@@ -525,6 +544,44 @@ describe('RunPage component (W-47.2 §7)', () => {
     await waitFor(() => expect(screen.getByText('Pay Run — Sep 2026')).toBeDefined());
     expect(screen.getByTestId('run-type-tag').textContent).toBe('Off cycle');
     expect(screen.queryByTestId('final-settlement-run-note')).toBeNull();
+  });
+
+  it('W-114.34: hides changes banner when empty and shows list + Update this run button when changes exist', async () => {
+    payrunService.get.mockResolvedValue({
+      id: 'run-changes',
+      period: '2026-11',
+      status: 'COMPUTED',
+      includedCount: 10,
+      skippedCount: 0,
+    });
+    payrunService.changes.mockResolvedValueOnce({ items: [], total_count: 0, computed_at: null });
+
+    const { unmount } = renderRunPage('run-changes');
+    await waitFor(() => expect(payrunService.changes).toHaveBeenCalledWith('run-changes'));
+    expect(screen.queryByTestId('payrun-changes-banner')).toBeNull();
+    unmount();
+
+    payrunService.changes.mockResolvedValueOnce({
+      items: [
+        {
+          kind: 'NOW_SKIPPED',
+          employee_number: 'P077',
+          employee_name: 'Kiran Patel',
+          detail: 'Held for final settlement',
+        },
+      ],
+      total_count: 1,
+      computed_at: '2026-11-28T11:11:00Z',
+    });
+    payrunService.refresh.mockResolvedValue({ job_id: 'job-1', status: 'COMPUTING' });
+
+    renderRunPage('run-changes');
+    const banner = await screen.findByTestId('payrun-changes-banner');
+    expect(banner.textContent).toContain('1 thing changed since this run was computed');
+    expect(banner.textContent).toContain('P077 · Kiran Patel — Held for final settlement');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update this run' }));
+    await waitFor(() => expect(payrunService.refresh).toHaveBeenCalledWith('run-changes'));
   });
 });
 

@@ -15,10 +15,18 @@ import com.infinevo.core.ai.AiToolProvider;
 import com.infinevo.core.ai.AiToolResult;
 import com.infinevo.core.tenant.TenantClock;
 import com.infinevo.payroll.payrun.EmployeePayRunResponse;
+import com.infinevo.payroll.payrun.PayRunChangeService;
+import com.infinevo.payroll.payrun.PayRunComparisonResponse;
+import com.infinevo.payroll.payrun.PayRunComparisonService;
+import com.infinevo.payroll.payrun.PayRunNothingToCompareException;
 import com.infinevo.payroll.payrun.PayRunResponse;
 import com.infinevo.payroll.payrun.PayRunService;
 import com.infinevo.payroll.payrun.PayRunStatus;
 import com.infinevo.payroll.payrun.PayRunType;
+import com.infinevo.payroll.payrun.check.PayRunCheck;
+import com.infinevo.payroll.payrun.check.PayRunCheckItem;
+import com.infinevo.payroll.payrun.check.PayRunCheckService;
+import com.infinevo.payroll.payrun.check.PayRunChecksResponse;
 import com.infinevo.shared.authz.PermissionService;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
@@ -59,6 +67,8 @@ public class PayRunAiToolProvider implements AiToolProvider {
 
     static final String SUMMARY = "payroll.payrun_summary";
     static final String NEXT_STEP = "payroll.payrun_next_step";
+    static final String CHECKS = "payroll.pay_run_checks";
+    static final String CHANGES = "payroll.pay_run_changes";
     static final String RUN_READ = "payroll.run.read";
     static final String VIEW_AMOUNTS = "payroll.run.view_amounts";
     static final String SCREEN_PATH = "/payroll/runs";
@@ -99,6 +109,24 @@ public class PayRunAiToolProvider implements AiToolProvider {
     private final TenantClock tenantClock;
     private final TransactionOperations readOnlyTx;
     private final List<AiTool> tools;
+    private PayRunChangeService payRunChanges;
+    private PayRunCheckService payRunChecks;
+    private PayRunComparisonService payRunComparison;
+
+    @Autowired(required = false)
+    void setPayRunChanges(PayRunChangeService payRunChanges) {
+        this.payRunChanges = payRunChanges;
+    }
+
+    @Autowired(required = false)
+    void setPayRunChecks(PayRunCheckService payRunChecks) {
+        this.payRunChecks = payRunChecks;
+    }
+
+    @Autowired(required = false)
+    void setPayRunComparison(PayRunComparisonService payRunComparison) {
+        this.payRunComparison = payRunComparison;
+    }
 
     @Autowired
     public PayRunAiToolProvider(
@@ -124,6 +152,17 @@ public class PayRunAiToolProvider implements AiToolProvider {
                         .put("type", "string")
                         .put("pattern", "^[0-9]{4}-[0-9]{2}$")
                         .put("description", "The month, YYYY-MM.")));
+        ObjectNode changesSchema = schema(Map.of(
+                "period",
+                NODES.objectNode()
+                        .put("type", "string")
+                        .put("pattern", "^[0-9]{4}-[0-9]{2}$")
+                        .put("description", "The month, YYYY-MM."),
+                "with",
+                NODES.objectNode()
+                        .put("type", "string")
+                        .put("enum", "PREVIOUS_COMPUTE, LAST_PAID")
+                        .put("description", "Compare against PREVIOUS_COMPUTE (default) or LAST_PAID.")));
         this.tools = List.of(
                 new Tool(
                         SUMMARY,
@@ -131,7 +170,8 @@ public class PayRunAiToolProvider implements AiToolProvider {
                                 + " previous month's: totals and differences, and lists of who is in this run but"
                                 + " not last month's, in last month's but not this one, zero or negative net pay,"
                                 + " a large change in net pay, skipped, and needing attention. Quote the figures"
-                                + " as given; do not compute your own. Say \"not in this run\", never \"has left\".",
+                                + " as given; do not compute your own. Say \"not in this run\", never \"has left\"."
+                                + " If changesSinceCompute > 0, tell the user to use Update this run on the screen.",
                         periodSchema,
                         (ctx, args) -> summary(args)),
                 new Tool(
@@ -140,7 +180,22 @@ public class PayRunAiToolProvider implements AiToolProvider {
                                 + " month is given), whether the signed-in user may do it, and the screen. The"
                                 + " helper never takes the step itself.",
                         periodSchema,
-                        (ctx, args) -> nextStep(args)));
+                        (ctx, args) -> nextStep(args)),
+                new Tool(
+                        CHECKS,
+                        "Lists what to check before computing or approving a month's regular pay run (the newest"
+                                + " when no month is given): pending claims, claims pushed to a later month, leavers"
+                                + " without a settlement, salary revisions dated after the month, skipped employees"
+                                + " paid last month, joiners missing salary or bank details, large net-pay changes,"
+                                + " and negative net pay.",
+                        periodSchema,
+                        (ctx, args) -> checks(args)),
+                new Tool(
+                        CHANGES,
+                        "Explains line by line what changed in a month's regular pay run compared with either the"
+                                + " previous compute (PREVIOUS_COMPUTE) or last month's paid run (LAST_PAID).",
+                        changesSchema,
+                        (ctx, args) -> changes(args)));
     }
 
     private static TransactionOperations readOnly(PlatformTransactionManager transactionManager) {
@@ -214,6 +269,99 @@ public class PayRunAiToolProvider implements AiToolProvider {
         }
     }
 
+    // ---- payroll.pay_run_changes ----
+
+    private JsonNode changes(JsonNode args) {
+        if (!permissions.holds(VIEW_AMOUNTS)) {
+            throw new AccessDeniedException(NO_AMOUNT_PERMISSION);
+        }
+        YearMonth wanted = period(args);
+        Optional<PayRunResponse> found = wanted == null ? newestRegular() : regular(wanted);
+        if (found.isEmpty()) {
+            return message(wanted, NO_RUN);
+        }
+        PayRunResponse run = found.get();
+        PayRunComparisonService.CompareWith with = PayRunComparisonService.CompareWith.PREVIOUS_COMPUTE;
+        JsonNode withNode = args == null ? null : args.get("with");
+        if (withNode != null && !withNode.isNull() && "LAST_PAID".equalsIgnoreCase(withNode.asText())) {
+            with = PayRunComparisonService.CompareWith.LAST_PAID;
+        }
+        ObjectNode out = NODES.objectNode();
+        out.put("period", run.period());
+        out.put("with", with.name());
+        out.put("screenPath", SCREEN_PATH);
+        if (payRunComparison == null) {
+            out.put("message", "nothing to compare");
+            return out;
+        }
+        try {
+            PayRunComparisonResponse cmp = payRunComparison.compare(run.id(), with);
+            out.put("baselinePeriod", cmp.baselinePeriod());
+            out.put("netBefore", cmp.netBefore().toPlainString());
+            out.put("netNow", cmp.netNow().toPlainString());
+            out.put("totalCount", cmp.totalCount());
+            ArrayNode rows = out.putArray("rows");
+            for (PayRunComparisonResponse.Row r : cmp.rows()) {
+                ObjectNode node = rows.addObject();
+                if (r.employeeNumber() != null) {
+                    node.put("employeeNumber", r.employeeNumber());
+                }
+                node.put("employeeName", r.employeeName());
+                node.put("lineKind", r.lineKind());
+                node.put("lineName", r.lineName());
+                node.put("before", r.before().toPlainString());
+                node.put("now", r.now().toPlainString());
+                node.put("groupCount", r.groupCount());
+            }
+        } catch (PayRunNothingToCompareException ex) {
+            out.put("message", ex.getMessage());
+        }
+        return out;
+    }
+
+    // ---- payroll.pay_run_checks ----
+
+    private JsonNode checks(JsonNode args) {
+        YearMonth wanted = period(args);
+        Optional<PayRunResponse> found = wanted == null ? newestRegular() : regular(wanted);
+        if (found.isEmpty()) {
+            return message(wanted, NO_RUN);
+        }
+        PayRunResponse run = found.get();
+        ObjectNode out = NODES.objectNode();
+        out.put("period", run.period());
+        out.put("status", run.status().name());
+        out.put("screenPath", SCREEN_PATH);
+        ArrayNode arr = out.putArray("checks");
+        if (payRunChecks != null) {
+            PayRunChecksResponse res = payRunChecks.checks(run.id());
+            // Counts and names for everyone who may read the run; amounts only with view_amounts.
+            if (!permissions.holds(VIEW_AMOUNTS)) {
+                res = PayRunCheckService.mask(res);
+            }
+            for (PayRunCheck check : res.checks()) {
+                ObjectNode node = arr.addObject();
+                node.put("code", check.code());
+                node.put("when", check.when());
+                node.put("count", check.count());
+                if (check.amount() != null) {
+                    node.put("amount", check.amount().toAmount().toPlainString());
+                }
+                node.put("link", check.link());
+                ArrayNode items = node.putArray("items");
+                for (PayRunCheckItem item : check.items()) {
+                    ObjectNode iNode = items.addObject();
+                    iNode.put("employeeNumber", item.employeeNumber());
+                    iNode.put("employeeName", item.employeeName());
+                    if (item.detail() != null) {
+                        iNode.put("detail", item.detail());
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
     // ---- payroll.payrun_summary ----
 
     private JsonNode summary(JsonNode args) {
@@ -244,6 +392,13 @@ public class PayRunAiToolProvider implements AiToolProvider {
         }
         if (run.computedAt() != null) {
             out.put("computedAt", run.computedAt().toString());
+        }
+        if (payRunChanges != null && run.status() == PayRunStatus.COMPUTED) {
+            int changesSinceCompute = payRunChanges.changes(run.id()).totalCount();
+            out.put("changesSinceCompute", changesSinceCompute);
+            if (changesSinceCompute > 0) {
+                out.put("changesNote", "use Update this run on the screen");
+            }
         }
         PayRunResponse last = regular(month.minusMonths(1))
                 .filter(r -> WITH_FIGURES.contains(r.status()))

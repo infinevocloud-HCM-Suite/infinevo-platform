@@ -1,5 +1,6 @@
 package com.infinevo.payroll.salary;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.infinevo.payroll.statutory.lines.SalaryStatutoryItemResponse;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -33,10 +34,46 @@ public record SalaryPreviewResponse(
         BigDecimal takeHomeMonthlyEstimate,
         boolean ptEstimated,
         UUID balancingComponentId,
-        List<VariableMonth> variableMonths) {
+        List<VariableMonth> variableMonths,
+        @JsonProperty("pay_run_impact") SalaryPayRunImpact.PayRunImpact payRunImpact) {
 
     public SalaryPreviewResponse {
         variableMonths = variableMonths == null ? List.of() : List.copyOf(variableMonths);
+    }
+
+    public SalaryPreviewResponse(
+            UUID employeeId,
+            LocalDate effectiveFrom,
+            BigDecimal annualCtc,
+            BigDecimal monthlyCtc,
+            List<SalaryComponentItemResponse> earnings,
+            List<SalaryComponentItemResponse> benefits,
+            List<SalaryComponentItemResponse> reimbursements,
+            List<SalaryStatutoryItemResponse> statutory,
+            BigDecimal grossMonthly,
+            List<MonthlyLine> employeeDeductionsMonthly,
+            List<MonthlyLine> employerContributionsMonthly,
+            BigDecimal takeHomeMonthlyEstimate,
+            boolean ptEstimated,
+            UUID balancingComponentId,
+            List<VariableMonth> variableMonths) {
+        this(
+                employeeId,
+                effectiveFrom,
+                annualCtc,
+                monthlyCtc,
+                earnings,
+                benefits,
+                reimbursements,
+                statutory,
+                grossMonthly,
+                employeeDeductionsMonthly,
+                employerContributionsMonthly,
+                takeHomeMonthlyEstimate,
+                ptEstimated,
+                balancingComponentId,
+                variableMonths,
+                null);
     }
 
     /** A month (1-12) with variable pay: the components paid, their total, and that month's gross and take-home. */

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,14 +32,25 @@ public class ReimbursementClaimOutcomeHandler implements ApprovalOutcomeHandler 
     private final ApprovalInstanceRepository instanceRepository;
     private final ReimbursementClaimRepository claimRepository;
     private final PayInputService payInputService;
+    private final ClaimPostingPeriod claimPostingPeriod;
 
     public ReimbursementClaimOutcomeHandler(
             ApprovalInstanceRepository instanceRepository,
             ReimbursementClaimRepository claimRepository,
             PayInputService payInputService) {
+        this(instanceRepository, claimRepository, payInputService, null);
+    }
+
+    @Autowired
+    public ReimbursementClaimOutcomeHandler(
+            ApprovalInstanceRepository instanceRepository,
+            ReimbursementClaimRepository claimRepository,
+            PayInputService payInputService,
+            ClaimPostingPeriod claimPostingPeriod) {
         this.instanceRepository = Objects.requireNonNull(instanceRepository, "instanceRepository must not be null");
         this.claimRepository = Objects.requireNonNull(claimRepository, "claimRepository must not be null");
         this.payInputService = Objects.requireNonNull(payInputService, "payInputService must not be null");
+        this.claimPostingPeriod = claimPostingPeriod;
     }
 
     @Override
@@ -93,9 +105,12 @@ public class ReimbursementClaimOutcomeHandler implements ApprovalOutcomeHandler 
 
             // Write row to the pay input ledger
             UUID claimId = claim.getId() != null ? claim.getId() : instance.getSubjectId();
+            YearMonth startMonth = claimPostingPeriod != null
+                    ? claimPostingPeriod.startMonth(instance.getTenantId(), claim)
+                    : YearMonth.now();
             PayInputCommand command = new PayInputCommand(
                     claim.getEmployeeId(),
-                    YearMonth.now(),
+                    startMonth,
                     PayInputKind.REIMBURSEMENT,
                     null,
                     Money.of(approvedAmount),

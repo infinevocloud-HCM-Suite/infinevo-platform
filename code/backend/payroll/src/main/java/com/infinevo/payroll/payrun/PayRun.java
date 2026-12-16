@@ -288,6 +288,16 @@ public class PayRun {
         this.updatedBy = actor;
     }
 
+    /** W-114.34: updates included and skipped counts after re-running inclusion on refresh. */
+    public void updateInclusionCounts(int includedCount, int skippedCount, String actor) {
+        if (includedCount < 0 || skippedCount < 0) {
+            throw new IllegalArgumentException("Counts must be non-negative");
+        }
+        this.includedCount = includedCount;
+        this.skippedCount = skippedCount;
+        this.updatedBy = Objects.requireNonNull(actor, "actor must not be null");
+    }
+
     /**
      * {@code DRAFT}, {@code LOCKED} or {@code APPROVED → CANCELLED}. The service removes a LOCKED period
      * lock and keeps a CLOSED one (D-144). A {@code PAID} run is never cancelled (W-36.2 §10, founder 2026-10-01): the money moved,

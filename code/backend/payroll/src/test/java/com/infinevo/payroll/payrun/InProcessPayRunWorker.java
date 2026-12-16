@@ -37,6 +37,12 @@ public class InProcessPayRunWorker {
         return deliver(producer.forJob(accepted.jobId()), ProgressReporter.NONE);
     }
 
+    /** {@code POST /refresh} (Update this run, W-114.34), then its compute message delivered at once. */
+    public PayRunResponse refreshNow(UUID payrunId) {
+        ComputeAcceptedResponse accepted = payRunService.refresh(payrunId);
+        return deliver(producer.forJob(accepted.jobId()), ProgressReporter.NONE);
+    }
+
     /** Delivers {@code message}; {@code null} when the claim is lost and the message dropped. */
     public PayRunResponse deliver(QueueMessage<String> message) {
         return deliver(message, ProgressReporter.NONE);

@@ -50,6 +50,13 @@ export async function login(page, username, password = PASSWORD) {
   }
 
   await expect(userMenu, 'the shell header renders after sign-in').toBeVisible({ timeout: 90_000 });
+  // W-114.37: keep the AI helper closed during existing per-role e2e runs.
+  await page
+    .evaluate(() => {
+      window.localStorage.setItem('ai_helper_no_auto_open', '1');
+      window.localStorage.setItem(`ai_helper_seen_${new Date().toISOString().slice(0, 10)}`, '1');
+    })
+    .catch(() => {});
   return landHome(page);
 }
 

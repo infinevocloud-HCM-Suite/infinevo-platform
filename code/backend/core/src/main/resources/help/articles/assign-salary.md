@@ -17,3 +17,6 @@ Who can do this: the payroll officer, or anyone whose role lets them manage sala
 5. Under Earnings, click Add earning for each part of the pay, and pick the Balancing earning that makes the total equal the CTC.
 6. Under Statutory, check the PF account number, UAN and ESI number.
 7. Check the Summary, which shows the estimated take-home, and click Save.
+
+## Which pay run uses a revision
+Each monthly pay run uses the salary version in force on the last day of that month. Under **Effective from**, the form tells you which pay run will pick up the revision—and if an earlier month's pay run is not approved yet, it offers a one-click button (such as **Use 1 Nov 2026**) to back-date the revision to that month. Once a month's pay run is approved or paid, it will not change.

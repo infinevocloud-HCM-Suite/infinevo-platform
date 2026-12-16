@@ -27,6 +27,12 @@ public interface ReimbursementClaimService {
     ReimbursementClaimResponse get(UUID id);
 
     /**
+     * The pay run month a claim would be paid in (W-114.33), for a caller who may decide the claim's
+     * open approval step. Empty fields when the claim is no longer waiting.
+     */
+    ClaimPostingResponse postingForApprover(UUID id);
+
+    /**
      * The components the caller may claim against (W-47.4 §4): the bound tenant's active, undeleted
      * {@code payroll.reimbursement} rows — the filter {@link #submit} validates against. A login linked to no
      * employee is refused, as every other {@code /me} claim call is.

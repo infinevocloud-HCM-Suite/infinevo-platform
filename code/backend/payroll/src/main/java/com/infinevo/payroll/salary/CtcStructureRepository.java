@@ -1,5 +1,6 @@
 package com.infinevo.payroll.salary;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -25,4 +26,9 @@ public interface CtcStructureRepository extends JpaRepository<CtcStructure, UUID
 
     boolean existsByTenantIdAndEmployeeIdAndEffectiveFromAndIdNot(
             UUID tenantId, UUID employeeId, LocalDate effectiveFrom, UUID id);
+
+    List<CtcStructure> findByTenantIdAndCancelledFalseAndEffectiveFromGreaterThanAndCreatedAtAfter(
+            UUID tenantId, LocalDate periodEnd, Instant createdAfter);
+
+    List<CtcStructure> findByTenantIdAndCancelledFalseAndEffectiveFromGreaterThan(UUID tenantId, LocalDate periodEnd);
 }

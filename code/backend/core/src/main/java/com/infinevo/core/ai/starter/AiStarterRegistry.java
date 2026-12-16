@@ -143,8 +143,8 @@ public class AiStarterRegistry {
                     PAYROLL_ACTIONS),
             q(
                     "payrun-changes",
-                    "What changed from last month?",
-                    "payroll.payrun_summary",
+                    "What changed in this pay run?",
+                    "payroll.pay_run_changes",
                     null,
                     "payroll_ops",
                     PAYROLL_ACTIONS),

@@ -5,6 +5,8 @@ import com.infinevo.core.report.XlsxStreamingWriter;
 import com.infinevo.payroll.payrun.bankfile.BankFileInvalidStatusException;
 import com.infinevo.payroll.payrun.bankfile.BankFileResult;
 import com.infinevo.payroll.payrun.bankfile.BankFileService;
+import com.infinevo.payroll.payrun.check.PayRunCheckService;
+import com.infinevo.payroll.payrun.check.PayRunChecksResponse;
 import com.infinevo.payroll.payslip.PayRunPaymentRequest;
 import com.infinevo.payroll.schedule.NoPayScheduleException;
 import com.infinevo.shared.authz.PermissionService;
@@ -61,17 +63,44 @@ public class PayRunController {
     private final PayRunService payRunService;
     private final BankFileService bankFileService;
     private final PermissionService permissionService;
+    private final PayRunChangeService payRunChangeService;
+    private final PayRunCheckService payRunCheckService;
+    private PayRunComparisonService payRunComparisonService;
+
+    @Autowired(required = false)
+    void setPayRunComparisonService(PayRunComparisonService payRunComparisonService) {
+        this.payRunComparisonService = payRunComparisonService;
+    }
 
     public PayRunController(PayRunService payRunService, BankFileService bankFileService) {
-        this(payRunService, bankFileService, null);
+        this(payRunService, bankFileService, null, null, null);
+    }
+
+    public PayRunController(
+            PayRunService payRunService, BankFileService bankFileService, PermissionService permissionService) {
+        this(payRunService, bankFileService, permissionService, null, null);
+    }
+
+    public PayRunController(
+            PayRunService payRunService,
+            BankFileService bankFileService,
+            PermissionService permissionService,
+            PayRunChangeService payRunChangeService) {
+        this(payRunService, bankFileService, permissionService, payRunChangeService, null);
     }
 
     @Autowired
     public PayRunController(
-            PayRunService payRunService, BankFileService bankFileService, PermissionService permissionService) {
+            PayRunService payRunService,
+            BankFileService bankFileService,
+            PermissionService permissionService,
+            @Autowired(required = false) PayRunChangeService payRunChangeService,
+            @Autowired(required = false) PayRunCheckService payRunCheckService) {
         this.payRunService = Objects.requireNonNull(payRunService, "payRunService must not be null");
         this.bankFileService = Objects.requireNonNull(bankFileService, "bankFileService must not be null");
         this.permissionService = permissionService;
+        this.payRunChangeService = payRunChangeService;
+        this.payRunCheckService = payRunCheckService;
     }
 
     @PostMapping
@@ -202,6 +231,50 @@ public class PayRunController {
                 .body(PayRunApiResponse.accepted("Pay run computation queued", accepted));
     }
 
+    @GetMapping("/{id}/comparison")
+    @RequiresAction("payroll.run.read")
+    public ResponseEntity<PayRunApiResponse<PayRunComparisonResponse>> comparison(
+            @PathVariable("id") UUID id,
+            @RequestParam(name = "with", defaultValue = "PREVIOUS_COMPUTE") PayRunComparisonService.CompareWith with) {
+        if (payRunComparisonService == null) {
+            throw new PayRunNothingToCompareException("nothing to compare");
+        }
+        // Line-by-line amounts: only for a caller who may see pay amounts.
+        requireViewAmounts();
+        return ResponseEntity.ok(PayRunApiResponse.ok(
+                "Pay run comparison retrieved successfully", payRunComparisonService.compare(id, with)));
+    }
+
+    @GetMapping("/{id}/checks")
+    @RequiresAction("payroll.run.read")
+    public ResponseEntity<PayRunApiResponse<PayRunChecksResponse>> checks(@PathVariable("id") UUID id) {
+        PayRunChecksResponse response = payRunCheckService != null
+                ? payRunCheckService.checks(id)
+                : new PayRunChecksResponse(id, null, List.of());
+        if (!canViewAmounts()) {
+            response = PayRunCheckService.mask(response);
+        }
+        return ResponseEntity.ok(PayRunApiResponse.ok("Pay run checks retrieved successfully", response));
+    }
+
+    @GetMapping("/{id}/changes")
+    @RequiresAction("payroll.run.read")
+    public ResponseEntity<PayRunApiResponse<PayRunChangeService.PayRunChangesResponse>> changes(
+            @PathVariable("id") UUID id) {
+        PayRunChangeService.PayRunChangesResponse result = payRunChangeService != null
+                ? payRunChangeService.changes(id, canViewAmounts())
+                : new PayRunChangeService.PayRunChangesResponse(List.of(), 0, null);
+        return ResponseEntity.ok(PayRunApiResponse.ok("Pay run changes loaded", result));
+    }
+
+    @PostMapping("/{id}/refresh")
+    @RequiresAction("payroll.run.execute")
+    public ResponseEntity<PayRunApiResponse<ComputeAcceptedResponse>> refresh(@PathVariable("id") UUID id) {
+        ComputeAcceptedResponse accepted = payRunService.refresh(id);
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(PayRunApiResponse.accepted("Pay run refresh and computation queued", accepted));
+    }
+
     @PostMapping("/{id}/refresh-scheduled-earnings")
     @RequiresAction("payroll.run.execute")
     public ResponseEntity<PayRunApiResponse<ScheduledEarningsRefreshResponse>> refreshScheduledEarnings(
@@ -265,6 +338,11 @@ public class PayRunController {
 
     @ExceptionHandler(PayRunNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleNotFound(PayRunNotFoundException ex) {
+        return error(HttpStatus.NOT_FOUND, ApiError.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(PayRunNothingToCompareException.class)
+    public ResponseEntity<ApiErrorResponse> handleNothingToCompare(PayRunNothingToCompareException ex) {
         return error(HttpStatus.NOT_FOUND, ApiError.NOT_FOUND, ex.getMessage());
     }
 

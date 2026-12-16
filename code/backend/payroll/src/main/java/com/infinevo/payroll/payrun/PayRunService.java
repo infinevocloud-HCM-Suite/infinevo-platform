@@ -182,6 +182,12 @@ public interface PayRunService {
      */
     ComputeAcceptedResponse compute(UUID id);
 
+    /**
+     * W-114.34: re-decides who is in the run (DRAFT, COMPUTED or FAILED), updates the rows and counts,
+     * and queues computation.
+     */
+    ComputeAcceptedResponse refresh(UUID id);
+
     /** One employee's lines in {@code sort_order}, with the row's computation error if any. */
     EmployeePayRunLinesResponse lines(UUID id, UUID employeeId);
 
