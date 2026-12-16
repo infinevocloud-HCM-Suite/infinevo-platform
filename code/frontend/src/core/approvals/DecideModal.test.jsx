@@ -152,7 +152,7 @@ describe('DecideModal component', () => {
     );
 
     await waitFor(() => {
-      expect(apiClient.get).toHaveBeenCalledWith('/v1/payroll/reimbursement-claims/claim-1');
+      expect(apiClient.get).toHaveBeenCalledWith('/v1/payroll/reimbursement-claims/claim-1/posting');
       expect(screen.getByText('This claim will be paid in the November 2026 pay run.')).toBeDefined();
     });
   });

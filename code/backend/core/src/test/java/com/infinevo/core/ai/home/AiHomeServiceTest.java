@@ -72,4 +72,37 @@ class AiHomeServiceTest {
         assertThat(res.tiles().get(3).id()).isEqualTo("s1");
         assertThat(res.tiles().get(5).id()).isEqualTo("s3");
     }
+
+    @Test
+    void attentionCountsOverlappingTilesOnce() {
+        AiStarterService starters = mock(AiStarterService.class);
+        EmployeeService employees = mock(EmployeeService.class);
+        when(employees.currentEmployee()).thenReturn(Optional.empty());
+        when(starters.forCaller()).thenReturn(List.of());
+        // 2 pending claims: the approvals tile counts them; the claims tile and the run's
+        // waiting-claim check add nothing more. The run has 1 other check.
+        AiHomeTileProvider approvals = ctx -> List.of(
+                new AiHomeTile("approvals-pending", "Approve", 2, "h", AiHomeTile.Kind.OPEN_SCREEN, null, "/a"));
+        AiHomeTileProvider payroll = ctx -> List.of(
+                new AiHomeTile("payroll-claims-approve", "Claims", 2, "h", AiHomeTile.Kind.OPEN_SCREEN, null, "/c", 0),
+                new AiHomeTile("payroll-run", "Run", 2, "h", AiHomeTile.Kind.OPEN_SCREEN, null, "/r", 1));
+
+        AiHomeResponse res = new AiHomeService(List.of(approvals, payroll), starters, employees).homeForCaller();
+
+        assertThat(res.attention()).isEqualTo(3);
+        assertThat(res.tiles()).extracting(AiHomeTile::count).containsExactly(2, 2, 2);
+    }
+
+    @Test
+    void homeForCallerOpensNoSharedTransaction() throws NoSuchMethodException {
+        // A provider that fails inside its own @Transactional service must not mark a shared
+        // transaction rollback-only and fail the whole home view on commit.
+        assertThat(AiHomeService.class
+                        .getMethod("homeForCaller")
+                        .isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class))
+                .isFalse();
+        assertThat(AiHomeService.class.isAnnotationPresent(
+                        org.springframework.transaction.annotation.Transactional.class))
+                .isFalse();
+    }
 }

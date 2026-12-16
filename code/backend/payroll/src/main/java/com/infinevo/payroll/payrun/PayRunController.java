@@ -239,6 +239,8 @@ public class PayRunController {
         if (payRunComparisonService == null) {
             throw new PayRunNothingToCompareException("nothing to compare");
         }
+        // Line-by-line amounts: only for a caller who may see pay amounts.
+        requireViewAmounts();
         return ResponseEntity.ok(PayRunApiResponse.ok(
                 "Pay run comparison retrieved successfully", payRunComparisonService.compare(id, with)));
     }
@@ -249,6 +251,9 @@ public class PayRunController {
         PayRunChecksResponse response = payRunCheckService != null
                 ? payRunCheckService.checks(id)
                 : new PayRunChecksResponse(id, null, List.of());
+        if (!canViewAmounts()) {
+            response = PayRunCheckService.mask(response);
+        }
         return ResponseEntity.ok(PayRunApiResponse.ok("Pay run checks retrieved successfully", response));
     }
 
@@ -257,7 +262,7 @@ public class PayRunController {
     public ResponseEntity<PayRunApiResponse<PayRunChangeService.PayRunChangesResponse>> changes(
             @PathVariable("id") UUID id) {
         PayRunChangeService.PayRunChangesResponse result = payRunChangeService != null
-                ? payRunChangeService.changes(id)
+                ? payRunChangeService.changes(id, canViewAmounts())
                 : new PayRunChangeService.PayRunChangesResponse(List.of(), 0, null);
         return ResponseEntity.ok(PayRunApiResponse.ok("Pay run changes loaded", result));
     }

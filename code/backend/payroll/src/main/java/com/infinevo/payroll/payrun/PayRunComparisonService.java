@@ -78,15 +78,27 @@ public class PayRunComparisonService {
                     baseline.getPeriod().toString(),
                     baseline.getTotalNetPay(),
                     run.getTotalNetPay(),
-                    baseRows,
+                    includedNet(baseRows),
                     toLineEntries(baseRows, baseLines),
-                    nowRows,
+                    includedNet(nowRows),
                     toLineEntries(nowRows, nowLines));
         }
 
         // PREVIOUS_COMPUTE: snapshot of this run first, then latest cancelled computed run of same period
         List<PayRunLineSnapshot> snaps = snapshotRepository.findByTenantIdAndPayrunId(tenantId, payRunId);
         if (!snaps.isEmpty()) {
+            // Only the last compute's snapshot: an employee skipped since keeps an older one.
+            int lastAttempt = snaps.stream()
+                    .mapToInt(PayRunLineSnapshot::getComputeAttempt)
+                    .max()
+                    .getAsInt();
+            snaps = snaps.stream()
+                    .filter(s -> s.getComputeAttempt() == lastAttempt)
+                    .toList();
+            Map<UUID, BigDecimal> baseIncluded = new LinkedHashMap<>();
+            for (PayRunLineSnapshot s : snaps) {
+                baseIncluded.merge(s.getEmployeeId(), signedAmount(s.getLineKind(), s.getAmount()), BigDecimal::add);
+            }
             List<LineEntry> baseEntries = snaps.stream()
                     .map(s -> new LineEntry(
                             s.getEmployeeId(),
@@ -103,9 +115,9 @@ public class PayRunComparisonService {
                     run.getPeriod().toString(),
                     netBefore,
                     run.getTotalNetPay(),
-                    nowRows,
+                    baseIncluded,
                     baseEntries,
-                    nowRows,
+                    includedNet(nowRows),
                     toLineEntries(nowRows, nowLines));
         }
 
@@ -124,9 +136,9 @@ public class PayRunComparisonService {
                 baseRun.getPeriod().toString(),
                 baseRun.getTotalNetPay(),
                 run.getTotalNetPay(),
-                baseRows,
+                includedNet(baseRows),
                 toLineEntries(baseRows, baseLines),
-                nowRows,
+                includedNet(nowRows),
                 toLineEntries(nowRows, nowLines));
     }
 
@@ -135,12 +147,10 @@ public class PayRunComparisonService {
             String baselinePeriod,
             BigDecimal netBefore,
             BigDecimal netNow,
-            List<EmployeePayRun> baseRows,
+            Map<UUID, BigDecimal> baseIncluded,
             List<LineEntry> baseLines,
-            List<EmployeePayRun> nowRows,
+            Map<UUID, BigDecimal> nowIncluded,
             List<LineEntry> nowLines) {
-        Map<UUID, EmployeePayRun> baseIncluded = includedByEmp(baseRows);
-        Map<UUID, EmployeePayRun> nowIncluded = includedByEmp(nowRows);
 
         Set<UUID> empIds = new HashSet<>();
         empIds.addAll(baseIncluded.keySet());
@@ -151,15 +161,15 @@ public class PayRunComparisonService {
                 empIds.isEmpty() ? Map.of() : employeeService.findByIdInIncludingDeleted(empIds);
 
         List<PayRunComparisonResponse.EmployeeRef> added = new ArrayList<>();
-        for (Map.Entry<UUID, EmployeePayRun> e : nowIncluded.entrySet()) {
+        for (Map.Entry<UUID, BigDecimal> e : nowIncluded.entrySet()) {
             if (!baseIncluded.containsKey(e.getKey())) {
-                added.add(empRef(emps.get(e.getKey()), e.getValue().getNetPay()));
+                added.add(empRef(emps.get(e.getKey()), e.getValue()));
             }
         }
         List<PayRunComparisonResponse.EmployeeRef> removed = new ArrayList<>();
-        for (Map.Entry<UUID, EmployeePayRun> e : baseIncluded.entrySet()) {
+        for (Map.Entry<UUID, BigDecimal> e : baseIncluded.entrySet()) {
             if (!nowIncluded.containsKey(e.getKey())) {
-                removed.add(empRef(emps.get(e.getKey()), e.getValue().getNetPay()));
+                removed.add(empRef(emps.get(e.getKey()), e.getValue()));
             }
         }
 
@@ -228,8 +238,12 @@ public class PayRunComparisonService {
     }
 
     private static List<LineEntry> toLineEntries(List<EmployeePayRun> rows, List<EmployeePayRunLine> lines) {
+        // A skipped row may still hold lines from an earlier compute; they are not paid.
         Map<UUID, UUID> empByRowId = new HashMap<>();
         for (EmployeePayRun r : rows) {
+            if (r.getInclusionStatus() != InclusionStatus.INCLUDED) {
+                continue;
+            }
             empByRowId.put(r.getId(), r.getEmployeeId());
         }
         List<LineEntry> out = new ArrayList<>();
@@ -243,11 +257,11 @@ public class PayRunComparisonService {
         return out;
     }
 
-    private static Map<UUID, EmployeePayRun> includedByEmp(List<EmployeePayRun> rows) {
-        Map<UUID, EmployeePayRun> out = new LinkedHashMap<>();
+    private static Map<UUID, BigDecimal> includedNet(List<EmployeePayRun> rows) {
+        Map<UUID, BigDecimal> out = new LinkedHashMap<>();
         for (EmployeePayRun r : rows) {
             if (r.getInclusionStatus() == InclusionStatus.INCLUDED && r.getEmployeeId() != null) {
-                out.put(r.getEmployeeId(), r);
+                out.put(r.getEmployeeId(), r.getNetPay());
             }
         }
         return out;

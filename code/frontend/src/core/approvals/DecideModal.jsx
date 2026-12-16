@@ -30,7 +30,7 @@ export function DecideModal({ open, decision, step, onCancel, onSuccess, onAlrea
     }
     let cancelled = false;
     apiClient
-      .get(`/v1/payroll/reimbursement-claims/${step.itemId}`)
+      .get(`/v1/payroll/reimbursement-claims/${step.itemId}/posting`)
       .then((res) => {
         if (cancelled) return;
         const data = res?.data?.data ?? res?.data;

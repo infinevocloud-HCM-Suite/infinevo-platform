@@ -335,6 +335,10 @@ public class PayRunAiToolProvider implements AiToolProvider {
         ArrayNode arr = out.putArray("checks");
         if (payRunChecks != null) {
             PayRunChecksResponse res = payRunChecks.checks(run.id());
+            // Counts and names for everyone who may read the run; amounts only with view_amounts.
+            if (!permissions.holds(VIEW_AMOUNTS)) {
+                res = PayRunCheckService.mask(res);
+            }
             for (PayRunCheck check : res.checks()) {
                 ObjectNode node = arr.addObject();
                 node.put("code", check.code());

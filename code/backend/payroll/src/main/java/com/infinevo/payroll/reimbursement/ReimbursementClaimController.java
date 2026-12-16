@@ -117,6 +117,14 @@ public class ReimbursementClaimController {
         return ResponseEntity.ok(ReimbursementApiResponse.ok("Reimbursement claim retrieved successfully", claim));
     }
 
+    /** W-114.33: the pay run month only, for the approver deciding the claim's step. */
+    @GetMapping("/api/v1/payroll/reimbursement-claims/{id}/posting")
+    @RequiresAction("core.approval.decide")
+    public ResponseEntity<ReimbursementApiResponse<ClaimPostingResponse>> posting(@PathVariable("id") UUID id) {
+        return ResponseEntity.ok(ReimbursementApiResponse.ok(
+                "Claim posting month retrieved successfully", reimbursementClaimService.postingForApprover(id)));
+    }
+
     @ExceptionHandler(ReimbursementClaimNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleNotFound(ReimbursementClaimNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)

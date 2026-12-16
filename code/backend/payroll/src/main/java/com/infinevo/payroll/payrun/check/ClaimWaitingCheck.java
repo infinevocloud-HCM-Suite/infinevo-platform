@@ -6,7 +6,6 @@ import com.infinevo.payroll.reimbursement.ReimbursementClaimRepository;
 import com.infinevo.shared.money.Money;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -29,13 +28,7 @@ public class ClaimWaitingCheck implements PayRunCheckRule {
 
     @Override
     public Optional<PayRunCheck> evaluate(PayRunCheckContext context) {
-        Instant periodEnd = context.payRun()
-                .getPeriod()
-                .atEndOfMonth()
-                .plusDays(1)
-                .atStartOfDay(ZoneOffset.UTC)
-                .toInstant()
-                .minusNanos(1);
+        Instant periodEnd = context.periodEndInstant();
 
         List<ReimbursementClaim> waiting = claimRepository.findByTenantIdAndStatusAndCreatedAtLessThanEqual(
                 context.tenantId(), ClaimStatus.SUBMITTED, periodEnd);

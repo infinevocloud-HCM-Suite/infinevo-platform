@@ -353,7 +353,9 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
                     lines.findByTenantIdAndEmployeePayrunIdOrderBySortOrderAsc(run.getTenantId(), row.getId());
             if (!existing.isEmpty()) {
                 snapshots.deleteByTenantIdAndPayrunIdAndEmployeeId(run.getTenantId(), run.getId(), row.getEmployeeId());
-                int prevAttempt = Math.max(1, attempt - 1);
+                // The attempt these lines were computed in, so every row of one compute shares a label
+                // even when a resumed attempt carried some rows forward (W-114.36).
+                int prevAttempt = row.getComputedAttempt() > 0 ? row.getComputedAttempt() : Math.max(1, attempt - 1);
                 List<PayRunLineSnapshot> toSave = existing.stream()
                         .map(l -> new PayRunLineSnapshot(
                                 run.getTenantId(),
@@ -478,6 +480,10 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
             fresh.setStatutoryWages(null, null, null);
         }
         fresh.noteComputation(notes.isEmpty() ? null : String.join("; ", notes));
+        // W-114.34: the version this figure used, so "what changed" stops flagging it once computed.
+        if (version != null) {
+            fresh.stampSalaryVersion(version.id());
+        }
         employeePayRuns.saveAndFlush(fresh);
     }
 

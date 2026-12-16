@@ -10,7 +10,10 @@ export const BUBBLE_MS = 8000;
 export const NO_AUTO_OPEN_KEY = 'ai_helper_no_auto_open';
 
 export function seenTodayKey(date = new Date()) {
-  return `ai_helper_seen_${date.toISOString().slice(0, 10)}`;
+  // The user's own calendar day, not the UTC one, so "once a day" turns over at their midnight.
+  const pad = (n) => String(n).padStart(2, '0');
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `ai_helper_seen_${day}`;
 }
 
 function readStorage(key) {

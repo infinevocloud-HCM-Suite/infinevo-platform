@@ -120,4 +120,14 @@ class PayrollHomeTileProviderTest {
         assertThat(tiles.get(3).label()).isEqualTo("Revise a salary");
         assertThat(tiles.get(4).label()).isEqualTo("Why is someone's pay different?");
     }
+
+    @org.junit.jupiter.api.Test
+    void tilesForOpensItsOwnReadOnlyTransaction() throws NoSuchMethodException {
+        // The home view opens none; the repository reads here need one for the tenant binding.
+        org.springframework.transaction.annotation.Transactional tx = PayrollHomeTileProvider.class
+                .getMethod("tilesFor", com.infinevo.core.ai.AiToolContext.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        org.assertj.core.api.Assertions.assertThat(tx).isNotNull();
+        org.assertj.core.api.Assertions.assertThat(tx.readOnly()).isTrue();
+    }
 }

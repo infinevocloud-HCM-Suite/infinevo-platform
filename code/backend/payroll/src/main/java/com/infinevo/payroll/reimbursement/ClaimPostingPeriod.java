@@ -1,11 +1,13 @@
 package com.infinevo.payroll.reimbursement;
 
+import com.infinevo.core.tenant.TenantClock;
 import com.infinevo.payroll.payrun.PayRun;
 import com.infinevo.payroll.payrun.PayRunRepository;
 import com.infinevo.payroll.payrun.PayRunStatus;
 import com.infinevo.payroll.payrun.PayRunType;
 import java.time.Clock;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
@@ -26,6 +28,12 @@ public class ClaimPostingPeriod {
 
     private final PayRunRepository payRunRepository;
     private final Clock clock;
+    private TenantClock tenantClock;
+
+    @Autowired(required = false)
+    void setTenantClock(TenantClock tenantClock) {
+        this.tenantClock = tenantClock;
+    }
 
     @Autowired
     public ClaimPostingPeriod(PayRunRepository payRunRepository) {
@@ -41,9 +49,13 @@ public class ClaimPostingPeriod {
         Objects.requireNonNull(tenantId, "tenantId must not be null");
         Objects.requireNonNull(claim, "claim must not be null");
 
-        YearMonth approvalMonth = YearMonth.now(clock);
+        // The tenant's time zone, as the pay run checks use, so a claim near midnight falls in one month.
+        ZoneId zone = tenantClock != null && com.infinevo.shared.tenant.TenantContext.isBound()
+                ? tenantClock.zone()
+                : clock.getZone();
+        YearMonth approvalMonth = YearMonth.from(clock.instant().atZone(zone));
         YearMonth claimMonth = claim.getCreatedAt() != null
-                ? YearMonth.from(claim.getCreatedAt().atZone(clock.getZone()))
+                ? YearMonth.from(claim.getCreatedAt().atZone(zone))
                 : approvalMonth;
 
         Optional<PayRun> lastClosed = payRunRepository.findFirstByTenantIdAndRunTypeAndStatusInOrderByPeriodDesc(

@@ -303,6 +303,14 @@ public class PayRunServiceImpl implements PayRunService {
      */
     private com.infinevo.core.user.ActorNameService actorNameService;
 
+    /** W-114.36: refresh keeps the lines it removes, so "What changed?" lists who dropped out. */
+    private PayRunLineSnapshotRepository snapshots;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSnapshots(PayRunLineSnapshotRepository snapshots) {
+        this.snapshots = snapshots;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setActorNameService(com.infinevo.core.user.ActorNameService actorNameService) {
         this.actorNameService = actorNameService;
@@ -1225,13 +1233,24 @@ public class PayRunServiceImpl implements PayRunService {
                     if (decision.inclusionStatus() == InclusionStatus.INCLUDED) {
                         included++;
                     }
-                    EmployeePayRun existing = byEmployeeId.get(decision.employeeId());
+                    EmployeePayRun existing = byEmployeeId.remove(decision.employeeId());
                     if (existing != null) {
+                        if (decision.inclusionStatus() == InclusionStatus.SKIPPED) {
+                            snapshotLines(tenantId, run.getId(), existing);
+                            lines.deleteByTenantIdAndEmployeePayrunId(tenantId, existing.getId());
+                        }
                         existing.applyInclusion(decision, actor);
                         toSave.add(existing);
                     } else {
                         toSave.add(new EmployeePayRun(tenantId, run.getId(), decision, actor));
                     }
+                }
+                // Rows left over are people no longer employed in the period (left earlier, or
+                // deleted): creation would not have added them, so refresh takes them out.
+                for (EmployeePayRun gone : byEmployeeId.values()) {
+                    snapshotLines(tenantId, run.getId(), gone);
+                    lines.deleteByTenantIdAndEmployeePayrunId(tenantId, gone.getId());
+                    employeePayRuns.delete(gone);
                 }
                 int skipped = decisions.size() - included;
                 employeePayRuns.saveAll(toSave);
@@ -1251,6 +1270,33 @@ public class PayRunServiceImpl implements PayRunService {
         });
 
         return compute(id);
+    }
+
+    /**
+     * Keeps a row's computed lines as its snapshot before refresh removes them, labelled with the
+     * attempt that computed them, as compute labels the lines it replaces (W-114.36).
+     */
+    private void snapshotLines(UUID tenantId, UUID payrunId, EmployeePayRun row) {
+        if (snapshots == null || row.getComputedAttempt() <= 0) {
+            return;
+        }
+        List<EmployeePayRunLine> existing =
+                lines.findByTenantIdAndEmployeePayrunIdOrderBySortOrderAsc(tenantId, row.getId());
+        if (existing.isEmpty()) {
+            return;
+        }
+        snapshots.deleteByTenantIdAndPayrunIdAndEmployeeId(tenantId, payrunId, row.getEmployeeId());
+        snapshots.saveAll(existing.stream()
+                .map(l -> new PayRunLineSnapshot(
+                        tenantId,
+                        payrunId,
+                        row.getEmployeeId(),
+                        row.getComputedAttempt(),
+                        l.getLineKind(),
+                        l.getComponentCode(),
+                        l.getComponentName(),
+                        l.getAmount()))
+                .toList());
     }
 
     /**

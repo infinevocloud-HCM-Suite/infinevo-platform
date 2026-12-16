@@ -19,7 +19,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Builds the caller's AI helper home tiles (W-114.37): provider tiles sorted by live count descending, filled up to
@@ -43,7 +42,11 @@ public class AiHomeService {
         this.employeeService = Objects.requireNonNull(employeeService, "employeeService must not be null");
     }
 
-    @Transactional(readOnly = true)
+    /**
+     * Deliberately not {@code @Transactional}: each provider calls services with their own transaction,
+     * so one that fails rolls back alone and is skipped, instead of marking a shared transaction
+     * rollback-only and failing the whole home view on commit.
+     */
     public AiHomeResponse homeForCaller() {
         UUID tenantId = TenantContext.require();
         UUID userId = AiCaller.currentUserId()
@@ -94,7 +97,7 @@ public class AiHomeService {
             }
         }
 
-        int attention = result.stream().mapToInt(AiHomeService::positiveCount).sum();
+        int attention = result.stream().mapToInt(AiHomeTile::attentionCount).sum();
         return new AiHomeResponse(List.copyOf(result), attention);
     }
 

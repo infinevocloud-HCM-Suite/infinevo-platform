@@ -173,8 +173,13 @@ export function RunPage() {
 
   useEffect(() => {
     fetchRun();
+  }, [fetchRun]);
+
+  // Checks again whenever the run moves on (a compute or Update this run finishing), so the
+  // after-compute checks appear without a reload.
+  useEffect(() => {
     fetchChecks();
-  }, [fetchRun, fetchChecks]);
+  }, [fetchChecks, run?.status, run?.computed_at, run?.computedAt]);
 
   useEffect(() => {
     const st = run?.status;

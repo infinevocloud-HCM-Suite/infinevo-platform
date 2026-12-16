@@ -160,6 +160,41 @@ public class EmployeePayRun {
         this.skipReason = decision.skipReason();
         this.salaryVersionId = decision.salaryVersionId();
         this.updatedBy = Objects.requireNonNull(actor, "actor must not be null");
+        if (decision.inclusionStatus() == InclusionStatus.SKIPPED) {
+            clearFigures();
+        }
+    }
+
+    /** The salary version the last computation used, so "what changed" compares with it (W-114.34). */
+    public void stampSalaryVersion(UUID versionId) {
+        if (versionId != null) {
+            this.salaryVersionId = versionId;
+        }
+    }
+
+    /** A row skipped on refresh keeps no figure from an earlier computation (W-114.34). */
+    private void clearFigures() {
+        this.grossEarnings = ZERO_AMOUNT;
+        this.totalReimbursements = ZERO_AMOUNT;
+        this.totalBenefits = ZERO_AMOUNT;
+        this.totalDeductions = ZERO_AMOUNT;
+        this.netPay = ZERO_AMOUNT;
+        this.lopDays = ZERO_DAYS;
+        this.unpaidDays = ZERO_DAYS;
+        this.paidDays = ZERO_DAYS;
+        this.unpricedInputCount = 0;
+        this.lopPolicyId = null;
+        this.workingDayBasis = null;
+        this.payDivisor = null;
+        this.payableDays = null;
+        this.lopRounding = null;
+        this.epfWage = null;
+        this.epsWage = null;
+        this.edliWage = null;
+        this.computedAt = null;
+        this.computationError = null;
+        this.computationNote = null;
+        this.computedAttempt = 0;
     }
 
     /** A named employee's row on an off-cycle run (W-30.2): included with or without a salary version. */

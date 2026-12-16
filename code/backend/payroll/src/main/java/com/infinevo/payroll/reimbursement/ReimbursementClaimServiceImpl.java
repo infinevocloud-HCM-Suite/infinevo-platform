@@ -409,22 +409,40 @@ public class ReimbursementClaimServiceImpl implements ReimbursementClaimService 
 
         Reimbursement component =
                 reimbursementRepository.findById(claim.getReimbursementId()).orElse(null);
-        String willPostTo = null;
-        PayInputPostingState willPostState = null;
-        if (claim.getStatus() == ClaimStatus.SUBMITTED && claimPostingPeriod != null && payInputService != null) {
-            YearMonth startMonth = claimPostingPeriod.startMonth(tenantId, claim);
-            PayInputPosting posting = payInputService.posting(startMonth);
-            willPostTo = posting.postedPeriod().toString();
-            willPostState = posting.state();
-        }
+        ClaimPostingResponse posting = posting(tenantId, claim);
         Map<UUID, String> names = loadNames(List.of(claim));
         return ReimbursementClaimResponse.from(
                 claim,
                 component,
                 names.get(claim.getEmployeeId()),
                 claim.getApprovedBy() == null ? null : names.get(claim.getApprovedBy()),
-                willPostTo,
-                willPostState);
+                posting.willPostTo(),
+                posting.willPostState());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ClaimPostingResponse postingForApprover(UUID id) {
+        UUID tenantId = TenantContext.require();
+        ReimbursementClaim claim = claimRepository
+                .findByTenantIdAndId(tenantId, id)
+                .orElseThrow(() -> new ReimbursementClaimNotFoundException("Reimbursement claim not found: " + id));
+        // Only someone who may decide this claim's open step; anyone else is told it does not exist.
+        if (claim.getApprovalInstanceId() == null
+                || approvalService == null
+                || !approvalService.callerMayDecide(claim.getApprovalInstanceId())) {
+            throw new ReimbursementClaimNotFoundException("Reimbursement claim not found: " + id);
+        }
+        return posting(tenantId, claim);
+    }
+
+    private ClaimPostingResponse posting(UUID tenantId, ReimbursementClaim claim) {
+        if (claim.getStatus() != ClaimStatus.SUBMITTED || claimPostingPeriod == null || payInputService == null) {
+            return new ClaimPostingResponse(null, null);
+        }
+        YearMonth startMonth = claimPostingPeriod.startMonth(tenantId, claim);
+        PayInputPosting posting = payInputService.posting(startMonth);
+        return new ClaimPostingResponse(posting.postedPeriod().toString(), posting.state());
     }
 
     /**

@@ -102,6 +102,82 @@ class PayRunComparisonServiceTest {
         assertThat(res.rows().get(1).groupCount()).isEqualTo(2);
     }
 
+    @Test
+    void snapshotBaselineListsAddedAndRemovedAndIgnoresSkippedRowsStaleLines() {
+        PayRun run = mock(PayRun.class);
+        when(run.getId()).thenReturn(RUN_ID);
+        when(run.getPeriod()).thenReturn(YearMonth.of(2026, 11));
+        when(run.getTotalNetPay()).thenReturn(new BigDecimal("2000.00"));
+        when(payRunRepo.findByIdAndTenantId(RUN_ID, TENANT_ID)).thenReturn(Optional.of(run));
+
+        UUID stays = UUID.randomUUID();
+        UUID joiner = UUID.randomUUID();
+        UUID leaver = UUID.randomUUID();
+        UUID oldSkip = UUID.randomUUID();
+        UUID rStays = UUID.randomUUID();
+        UUID rJoiner = UUID.randomUUID();
+        UUID rLeaver = UUID.randomUUID();
+        EmployeePayRun stayRow = row(rStays, stays, InclusionStatus.INCLUDED, new BigDecimal("1000"));
+        EmployeePayRun joinRow = row(rJoiner, joiner, InclusionStatus.INCLUDED, new BigDecimal("1000"));
+        // Skipped by Update this run, still holding the lines of the earlier compute.
+        EmployeePayRun leaveRow = row(rLeaver, leaver, InclusionStatus.SKIPPED, new BigDecimal("900"));
+        when(empRunRepo.findByTenantIdAndPayrunId(TENANT_ID, RUN_ID)).thenReturn(List.of(stayRow, joinRow, leaveRow));
+        EmployeePayRunLine stayLine = line(rStays, LineKind.EARNING, "BASIC", "Basic", new BigDecimal("1000"));
+        EmployeePayRunLine joinLine = line(rJoiner, LineKind.EARNING, "BASIC", "Basic", new BigDecimal("1000"));
+        EmployeePayRunLine leaveLine = line(rLeaver, LineKind.EARNING, "BASIC", "Basic", new BigDecimal("900"));
+        when(lineRepo.findByTenantIdAndPayrunId(TENANT_ID, RUN_ID)).thenReturn(List.of(stayLine, joinLine, leaveLine));
+        when(snapRepo.findByTenantIdAndPayrunId(TENANT_ID, RUN_ID))
+                .thenReturn(List.of(
+                        new PayRunLineSnapshot(
+                                TENANT_ID,
+                                RUN_ID,
+                                stays,
+                                2,
+                                LineKind.EARNING,
+                                "BASIC",
+                                "Basic",
+                                new BigDecimal("1000")),
+                        new PayRunLineSnapshot(
+                                TENANT_ID,
+                                RUN_ID,
+                                leaver,
+                                2,
+                                LineKind.EARNING,
+                                "BASIC",
+                                "Basic",
+                                new BigDecimal("900")),
+                        // From an older compute: not the previous one, so not part of the baseline.
+                        new PayRunLineSnapshot(
+                                TENANT_ID,
+                                RUN_ID,
+                                oldSkip,
+                                1,
+                                LineKind.EARNING,
+                                "BASIC",
+                                "Basic",
+                                new BigDecimal("5"))));
+        EmployeeResponse empStays = emp(stays, "S-1", "Sam", "A");
+        EmployeeResponse empJoiner = emp(joiner, "J-1", "Jo", "B");
+        EmployeeResponse empLeaver = emp(leaver, "L-1", "Lee", "C");
+        EmployeeResponse empOld = emp(oldSkip, "O-1", "Old", "D");
+        when(empService.findByIdInIncludingDeleted(any()))
+                .thenReturn(Map.of(stays, empStays, joiner, empJoiner, leaver, empLeaver, oldSkip, empOld));
+
+        PayRunComparisonResponse res = service.compare(RUN_ID, PayRunComparisonService.CompareWith.PREVIOUS_COMPUTE);
+
+        assertThat(res.added())
+                .extracting(PayRunComparisonResponse.EmployeeRef::employeeNumber)
+                .containsExactly("J-1");
+        assertThat(res.removed())
+                .extracting(PayRunComparisonResponse.EmployeeRef::employeeNumber)
+                .containsExactly("L-1");
+        assertThat(res.netBefore()).isEqualByComparingTo("1900");
+        assertThat(res.rows())
+                .extracting(PayRunComparisonResponse.Row::employeeNumber)
+                .containsExactlyInAnyOrder("L-1", "J-1")
+                .doesNotContain("O-1");
+    }
+
     private static EmployeePayRun row(UUID id, UUID empId, InclusionStatus status, BigDecimal net) {
         EmployeePayRun r = mock(EmployeePayRun.class);
         when(r.getId()).thenReturn(id);

@@ -37,6 +37,7 @@ vi.mock('./payrunService.js', () => ({
     get: vi.fn(),
     compute: vi.fn(),
     changes: vi.fn().mockResolvedValue({ items: [], total_count: 0, computed_at: null }),
+    checks: vi.fn().mockResolvedValue({ checks: [] }),
     refresh: vi.fn(),
     refreshScheduledEarnings: vi.fn(),
     lock: vi.fn(),
@@ -257,6 +258,22 @@ describe('RunPage component (W-47.2 §7)', () => {
       expect(payrunService.approve).toHaveBeenCalledWith('run-ap');
       expect(payrunService.get).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('W-114.35: reads the checks again when the run moves on, so after-compute checks appear', async () => {
+    payrunService.get
+      .mockResolvedValueOnce({ id: 'run-ck', period: '2026-10', status: 'COMPUTED' })
+      .mockResolvedValueOnce({ id: 'run-ck', period: '2026-10', status: 'APPROVED' });
+    payrunService.approve.mockResolvedValueOnce({ id: 'run-ck', status: 'APPROVED' });
+
+    renderRunPage('run-ck');
+    await waitFor(() => expect(payrunService.checks).toHaveBeenCalledWith('run-ck'));
+    const before = payrunService.checks.mock.calls.length;
+
+    fireEvent.click(await screen.findByRole('button', { name: /approve/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+
+    await waitFor(() => expect(payrunService.checks.mock.calls.length).toBeGreaterThan(before));
   });
 
   it('pays an APPROVED run with today as paid_on and reports the notifications', async () => {

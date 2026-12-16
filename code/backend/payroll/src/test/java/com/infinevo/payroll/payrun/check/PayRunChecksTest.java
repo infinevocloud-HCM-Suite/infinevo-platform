@@ -241,6 +241,76 @@ class PayRunChecksTest {
         assertThat(res.checks()).hasSize(1);
     }
 
+    @Test
+    void comparesWithTheLastPaidRunBeforeThisRunsMonth() {
+        UUID runId = UUID.randomUUID();
+        PayRun run = mock(PayRun.class);
+        when(run.getId()).thenReturn(runId);
+        when(run.getPeriod()).thenReturn(NOV);
+        when(run.getStatus()).thenReturn(PayRunStatus.COMPUTED);
+        PayRun october = mock(PayRun.class);
+        UUID octId = UUID.randomUUID();
+        when(october.getId()).thenReturn(octId);
+
+        PayRunRepository runRepo = mock(PayRunRepository.class);
+        when(runRepo.findByIdAndTenantId(runId, TENANT_ID)).thenReturn(Optional.of(run));
+        // A later PAID month (December) must not be the baseline: only months before November.
+        when(runRepo.findFirstByTenantIdAndRunTypeAndStatusAndPeriodLessThanOrderByPeriodDesc(
+                        TENANT_ID, PayRunType.REGULAR, PayRunStatus.PAID, "2026-11"))
+                .thenReturn(Optional.of(october));
+        EmployeePayRunRepository empRunRepo = mock(EmployeePayRunRepository.class);
+        when(empRunRepo.findByTenantIdAndPayrunId(TENANT_ID, runId)).thenReturn(List.of());
+        when(empRunRepo.findByTenantIdAndPayrunId(TENANT_ID, octId)).thenReturn(List.of());
+
+        java.util.concurrent.atomic.AtomicReference<Optional<PayRun>> seen =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        PayRunCheckRule spy = ctx -> {
+            seen.set(ctx.lastPaidRun());
+            return Optional.empty();
+        };
+        new PayRunCheckService(runRepo, empRunRepo, mock(EmployeeService.class), List.of(spy)).checks(runId);
+
+        assertThat(seen.get()).contains(october);
+    }
+
+    @Test
+    void maskDropsAmountsAndAmountDetailsButKeepsCountsAndNames() {
+        PayRunChecksResponse full = new PayRunChecksResponse(
+                UUID.randomUUID(),
+                "2026-11",
+                List.of(
+                        new PayRunCheck(
+                                NegativeNetCheck.CODE,
+                                PayRunCheck.AFTER_COMPUTE,
+                                1,
+                                null,
+                                List.of(new PayRunCheckItem("E1", "Aman K", "-500.00")),
+                                "#lines"),
+                        new PayRunCheck(
+                                ClaimWaitingCheck.CODE,
+                                PayRunCheck.BEFORE_COMPUTE,
+                                1,
+                                Money.of(new BigDecimal("1200")),
+                                List.of(new PayRunCheckItem("E2", "Riya S", "1200.00")),
+                                "/approvals"),
+                        new PayRunCheck(
+                                "JOINER_NO_BANK",
+                                PayRunCheck.BEFORE_COMPUTE,
+                                1,
+                                null,
+                                List.of(new PayRunCheckItem("E3", "Priya N", "Joined 2026-11-03")),
+                                "/x")));
+
+        PayRunChecksResponse masked = PayRunCheckService.mask(full);
+
+        assertThat(masked.checks()).extracting(PayRunCheck::count).containsExactly(1, 1, 1);
+        assertThat(masked.checks()).allSatisfy(c -> assertThat(c.amount()).isNull());
+        assertThat(masked.checks().get(0).items().get(0).detail()).isNull();
+        assertThat(masked.checks().get(0).items().get(0).employeeName()).isEqualTo("Aman K");
+        assertThat(masked.checks().get(1).items().get(0).detail()).isNull();
+        assertThat(masked.checks().get(2).items().get(0).detail()).isEqualTo("Joined 2026-11-03");
+    }
+
     private static PayRunCheckContext context(
             PayRunStatus status,
             List<EmployeePayRun> rows,

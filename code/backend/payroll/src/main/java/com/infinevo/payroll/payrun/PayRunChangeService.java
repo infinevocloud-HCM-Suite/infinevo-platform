@@ -61,19 +61,27 @@ public class PayRunChangeService {
     }
 
     public PayRunChangesResponse changes(UUID payRunId) {
+        return changes(payRunId, true);
+    }
+
+    /**
+     * The changes; without {@code showAmounts} (no {@code payroll.run.view_amounts}) no detail carries
+     * a CTC or pay entry amount.
+     */
+    public PayRunChangesResponse changes(UUID payRunId, boolean showAmounts) {
         Objects.requireNonNull(payRunId, "payRunId must not be null");
         UUID tenantId = TenantContext.require();
         PayRun run = payRuns.findByIdAndTenantId(payRunId, tenantId)
                 .orElseThrow(() -> new PayRunNotFoundException(payRunId));
-        return computeChanges(tenantId, run);
+        return computeChanges(tenantId, run, showAmounts);
     }
 
     /** Counts changes for the AI helper summary (W-114.34, W-114.21). */
     public int countChanges(UUID tenantId, PayRun run) {
-        return computeChanges(tenantId, run).totalCount();
+        return computeChanges(tenantId, run, false).totalCount();
     }
 
-    private PayRunChangesResponse computeChanges(UUID tenantId, PayRun run) {
+    private PayRunChangesResponse computeChanges(UUID tenantId, PayRun run, boolean showAmounts) {
         if (!CHANGE_STATUSES.contains(run.getStatus())) {
             return new PayRunChangesResponse(List.of(), 0, run.getComputedAt());
         }
@@ -152,7 +160,9 @@ public class PayRunChangeService {
                             ChangeKind.SALARY_REVISED,
                             emp != null ? emp.employeeNumber() : "",
                             fullName(emp),
-                            "Salary updated (CTC " + formatMoney(latest.getAnnualCtc()) + ")",
+                            showAmounts
+                                    ? "Salary updated (CTC " + formatMoney(latest.getAnnualCtc()) + ")"
+                                    : "Salary updated",
                             latest.getCreatedAt()));
                 }
             }
@@ -170,7 +180,7 @@ public class PayRunChangeService {
                         reversal ? ChangeKind.PAY_ENTRY_REVERSED : ChangeKind.PAY_ENTRY_ADDED,
                         emp != null ? emp.employeeNumber() : "",
                         fullName(emp),
-                        payInputDetail(input),
+                        payInputDetail(input, showAmounts),
                         input.createdAt()));
             }
         }
@@ -194,7 +204,7 @@ public class PayRunChangeService {
         };
     }
 
-    private static String payInputDetail(PayInputResponse input) {
+    private static String payInputDetail(PayInputResponse input, boolean showAmounts) {
         String label =
                 switch (input.kind()) {
                     case REIMBURSEMENT -> "Reimbursement";
@@ -208,7 +218,7 @@ public class PayRunChangeService {
         if (input.kind() == PayInputKind.LOP_DAYS && input.quantity() != null) {
             return label + " " + input.quantity().stripTrailingZeros().toPlainString();
         }
-        if (input.amount() != null) {
+        if (showAmounts && input.amount() != null) {
             return label + " " + formatMoney(input.amount());
         }
         return label;

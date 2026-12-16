@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { assistantService } from './assistantService.js';
-import { AssistantLauncher } from './AssistantLauncher.jsx';
+import { AssistantLauncher, seenTodayKey } from './AssistantLauncher.jsx';
 import PropTypes from 'prop-types';
 import { MemoryRouter } from 'react-router-dom';
 import { NavigationProvider } from '../navigation/useNavigation.js';
@@ -130,5 +130,12 @@ describe('AssistantLauncher', () => {
     render(<AssistantLauncher phone={true} />, { wrapper: Shell });
     expect(await screen.findByTestId('assistant-bubble')).toBeDefined();
     expect(screen.queryByText('I can help you with')).toBeNull();
+  });
+});
+
+describe('seenTodayKey', () => {
+  it('uses the local calendar day, not the UTC one', () => {
+    // 1 Dec, 00:30 local time: the key is 1 Dec wherever the browser is, whatever the UTC date.
+    expect(seenTodayKey(new Date(2026, 11, 1, 0, 30))).toBe('ai_helper_seen_2026-12-01');
   });
 });

@@ -5,6 +5,7 @@ import com.infinevo.core.ai.home.AiHomeTile;
 import com.infinevo.core.ai.home.AiHomeTileProvider;
 import com.infinevo.core.approval.ApprovalFlowType;
 import com.infinevo.core.approval.ApprovalService;
+import com.infinevo.core.approval.ApprovalStepResponse;
 import com.infinevo.core.tenant.TenantClock;
 import com.infinevo.payroll.payrun.PayRun;
 import com.infinevo.payroll.payrun.PayRunRepository;
@@ -24,8 +25,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Contributes payroll role tiles with live counts to {@code GET /api/v1/ai/home} (W-114.38).
@@ -36,6 +39,8 @@ public class PayrollHomeTileProvider implements AiHomeTileProvider {
     static final String RUN_READ = "payroll.run.read";
     static final String SETTLEMENT_READ = "payroll.settlement.read";
     static final String SALARY_MANAGE = "payroll.salary.manage";
+    static final int CLAIM_PAGE_SIZE = 200;
+    static final int MAX_CLAIM_PAGES = 25;
 
     private final PermissionService permissions;
     private final PayRunRepository payRunRepository;
@@ -59,7 +64,13 @@ public class PayrollHomeTileProvider implements AiHomeTileProvider {
         this.tenantClock = Objects.requireNonNull(tenantClock, "tenantClock must not be null");
     }
 
+    /**
+     * Its own read-only transaction: the repository and tenant-clock reads here need one for the
+     * tenant binding, and the home view deliberately opens none, so a failure here skips only this
+     * provider.
+     */
     @Override
+    @Transactional(readOnly = true)
     public List<AiHomeTile> tilesFor(AiToolContext context) {
         UUID tenantId = context.tenantId();
         List<AiHomeTile> tiles = new ArrayList<>();
@@ -95,10 +106,9 @@ public class PayrollHomeTileProvider implements AiHomeTileProvider {
             }
         }
 
-        int claimCount = (int) approvalService.getPendingSteps(PageRequest.of(0, 100)).getContent().stream()
-                .filter(step -> step.flowType() == ApprovalFlowType.REIMBURSEMENT)
-                .count();
+        int claimCount = pendingClaimCount();
         if (claimCount > 0) {
+            // Already counted by the approvals tile: adds nothing to the badge.
             tiles.add(new AiHomeTile(
                     "payroll-claims-approve",
                     "Claims to approve",
@@ -106,12 +116,14 @@ public class PayrollHomeTileProvider implements AiHomeTileProvider {
                     "Claims waiting for your approval",
                     AiHomeTile.Kind.OPEN_SCREEN,
                     null,
-                    "/approvals?flowType=REIMBURSEMENT"));
+                    "/approvals?flowType=REIMBURSEMENT",
+                    0));
         }
 
         if (canReadSettlement) {
             int leaverCount = resolveLeaverCount(tenantId, targetMonth, runChecks);
             if (leaverCount > 0) {
+                // When the run tile is shown, its leaver check already counts towards the badge.
                 tiles.add(new AiHomeTile(
                         "payroll-leaver-settlement",
                         "Someone is leaving",
@@ -119,7 +131,8 @@ public class PayrollHomeTileProvider implements AiHomeTileProvider {
                         "Leavers with no settlement",
                         AiHomeTile.Kind.OPEN_SCREEN,
                         null,
-                        "/payroll/settlements/new"));
+                        "/payroll/settlements/new",
+                        runChecks != null ? 0 : leaverCount));
             }
         }
 
@@ -146,6 +159,20 @@ public class PayrollHomeTileProvider implements AiHomeTileProvider {
         }
 
         return List.copyOf(tiles);
+    }
+
+    /** Every pending reimbursement step in the caller's inbox, not only the first page. */
+    private int pendingClaimCount() {
+        int count = 0;
+        Page<ApprovalStepResponse> page;
+        int pageNo = 0;
+        do {
+            page = approvalService.getPendingSteps(PageRequest.of(pageNo++, CLAIM_PAGE_SIZE));
+            count += (int) page.getContent().stream()
+                    .filter(step -> step.flowType() == ApprovalFlowType.REIMBURSEMENT)
+                    .count();
+        } while (page.hasNext() && pageNo < MAX_CLAIM_PAGES);
+        return count;
     }
 
     private YearMonth resolveTargetMonth(UUID tenantId) {

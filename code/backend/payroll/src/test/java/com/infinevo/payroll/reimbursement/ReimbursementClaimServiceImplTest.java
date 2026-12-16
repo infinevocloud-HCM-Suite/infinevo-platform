@@ -71,6 +71,27 @@ class ReimbursementClaimServiceImplTest {
     }
 
     @Test
+    @DisplayName("W-114.33: the posting month is read only by someone who may decide the claim's open step")
+    void postingOnlyForTheDecider() {
+        ApprovalService approvals = mock(ApprovalService.class);
+        ReimbursementClaimServiceImpl withApprovals = new ReimbursementClaimServiceImpl(
+                claimRepository, reimbursementRepository, approvals, employeeService, mock(DocumentService.class));
+        UUID claimId = UUID.randomUUID();
+        UUID instanceId = UUID.randomUUID();
+        ReimbursementClaim claim = mock(ReimbursementClaim.class);
+        given(claim.getApprovalInstanceId()).willReturn(instanceId);
+        given(claim.getStatus()).willReturn(ClaimStatus.SUBMITTED);
+        given(claimRepository.findByTenantIdAndId(TENANT_A, claimId)).willReturn(Optional.of(claim));
+
+        given(approvals.callerMayDecide(instanceId)).willReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> withApprovals.postingForApprover(claimId))
+                .isInstanceOf(ReimbursementClaimNotFoundException.class);
+
+        given(approvals.callerMayDecide(instanceId)).willReturn(true);
+        assertThat(withApprovals.postingForApprover(claimId)).isNotNull();
+    }
+
+    @Test
     @DisplayName("claimableComponents asks for the bound tenant's active, undeleted rows and returns only active ones")
     void activeOnly() {
         Reimbursement travel = component(TENANT_A, "TRAVEL", "Travel", true, false);
