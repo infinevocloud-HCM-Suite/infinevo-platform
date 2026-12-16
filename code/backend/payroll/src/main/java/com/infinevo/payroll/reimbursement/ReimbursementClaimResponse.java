@@ -1,6 +1,7 @@
 package com.infinevo.payroll.reimbursement;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.infinevo.core.payinput.PayInputPostingState;
 import com.infinevo.payroll.component.Reimbursement;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -32,7 +33,9 @@ public record ReimbursementClaimResponse(
         @JsonProperty("approved_by_name") String approvedByName,
         @JsonProperty("approved_at") Instant approvedAt,
         @JsonProperty("created_at") Instant createdAt,
-        @JsonProperty("updated_at") Instant updatedAt) {
+        @JsonProperty("updated_at") Instant updatedAt,
+        @JsonProperty("will_post_to") String willPostTo,
+        @JsonProperty("will_post_state") PayInputPostingState willPostState) {
 
     public static ReimbursementClaimResponse from(
             ReimbursementClaim claim,
@@ -51,6 +54,19 @@ public record ReimbursementClaimResponse(
             String componentName,
             BigDecimal maxLimit,
             String approvedByName) {
+        return from(claim, employeeName, componentCode, componentName, maxLimit, approvedByName, null, null);
+    }
+
+    /** With the approver's display name and projected posting period/state for pending claims (W-114.33). */
+    public static ReimbursementClaimResponse from(
+            ReimbursementClaim claim,
+            String employeeName,
+            String componentCode,
+            String componentName,
+            BigDecimal maxLimit,
+            String approvedByName,
+            String willPostTo,
+            PayInputPostingState willPostState) {
         return new ReimbursementClaimResponse(
                 claim.getId(),
                 claim.getEmployeeId(),
@@ -73,7 +89,9 @@ public record ReimbursementClaimResponse(
                 approvedByName,
                 claim.getApprovedAt(),
                 claim.getCreatedAt(),
-                claim.getUpdatedAt());
+                claim.getUpdatedAt(),
+                willPostTo,
+                willPostState);
     }
 
     /** {@code employeeName} comes from {@code EmployeeService.displayNames} (W-47.4 §4); null when unresolved. */
@@ -88,9 +106,19 @@ public record ReimbursementClaimResponse(
      */
     public static ReimbursementClaimResponse from(
             ReimbursementClaim claim, Reimbursement component, String employeeName, String approvedByName) {
+        return from(claim, component, employeeName, approvedByName, null, null);
+    }
+
+    public static ReimbursementClaimResponse from(
+            ReimbursementClaim claim,
+            Reimbursement component,
+            String employeeName,
+            String approvedByName,
+            String willPostTo,
+            PayInputPostingState willPostState) {
         String code = component != null ? component.getCode() : null;
         String name = component != null ? component.getName() : null;
         BigDecimal maxLimit = component != null ? component.getMaxLimit() : null;
-        return from(claim, employeeName, code, name, maxLimit, approvedByName);
+        return from(claim, employeeName, code, name, maxLimit, approvedByName, willPostTo, willPostState);
     }
 }

@@ -8,12 +8,16 @@ import com.infinevo.core.document.DocumentResponse;
 import com.infinevo.core.document.DocumentService;
 import com.infinevo.core.employee.EmployeeResponse;
 import com.infinevo.core.employee.EmployeeService;
+import com.infinevo.core.payinput.PayInputPosting;
+import com.infinevo.core.payinput.PayInputPostingState;
+import com.infinevo.core.payinput.PayInputService;
 import com.infinevo.payroll.component.Reimbursement;
 import com.infinevo.payroll.component.ReimbursementRepository;
 import com.infinevo.shared.tenant.TenantContext;
 import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -24,6 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -42,6 +47,8 @@ public class ReimbursementClaimServiceImpl implements ReimbursementClaimService 
     private final ApprovalService approvalService;
     private final EmployeeService employeeService;
     private final DocumentService documentService;
+    private final ClaimPostingPeriod claimPostingPeriod;
+    private final PayInputService payInputService;
 
     public ReimbursementClaimServiceImpl(
             ReimbursementClaimRepository claimRepository,
@@ -49,12 +56,26 @@ public class ReimbursementClaimServiceImpl implements ReimbursementClaimService 
             ApprovalService approvalService,
             EmployeeService employeeService,
             DocumentService documentService) {
+        this(claimRepository, reimbursementRepository, approvalService, employeeService, documentService, null, null);
+    }
+
+    @Autowired
+    public ReimbursementClaimServiceImpl(
+            ReimbursementClaimRepository claimRepository,
+            ReimbursementRepository reimbursementRepository,
+            ApprovalService approvalService,
+            EmployeeService employeeService,
+            DocumentService documentService,
+            ClaimPostingPeriod claimPostingPeriod,
+            PayInputService payInputService) {
         this.claimRepository = Objects.requireNonNull(claimRepository, "claimRepository must not be null");
         this.reimbursementRepository =
                 Objects.requireNonNull(reimbursementRepository, "reimbursementRepository must not be null");
         this.approvalService = Objects.requireNonNull(approvalService, "approvalService must not be null");
         this.employeeService = Objects.requireNonNull(employeeService, "employeeService must not be null");
         this.documentService = Objects.requireNonNull(documentService, "documentService must not be null");
+        this.claimPostingPeriod = claimPostingPeriod;
+        this.payInputService = payInputService;
     }
 
     @Override
@@ -186,7 +207,22 @@ public class ReimbursementClaimServiceImpl implements ReimbursementClaimService 
 
         Reimbursement component =
                 reimbursementRepository.findById(claim.getReimbursementId()).orElse(null);
-        return respond(claim, component);
+        String willPostTo = null;
+        PayInputPostingState willPostState = null;
+        if (claim.getStatus() == ClaimStatus.SUBMITTED && claimPostingPeriod != null && payInputService != null) {
+            YearMonth startMonth = claimPostingPeriod.startMonth(tenantId, claim);
+            PayInputPosting posting = payInputService.posting(startMonth);
+            willPostTo = posting.postedPeriod().toString();
+            willPostState = posting.state();
+        }
+        Map<UUID, String> names = loadNames(List.of(claim));
+        return ReimbursementClaimResponse.from(
+                claim,
+                component,
+                names.get(claim.getEmployeeId()),
+                claim.getApprovedBy() == null ? null : names.get(claim.getApprovedBy()),
+                willPostTo,
+                willPostState);
     }
 
     @Override
@@ -373,7 +409,22 @@ public class ReimbursementClaimServiceImpl implements ReimbursementClaimService 
 
         Reimbursement component =
                 reimbursementRepository.findById(claim.getReimbursementId()).orElse(null);
-        return respond(claim, component);
+        String willPostTo = null;
+        PayInputPostingState willPostState = null;
+        if (claim.getStatus() == ClaimStatus.SUBMITTED && claimPostingPeriod != null && payInputService != null) {
+            YearMonth startMonth = claimPostingPeriod.startMonth(tenantId, claim);
+            PayInputPosting posting = payInputService.posting(startMonth);
+            willPostTo = posting.postedPeriod().toString();
+            willPostState = posting.state();
+        }
+        Map<UUID, String> names = loadNames(List.of(claim));
+        return ReimbursementClaimResponse.from(
+                claim,
+                component,
+                names.get(claim.getEmployeeId()),
+                claim.getApprovedBy() == null ? null : names.get(claim.getApprovedBy()),
+                willPostTo,
+                willPostState);
     }
 
     /**

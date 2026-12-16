@@ -45,6 +45,7 @@ class ReimbursementClaimOutcomeHandlerTest {
     private ApprovalInstanceRepository instanceRepository;
     private ReimbursementClaimRepository claimRepository;
     private PayInputService payInputService;
+    private ClaimPostingPeriod claimPostingPeriod;
     private ReimbursementClaimOutcomeHandler handler;
 
     private ApprovalInstance instance;
@@ -57,7 +58,10 @@ class ReimbursementClaimOutcomeHandlerTest {
         instanceRepository = mock(ApprovalInstanceRepository.class);
         claimRepository = mock(ReimbursementClaimRepository.class);
         payInputService = mock(PayInputService.class);
-        handler = new ReimbursementClaimOutcomeHandler(instanceRepository, claimRepository, payInputService);
+        claimPostingPeriod = mock(ClaimPostingPeriod.class);
+        when(claimPostingPeriod.startMonth(any(), any())).thenReturn(YearMonth.now());
+        handler = new ReimbursementClaimOutcomeHandler(
+                instanceRepository, claimRepository, payInputService, claimPostingPeriod);
 
         instance = mock(ApprovalInstance.class);
         when(instance.getTenantId()).thenReturn(TENANT_ID);
@@ -130,6 +134,37 @@ class ReimbursementClaimOutcomeHandlerTest {
         assertThat(claim.getPostedPeriod()).isEqualTo(period.toString());
         assertThat(claim.getApprovedBy()).isEqualTo(DECIDER_ID);
         assertThat(claim.getApprovedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("onApproved posts to ClaimPostingPeriod startMonth when earlier month is open (W-114.33)")
+    void onApprovedUsesClaimPostingPeriodStartMonth() {
+        YearMonth nov = YearMonth.of(2026, 11);
+        when(claimPostingPeriod.startMonth(TENANT_ID, claim)).thenReturn(nov);
+
+        PayInputResponse payInputResp = new PayInputResponse(
+                UUID.randomUUID(),
+                EMPLOYEE_ID,
+                nov,
+                PayInputKind.REIMBURSEMENT,
+                null,
+                new BigDecimal("1000.00"),
+                "payroll",
+                "reimbursement_claim:" + CLAIM_ID,
+                null,
+                null,
+                Instant.now());
+        when(payInputService.record(any(PayInputCommand.class))).thenReturn(payInputResp);
+
+        StepDecision decision = new StepDecision(
+                UUID.randomUUID(), DECIDER_ID, "APPROVED", "Approved", new BigDecimal("1000.00"), null);
+
+        handler.onApproved(INSTANCE_ID, List.of(decision));
+
+        ArgumentCaptor<PayInputCommand> captor = ArgumentCaptor.forClass(PayInputCommand.class);
+        verify(payInputService, times(1)).record(captor.capture());
+        assertThat(captor.getValue().period()).isEqualTo(nov);
+        assertThat(claim.getPostedPeriod()).isEqualTo("2026-11");
     }
 
     @Test

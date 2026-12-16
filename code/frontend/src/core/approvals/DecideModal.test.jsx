@@ -2,10 +2,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { DecideModal } from './DecideModal.jsx';
 import { approvalService } from './approvalService.js';
+import { apiClient } from '@shared/api/client.js';
 
 vi.mock('./approvalService.js', () => ({
   approvalService: {
     decide: vi.fn(),
+  },
+}));
+
+vi.mock('@shared/api/client.js', () => ({
+  apiClient: {
+    get: vi.fn(),
   },
 }));
 
@@ -16,6 +23,7 @@ vi.mock('@shared/ui/msgHelper.js', () => ({
 describe('DecideModal component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    apiClient.get.mockResolvedValue({ data: { data: {} } });
   });
 
   it('titles the step with its summary, not the project id behind it', () => {
@@ -126,5 +134,62 @@ describe('DecideModal component', () => {
       expect(errorMsg).toHaveBeenCalledWith('Already Decided', 'Already decided by a colleague');
       expect(handleAlreadyDecided).toHaveBeenCalled();
     });
+  });
+
+  it('shows pay run posting sentence for REIMBURSEMENT approve (W-114.33)', async () => {
+    apiClient.get.mockResolvedValueOnce({
+      data: { data: { will_post_to: '2026-11', will_post_state: 'OPEN' } },
+    });
+
+    render(
+      <DecideModal
+        open={true}
+        decision="APPROVED"
+        step={{ id: 'step-r1', stepIndex: 0, flowType: 'REIMBURSEMENT', itemId: 'claim-1', itemRef: 'Travel' }}
+        onCancel={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(apiClient.get).toHaveBeenCalledWith('/v1/payroll/reimbursement-claims/claim-1');
+      expect(screen.getByText('This claim will be paid in the November 2026 pay run.')).toBeDefined();
+    });
+  });
+
+  it('adds recompute note when reimbursement target run is LOCKED (W-114.33)', async () => {
+    apiClient.get.mockResolvedValueOnce({
+      data: { data: { will_post_to: '2026-11', will_post_state: 'LOCKED' } },
+    });
+
+    render(
+      <DecideModal
+        open={true}
+        decision="APPROVED"
+        step={{ id: 'step-r2', stepIndex: 0, flowType: 'REIMBURSEMENT', itemId: 'claim-2', itemRef: 'Travel' }}
+        onCancel={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('This claim will be paid in the November 2026 pay run. Recompute the run to include it.')
+      ).toBeDefined();
+    });
+  });
+
+  it('does not fetch or show posting sentence for REJECTED or non-reimbursement flows (W-114.33)', () => {
+    render(
+      <DecideModal
+        open={true}
+        decision="REJECTED"
+        step={{ id: 'step-r3', stepIndex: 0, flowType: 'REIMBURSEMENT', itemId: 'claim-3', itemRef: 'Travel' }}
+        onCancel={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+    expect(apiClient.get).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('claim-posting-note')).toBeNull();
   });
 });
