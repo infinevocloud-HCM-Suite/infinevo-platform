@@ -15,6 +15,7 @@ import com.infinevo.core.ai.AiToolProvider;
 import com.infinevo.core.ai.AiToolResult;
 import com.infinevo.core.tenant.TenantClock;
 import com.infinevo.payroll.payrun.EmployeePayRunResponse;
+import com.infinevo.payroll.payrun.PayRunChangeService;
 import com.infinevo.payroll.payrun.PayRunResponse;
 import com.infinevo.payroll.payrun.PayRunService;
 import com.infinevo.payroll.payrun.PayRunStatus;
@@ -99,6 +100,12 @@ public class PayRunAiToolProvider implements AiToolProvider {
     private final TenantClock tenantClock;
     private final TransactionOperations readOnlyTx;
     private final List<AiTool> tools;
+    private PayRunChangeService payRunChanges;
+
+    @Autowired(required = false)
+    void setPayRunChanges(PayRunChangeService payRunChanges) {
+        this.payRunChanges = payRunChanges;
+    }
 
     @Autowired
     public PayRunAiToolProvider(
@@ -131,7 +138,8 @@ public class PayRunAiToolProvider implements AiToolProvider {
                                 + " previous month's: totals and differences, and lists of who is in this run but"
                                 + " not last month's, in last month's but not this one, zero or negative net pay,"
                                 + " a large change in net pay, skipped, and needing attention. Quote the figures"
-                                + " as given; do not compute your own. Say \"not in this run\", never \"has left\".",
+                                + " as given; do not compute your own. Say \"not in this run\", never \"has left\"."
+                                + " If changesSinceCompute > 0, tell the user to use Update this run on the screen.",
                         periodSchema,
                         (ctx, args) -> summary(args)),
                 new Tool(
@@ -244,6 +252,13 @@ public class PayRunAiToolProvider implements AiToolProvider {
         }
         if (run.computedAt() != null) {
             out.put("computedAt", run.computedAt().toString());
+        }
+        if (payRunChanges != null && run.status() == PayRunStatus.COMPUTED) {
+            int changesSinceCompute = payRunChanges.changes(run.id()).totalCount();
+            out.put("changesSinceCompute", changesSinceCompute);
+            if (changesSinceCompute > 0) {
+                out.put("changesNote", "use Update this run on the screen");
+            }
         }
         PayRunResponse last = regular(month.minusMonths(1))
                 .filter(r -> WITH_FIGURES.contains(r.status()))

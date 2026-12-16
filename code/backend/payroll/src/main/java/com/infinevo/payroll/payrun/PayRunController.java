@@ -61,17 +61,27 @@ public class PayRunController {
     private final PayRunService payRunService;
     private final BankFileService bankFileService;
     private final PermissionService permissionService;
+    private final PayRunChangeService payRunChangeService;
 
     public PayRunController(PayRunService payRunService, BankFileService bankFileService) {
-        this(payRunService, bankFileService, null);
+        this(payRunService, bankFileService, null, null);
+    }
+
+    public PayRunController(
+            PayRunService payRunService, BankFileService bankFileService, PermissionService permissionService) {
+        this(payRunService, bankFileService, permissionService, null);
     }
 
     @Autowired
     public PayRunController(
-            PayRunService payRunService, BankFileService bankFileService, PermissionService permissionService) {
+            PayRunService payRunService,
+            BankFileService bankFileService,
+            PermissionService permissionService,
+            @Autowired(required = false) PayRunChangeService payRunChangeService) {
         this.payRunService = Objects.requireNonNull(payRunService, "payRunService must not be null");
         this.bankFileService = Objects.requireNonNull(bankFileService, "bankFileService must not be null");
         this.permissionService = permissionService;
+        this.payRunChangeService = payRunChangeService;
     }
 
     @PostMapping
@@ -200,6 +210,24 @@ public class PayRunController {
         ComputeAcceptedResponse accepted = payRunService.compute(id);
         return ResponseEntity.status(HttpStatus.ACCEPTED)
                 .body(PayRunApiResponse.accepted("Pay run computation queued", accepted));
+    }
+
+    @GetMapping("/{id}/changes")
+    @RequiresAction("payroll.run.read")
+    public ResponseEntity<PayRunApiResponse<PayRunChangeService.PayRunChangesResponse>> changes(
+            @PathVariable("id") UUID id) {
+        PayRunChangeService.PayRunChangesResponse result = payRunChangeService != null
+                ? payRunChangeService.changes(id)
+                : new PayRunChangeService.PayRunChangesResponse(List.of(), 0, null);
+        return ResponseEntity.ok(PayRunApiResponse.ok("Pay run changes loaded", result));
+    }
+
+    @PostMapping("/{id}/refresh")
+    @RequiresAction("payroll.run.execute")
+    public ResponseEntity<PayRunApiResponse<ComputeAcceptedResponse>> refresh(@PathVariable("id") UUID id) {
+        ComputeAcceptedResponse accepted = payRunService.refresh(id);
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(PayRunApiResponse.accepted("Pay run refresh and computation queued", accepted));
     }
 
     @PostMapping("/{id}/refresh-scheduled-earnings")

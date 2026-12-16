@@ -55,11 +55,11 @@ public class EmployeePayRun {
     private UUID salaryVersionId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "inclusion_status", nullable = false, length = 16, updatable = false)
+    @Column(name = "inclusion_status", nullable = false, length = 16)
     private InclusionStatus inclusionStatus;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "skip_reason", length = 32, updatable = false)
+    @Column(name = "skip_reason", length = 32)
     private SkipReason skipReason;
 
     @Column(name = "gross_earnings", nullable = false, precision = 19, scale = 4)
@@ -151,6 +151,15 @@ public class EmployeePayRun {
         this.skipReason = decision.skipReason();
         this.createdBy = Objects.requireNonNull(actor, "actor must not be null");
         this.updatedBy = actor;
+    }
+
+    /** W-114.34: updates inclusion status, skip reason and salary version when refreshing a run. */
+    public void applyInclusion(InclusionDecision decision, String actor) {
+        Objects.requireNonNull(decision, "decision must not be null");
+        this.inclusionStatus = decision.inclusionStatus();
+        this.skipReason = decision.skipReason();
+        this.salaryVersionId = decision.salaryVersionId();
+        this.updatedBy = Objects.requireNonNull(actor, "actor must not be null");
     }
 
     /** A named employee's row on an off-cycle run (W-30.2): included with or without a salary version. */

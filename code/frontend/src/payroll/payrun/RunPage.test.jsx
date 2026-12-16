@@ -36,6 +36,8 @@ vi.mock('./payrunService.js', () => ({
   payrunService: {
     get: vi.fn(),
     compute: vi.fn(),
+    changes: vi.fn().mockResolvedValue({ items: [], total_count: 0, computed_at: null }),
+    refresh: vi.fn(),
     refreshScheduledEarnings: vi.fn(),
     lock: vi.fn(),
     cancel: vi.fn(),
@@ -525,6 +527,44 @@ describe('RunPage component (W-47.2 §7)', () => {
     await waitFor(() => expect(screen.getByText('Pay Run — Sep 2026')).toBeDefined());
     expect(screen.getByTestId('run-type-tag').textContent).toBe('Off cycle');
     expect(screen.queryByTestId('final-settlement-run-note')).toBeNull();
+  });
+
+  it('W-114.34: hides changes banner when empty and shows list + Update this run button when changes exist', async () => {
+    payrunService.get.mockResolvedValue({
+      id: 'run-changes',
+      period: '2026-11',
+      status: 'COMPUTED',
+      includedCount: 10,
+      skippedCount: 0,
+    });
+    payrunService.changes.mockResolvedValueOnce({ items: [], total_count: 0, computed_at: null });
+
+    const { unmount } = renderRunPage('run-changes');
+    await waitFor(() => expect(payrunService.changes).toHaveBeenCalledWith('run-changes'));
+    expect(screen.queryByTestId('payrun-changes-banner')).toBeNull();
+    unmount();
+
+    payrunService.changes.mockResolvedValueOnce({
+      items: [
+        {
+          kind: 'NOW_SKIPPED',
+          employee_number: 'P077',
+          employee_name: 'Kiran Patel',
+          detail: 'Held for final settlement',
+        },
+      ],
+      total_count: 1,
+      computed_at: '2026-11-28T11:11:00Z',
+    });
+    payrunService.refresh.mockResolvedValue({ job_id: 'job-1', status: 'COMPUTING' });
+
+    renderRunPage('run-changes');
+    const banner = await screen.findByTestId('payrun-changes-banner');
+    expect(banner.textContent).toContain('1 thing changed since this run was computed');
+    expect(banner.textContent).toContain('P077 · Kiran Patel — Held for final settlement');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update this run' }));
+    await waitFor(() => expect(payrunService.refresh).toHaveBeenCalledWith('run-changes'));
   });
 });
 

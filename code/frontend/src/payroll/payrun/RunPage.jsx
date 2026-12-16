@@ -126,6 +126,7 @@ export function RunPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [refreshNotice, setRefreshNotice] = useState(null);
+  const [changes, setChanges] = useState(null);
   const [payModalOpen, setPayModalOpen] = useState(false);
   const [paidOn, setPaidOn] = useState(null);
   const [payNotice, setPayNotice] = useState(null);
@@ -159,6 +160,26 @@ export function RunPage() {
   useEffect(() => {
     fetchRun();
   }, [fetchRun]);
+
+  useEffect(() => {
+    const st = run?.status;
+    if (!id || !['DRAFT', 'COMPUTED', 'FAILED'].includes(st) || typeof payrunService.changes !== 'function') {
+      setChanges(null);
+      return;
+    }
+    let active = true;
+    payrunService
+      .changes(id)
+      .then((res) => {
+        if (active) setChanges(res || null);
+      })
+      .catch(() => {
+        if (active) setChanges(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, run?.status, run?.computed_at, run?.computedAt]);
 
   // Handle polling when COMPUTING
   useEffect(() => {
@@ -265,6 +286,7 @@ export function RunPage() {
   ];
 
   const handleCompute = () => runAction(() => payrunService.compute(id), 'Compute failed');
+  const handleRefreshRun = () => runAction(() => payrunService.refresh(id), 'Update run failed');
   // W-73.6 follow-up: a schedule added after the run was created, or dated into this month, lands
   // on the ledger only through this; the first compute then reads it.
   const handleRefreshScheduled = async () => {
@@ -578,7 +600,7 @@ export function RunPage() {
 
             <Popconfirm
               title="Cancel this pay run?"
-              description="Are you sure you want to cancel this pay run? This action cannot be undone."
+              description="Are you sure you want to cancel this pay run? You do not need to cancel to pick up changes. Use Update this run. This action cannot be undone."
               onConfirm={handleCancel}
               okText="Yes, Cancel"
               cancelText="No"
@@ -641,6 +663,44 @@ export function RunPage() {
           showIcon
           data-testid="final-settlement-run-note"
           style={{ marginBottom: 16 }}
+        />
+      )}
+
+      {changes?.total_count > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          data-testid="payrun-changes-banner"
+          style={{ marginBottom: 16 }}
+          message={
+            changes.computed_at
+              ? `${changes.total_count} ${changes.total_count === 1 ? 'thing' : 'things'} changed since this run was computed at ${dayjs(changes.computed_at).format('HH:mm')}`
+              : `${changes.total_count} ${changes.total_count === 1 ? 'change' : 'changes'} detected for this run`
+          }
+          description={
+            <div>
+              <ul style={{ margin: '4px 0 8px', paddingLeft: 18 }}>
+                {(changes.items || []).map((item, idx) => (
+                  <li key={`${item.kind}-${item.employee_number}-${idx}`}>
+                    <strong>
+                      {[item.employee_number, item.employee_name].filter(Boolean).join(' · ')}
+                    </strong>
+                    {item.detail ? ` — ${item.detail}` : ''}
+                  </li>
+                ))}
+              </ul>
+              {canExecute && (
+                <Button
+                  type="primary"
+                  size="small"
+                  loading={actionLoading}
+                  onClick={handleRefreshRun}
+                >
+                  Update this run
+                </Button>
+              )}
+            </div>
+          }
         />
       )}
 

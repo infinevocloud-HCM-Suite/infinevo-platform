@@ -212,6 +212,22 @@ export const payrunService = {
   },
 
   /**
+   * List what changed since the run was computed (or inclusion changes if never computed) (W-114.34).
+   */
+  async changes(id) {
+    const res = await apiClient.get(`${BASE_PATH}/${id}/changes`);
+    return unwrap(res);
+  },
+
+  /**
+   * Re-decide inclusion and queue compute without cancelling (W-114.34).
+   */
+  async refresh(id) {
+    const res = await apiClient.post(`${BASE_PATH}/${id}/refresh`);
+    return unwrap(res);
+  },
+
+  /**
    * Search employees by query for off-cycle employee select.
    * Note: Module boundary rule forbids importing from @core, so this calls core API path directly.
    */

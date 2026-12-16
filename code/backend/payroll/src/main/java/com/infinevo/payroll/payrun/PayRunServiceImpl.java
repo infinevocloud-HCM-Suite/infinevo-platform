@@ -1192,6 +1192,67 @@ public class PayRunServiceImpl implements PayRunService {
         return new ComputeAcceptedResponse(jobId, PayRunStatus.COMPUTING, attempt);
     }
 
+    @Override
+    public ComputeAcceptedResponse refresh(UUID id) {
+        Objects.requireNonNull(id, "id must not be null");
+        UUID tenantId = TenantContext.require();
+        String actor = currentActor();
+
+        writeTransaction.executeWithoutResult(status -> {
+            PayRun run = payRuns.findForUpdate(id, tenantId).orElseThrow(() -> new PayRunNotFoundException(id));
+            PayRunStatus currentStatus = run.getStatus();
+            if (currentStatus != PayRunStatus.DRAFT
+                    && currentStatus != PayRunStatus.COMPUTED
+                    && currentStatus != PayRunStatus.FAILED) {
+                throw new IllegalPayRunTransitionException(currentStatus, PayRunStatus.COMPUTING);
+            }
+
+            if (run.getRunType() == PayRunType.REGULAR) {
+                List<EmployeeResponse> employees =
+                        employeeService.listEmployedBetween(run.getPeriodStart(), run.getPeriodEnd());
+                List<InclusionDecision> decisions = inclusionService.decide(
+                        tenantId, run.getPeriod(), employees, run.getPeriodStart(), run.getPeriodEnd());
+
+                List<EmployeePayRun> existingRows = employeePayRuns.findByTenantIdAndPayrunId(tenantId, run.getId());
+                Map<UUID, EmployeePayRun> byEmployeeId = new HashMap<>();
+                for (EmployeePayRun row : existingRows) {
+                    byEmployeeId.put(row.getEmployeeId(), row);
+                }
+
+                List<EmployeePayRun> toSave = new ArrayList<>(decisions.size());
+                int included = 0;
+                for (InclusionDecision decision : decisions) {
+                    if (decision.inclusionStatus() == InclusionStatus.INCLUDED) {
+                        included++;
+                    }
+                    EmployeePayRun existing = byEmployeeId.get(decision.employeeId());
+                    if (existing != null) {
+                        existing.applyInclusion(decision, actor);
+                        toSave.add(existing);
+                    } else {
+                        toSave.add(new EmployeePayRun(tenantId, run.getId(), decision, actor));
+                    }
+                }
+                int skipped = decisions.size() - included;
+                employeePayRuns.saveAll(toSave);
+                employeePayRuns.flush();
+                run.updateInclusionCounts(included, skipped, actor);
+            }
+
+            if (currentStatus == PayRunStatus.DRAFT) {
+                if (run.getRunType() == PayRunType.REGULAR) {
+                    payInputService.lock(run.getPeriod());
+                } else {
+                    payInputService.lockRun(run.getId(), run.getPeriod());
+                }
+                run.lock(actor, now());
+            }
+            payRuns.saveAndFlush(run);
+        });
+
+        return compute(id);
+    }
+
     /**
      * The stale rule (W-29.4 §3): the run's job is gone; or finished — {@code FAILED} after its last
      * delivery, so no worker will ever finish the run; or neither the job nor the run has been touched
