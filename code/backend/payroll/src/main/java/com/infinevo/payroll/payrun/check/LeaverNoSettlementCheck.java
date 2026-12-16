@@ -38,7 +38,10 @@ public class LeaverNoSettlementCheck implements PayRunCheckRule {
 
     @Override
     public Optional<PayRunCheck> evaluate(PayRunCheckContext context) {
-        YearMonth period = context.payRun().getPeriod();
+        return evaluatePeriod(context.tenantId(), context.payRun().getPeriod());
+    }
+
+    public Optional<PayRunCheck> evaluatePeriod(UUID tenantId, YearMonth period) {
         LocalDate start = period.atDay(1);
         LocalDate end = period.atEndOfMonth();
 
@@ -53,12 +56,13 @@ public class LeaverNoSettlementCheck implements PayRunCheckRule {
         }
 
         List<UUID> leaverIds = leavers.stream().map(EmployeeResponse::id).toList();
-        Set<UUID> settledIds = settlementRepository
-                .findByTenantIdAndEmployeeIdInAndStatusNot(context.tenantId(), leaverIds, SettlementStatus.CANCELLED)
-                .stream()
-                .filter(s -> ACTIVE_STATUSES.contains(s.getStatus()))
-                .map(FnfSettlement::getEmployeeId)
-                .collect(Collectors.toSet());
+        Set<UUID> settledIds =
+                settlementRepository
+                        .findByTenantIdAndEmployeeIdInAndStatusNot(tenantId, leaverIds, SettlementStatus.CANCELLED)
+                        .stream()
+                        .filter(s -> ACTIVE_STATUSES.contains(s.getStatus()))
+                        .map(FnfSettlement::getEmployeeId)
+                        .collect(Collectors.toSet());
 
         List<EmployeeResponse> missing =
                 leavers.stream().filter(e -> !settledIds.contains(e.id())).toList();
