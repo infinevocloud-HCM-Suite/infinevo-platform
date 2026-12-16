@@ -89,7 +89,10 @@ class PayRunAiToolProviderTest {
     void declaration() {
         assertThat(tools.keySet())
                 .containsExactlyInAnyOrder(
-                        "payroll.payrun_summary", "payroll.payrun_next_step", "payroll.pay_run_checks");
+                        "payroll.payrun_summary",
+                        "payroll.payrun_next_step",
+                        "payroll.pay_run_checks",
+                        "payroll.pay_run_changes");
         for (AiTool t : tools.values()) {
             assertThat(t.requiredAction()).isEqualTo("payroll.run.read");
             assertThat(t.needsEmployee()).isFalse();

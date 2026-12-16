@@ -212,6 +212,16 @@ export const payrunService = {
   },
 
   /**
+   * Compare pay run lines against PREVIOUS_COMPUTE or LAST_PAID (W-114.36).
+   */
+  async comparison(id, withTarget = 'PREVIOUS_COMPUTE') {
+    const res = await apiClient.get(`${BASE_PATH}/${id}/comparison`, {
+      params: { with: withTarget },
+    });
+    return unwrap(res);
+  },
+
+  /**
    * List pre-compute and post-compute checks for a pay run (W-114.35).
    */
   async checks(id) {

@@ -16,6 +16,9 @@ import com.infinevo.core.ai.AiToolResult;
 import com.infinevo.core.tenant.TenantClock;
 import com.infinevo.payroll.payrun.EmployeePayRunResponse;
 import com.infinevo.payroll.payrun.PayRunChangeService;
+import com.infinevo.payroll.payrun.PayRunComparisonResponse;
+import com.infinevo.payroll.payrun.PayRunComparisonService;
+import com.infinevo.payroll.payrun.PayRunNothingToCompareException;
 import com.infinevo.payroll.payrun.PayRunResponse;
 import com.infinevo.payroll.payrun.PayRunService;
 import com.infinevo.payroll.payrun.PayRunStatus;
@@ -65,6 +68,7 @@ public class PayRunAiToolProvider implements AiToolProvider {
     static final String SUMMARY = "payroll.payrun_summary";
     static final String NEXT_STEP = "payroll.payrun_next_step";
     static final String CHECKS = "payroll.pay_run_checks";
+    static final String CHANGES = "payroll.pay_run_changes";
     static final String RUN_READ = "payroll.run.read";
     static final String VIEW_AMOUNTS = "payroll.run.view_amounts";
     static final String SCREEN_PATH = "/payroll/runs";
@@ -107,6 +111,7 @@ public class PayRunAiToolProvider implements AiToolProvider {
     private final List<AiTool> tools;
     private PayRunChangeService payRunChanges;
     private PayRunCheckService payRunChecks;
+    private PayRunComparisonService payRunComparison;
 
     @Autowired(required = false)
     void setPayRunChanges(PayRunChangeService payRunChanges) {
@@ -116,6 +121,11 @@ public class PayRunAiToolProvider implements AiToolProvider {
     @Autowired(required = false)
     void setPayRunChecks(PayRunCheckService payRunChecks) {
         this.payRunChecks = payRunChecks;
+    }
+
+    @Autowired(required = false)
+    void setPayRunComparison(PayRunComparisonService payRunComparison) {
+        this.payRunComparison = payRunComparison;
     }
 
     @Autowired
@@ -142,6 +152,17 @@ public class PayRunAiToolProvider implements AiToolProvider {
                         .put("type", "string")
                         .put("pattern", "^[0-9]{4}-[0-9]{2}$")
                         .put("description", "The month, YYYY-MM.")));
+        ObjectNode changesSchema = schema(Map.of(
+                "period",
+                NODES.objectNode()
+                        .put("type", "string")
+                        .put("pattern", "^[0-9]{4}-[0-9]{2}$")
+                        .put("description", "The month, YYYY-MM."),
+                "with",
+                NODES.objectNode()
+                        .put("type", "string")
+                        .put("enum", "PREVIOUS_COMPUTE, LAST_PAID")
+                        .put("description", "Compare against PREVIOUS_COMPUTE (default) or LAST_PAID.")));
         this.tools = List.of(
                 new Tool(
                         SUMMARY,
@@ -168,7 +189,13 @@ public class PayRunAiToolProvider implements AiToolProvider {
                                 + " paid last month, joiners missing salary or bank details, large net-pay changes,"
                                 + " and negative net pay.",
                         periodSchema,
-                        (ctx, args) -> checks(args)));
+                        (ctx, args) -> checks(args)),
+                new Tool(
+                        CHANGES,
+                        "Explains line by line what changed in a month's regular pay run compared with either the"
+                                + " previous compute (PREVIOUS_COMPUTE) or last month's paid run (LAST_PAID).",
+                        changesSchema,
+                        (ctx, args) -> changes(args)));
     }
 
     private static TransactionOperations readOnly(PlatformTransactionManager transactionManager) {
@@ -240,6 +267,56 @@ public class PayRunAiToolProvider implements AiToolProvider {
                 return AiToolResult.failure(SERVICE_FAILED);
             }
         }
+    }
+
+    // ---- payroll.pay_run_changes ----
+
+    private JsonNode changes(JsonNode args) {
+        if (!permissions.holds(VIEW_AMOUNTS)) {
+            throw new AccessDeniedException(NO_AMOUNT_PERMISSION);
+        }
+        YearMonth wanted = period(args);
+        Optional<PayRunResponse> found = wanted == null ? newestRegular() : regular(wanted);
+        if (found.isEmpty()) {
+            return message(wanted, NO_RUN);
+        }
+        PayRunResponse run = found.get();
+        PayRunComparisonService.CompareWith with = PayRunComparisonService.CompareWith.PREVIOUS_COMPUTE;
+        JsonNode withNode = args == null ? null : args.get("with");
+        if (withNode != null && !withNode.isNull() && "LAST_PAID".equalsIgnoreCase(withNode.asText())) {
+            with = PayRunComparisonService.CompareWith.LAST_PAID;
+        }
+        ObjectNode out = NODES.objectNode();
+        out.put("period", run.period());
+        out.put("with", with.name());
+        out.put("screenPath", SCREEN_PATH);
+        if (payRunComparison == null) {
+            out.put("message", "nothing to compare");
+            return out;
+        }
+        try {
+            PayRunComparisonResponse cmp = payRunComparison.compare(run.id(), with);
+            out.put("baselinePeriod", cmp.baselinePeriod());
+            out.put("netBefore", cmp.netBefore().toPlainString());
+            out.put("netNow", cmp.netNow().toPlainString());
+            out.put("totalCount", cmp.totalCount());
+            ArrayNode rows = out.putArray("rows");
+            for (PayRunComparisonResponse.Row r : cmp.rows()) {
+                ObjectNode node = rows.addObject();
+                if (r.employeeNumber() != null) {
+                    node.put("employeeNumber", r.employeeNumber());
+                }
+                node.put("employeeName", r.employeeName());
+                node.put("lineKind", r.lineKind());
+                node.put("lineName", r.lineName());
+                node.put("before", r.before().toPlainString());
+                node.put("now", r.now().toPlainString());
+                node.put("groupCount", r.groupCount());
+            }
+        } catch (PayRunNothingToCompareException ex) {
+            out.put("message", ex.getMessage());
+        }
+        return out;
     }
 
     // ---- payroll.pay_run_checks ----

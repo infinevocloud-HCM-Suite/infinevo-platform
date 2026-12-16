@@ -28,6 +28,7 @@ import { BankFileDrawer } from './BankFileDrawer.jsx';
 import { BankFileHistory } from './BankFileHistory.jsx';
 import { PfEcrDrawer } from './PfEcrDrawer.jsx';
 import { RunChecksCard } from './RunChecksCard.jsx';
+import { RunChangesDrawer } from './RunChangesDrawer.jsx';
 import {
   LockOutlined,
   PlayCircleOutlined,
@@ -129,6 +130,7 @@ export function RunPage() {
   const [refreshNotice, setRefreshNotice] = useState(null);
   const [changes, setChanges] = useState(null);
   const [checks, setChecks] = useState([]);
+  const [changesDrawerOpen, setChangesDrawerOpen] = useState(false);
   const [payModalOpen, setPayModalOpen] = useState(false);
   const [paidOn, setPaidOn] = useState(null);
   const [payNotice, setPayNotice] = useState(null);
@@ -517,6 +519,12 @@ export function RunPage() {
               Refresh
             </Button>
 
+            {['COMPUTED', 'APPROVED', 'PAID'].includes(status) && canViewAmounts && (
+              <Button id="btn-what-changed" onClick={() => setChangesDrawerOpen(true)}>
+                What changed?
+              </Button>
+            )}
+
             {isRegular && (
               <Button
                 id="btn-refresh-scheduled-earnings"
@@ -702,16 +710,23 @@ export function RunPage() {
                   </li>
                 ))}
               </ul>
-              {canExecute && (
-                <Button
-                  type="primary"
-                  size="small"
-                  loading={actionLoading}
-                  onClick={handleRefreshRun}
-                >
-                  Update this run
-                </Button>
-              )}
+              <Space>
+                {canExecute && (
+                  <Button
+                    type="primary"
+                    size="small"
+                    loading={actionLoading}
+                    onClick={handleRefreshRun}
+                  >
+                    Update this run
+                  </Button>
+                )}
+                {['COMPUTED', 'APPROVED', 'PAID'].includes(status) && canViewAmounts && (
+                  <Button size="small" onClick={() => setChangesDrawerOpen(true)}>
+                    What changed?
+                  </Button>
+                )}
+              </Space>
             </div>
           }
         />
@@ -903,6 +918,12 @@ export function RunPage() {
           onClose={() => setPfEcrDrawerOpen(false)}
         />
       )}
+
+      <RunChangesDrawer
+        open={changesDrawerOpen}
+        payrunId={id}
+        onClose={() => setChangesDrawerOpen(false)}
+      />
     </div>
   );
 }

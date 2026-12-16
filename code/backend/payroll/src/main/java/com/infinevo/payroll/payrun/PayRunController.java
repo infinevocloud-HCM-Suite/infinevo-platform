@@ -65,6 +65,12 @@ public class PayRunController {
     private final PermissionService permissionService;
     private final PayRunChangeService payRunChangeService;
     private final PayRunCheckService payRunCheckService;
+    private PayRunComparisonService payRunComparisonService;
+
+    @Autowired(required = false)
+    void setPayRunComparisonService(PayRunComparisonService payRunComparisonService) {
+        this.payRunComparisonService = payRunComparisonService;
+    }
 
     public PayRunController(PayRunService payRunService, BankFileService bankFileService) {
         this(payRunService, bankFileService, null, null, null);
@@ -225,6 +231,18 @@ public class PayRunController {
                 .body(PayRunApiResponse.accepted("Pay run computation queued", accepted));
     }
 
+    @GetMapping("/{id}/comparison")
+    @RequiresAction("payroll.run.read")
+    public ResponseEntity<PayRunApiResponse<PayRunComparisonResponse>> comparison(
+            @PathVariable("id") UUID id,
+            @RequestParam(name = "with", defaultValue = "PREVIOUS_COMPUTE") PayRunComparisonService.CompareWith with) {
+        if (payRunComparisonService == null) {
+            throw new PayRunNothingToCompareException("nothing to compare");
+        }
+        return ResponseEntity.ok(PayRunApiResponse.ok(
+                "Pay run comparison retrieved successfully", payRunComparisonService.compare(id, with)));
+    }
+
     @GetMapping("/{id}/checks")
     @RequiresAction("payroll.run.read")
     public ResponseEntity<PayRunApiResponse<PayRunChecksResponse>> checks(@PathVariable("id") UUID id) {
@@ -315,6 +333,11 @@ public class PayRunController {
 
     @ExceptionHandler(PayRunNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleNotFound(PayRunNotFoundException ex) {
+        return error(HttpStatus.NOT_FOUND, ApiError.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(PayRunNothingToCompareException.class)
+    public ResponseEntity<ApiErrorResponse> handleNothingToCompare(PayRunNothingToCompareException ex) {
         return error(HttpStatus.NOT_FOUND, ApiError.NOT_FOUND, ex.getMessage());
     }
 

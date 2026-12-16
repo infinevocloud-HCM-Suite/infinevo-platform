@@ -102,9 +102,16 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
      */
     private List<SettledExit> settledExits = List.of();
 
+    private PayRunLineSnapshotRepository snapshots;
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setSettledExits(List<SettledExit> settledExits) {
         this.settledExits = settledExits == null ? List.of() : List.copyOf(settledExits);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSnapshots(PayRunLineSnapshotRepository snapshots) {
+        this.snapshots = snapshots;
     }
 
     public PayRunComputationServiceImpl(
@@ -341,6 +348,26 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
     private void computeOne(
             PayRun run, EmployeePayRun row, EmployeeResponse employee, RunInputs inputs, int attempt, String actor) {
         requireCurrentAttempt(run.getId(), run.getTenantId(), attempt);
+        if (snapshots != null) {
+            List<EmployeePayRunLine> existing =
+                    lines.findByTenantIdAndEmployeePayrunIdOrderBySortOrderAsc(run.getTenantId(), row.getId());
+            if (!existing.isEmpty()) {
+                snapshots.deleteByTenantIdAndPayrunIdAndEmployeeId(run.getTenantId(), run.getId(), row.getEmployeeId());
+                int prevAttempt = Math.max(1, attempt - 1);
+                List<PayRunLineSnapshot> toSave = existing.stream()
+                        .map(l -> new PayRunLineSnapshot(
+                                run.getTenantId(),
+                                run.getId(),
+                                row.getEmployeeId(),
+                                prevAttempt,
+                                l.getLineKind(),
+                                l.getComponentCode(),
+                                l.getComponentName(),
+                                l.getAmount()))
+                        .toList();
+                snapshots.saveAll(toSave);
+            }
+        }
         // A row an earlier attempt computed, or failed on, starts clean.
         lines.deleteByTenantIdAndEmployeePayrunId(run.getTenantId(), row.getId());
         if (employee == null) {
