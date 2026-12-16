@@ -5,6 +5,8 @@ import com.infinevo.core.report.XlsxStreamingWriter;
 import com.infinevo.payroll.payrun.bankfile.BankFileInvalidStatusException;
 import com.infinevo.payroll.payrun.bankfile.BankFileResult;
 import com.infinevo.payroll.payrun.bankfile.BankFileService;
+import com.infinevo.payroll.payrun.check.PayRunCheckService;
+import com.infinevo.payroll.payrun.check.PayRunChecksResponse;
 import com.infinevo.payroll.payslip.PayRunPaymentRequest;
 import com.infinevo.payroll.schedule.NoPayScheduleException;
 import com.infinevo.shared.authz.PermissionService;
@@ -62,14 +64,23 @@ public class PayRunController {
     private final BankFileService bankFileService;
     private final PermissionService permissionService;
     private final PayRunChangeService payRunChangeService;
+    private final PayRunCheckService payRunCheckService;
 
     public PayRunController(PayRunService payRunService, BankFileService bankFileService) {
-        this(payRunService, bankFileService, null, null);
+        this(payRunService, bankFileService, null, null, null);
     }
 
     public PayRunController(
             PayRunService payRunService, BankFileService bankFileService, PermissionService permissionService) {
-        this(payRunService, bankFileService, permissionService, null);
+        this(payRunService, bankFileService, permissionService, null, null);
+    }
+
+    public PayRunController(
+            PayRunService payRunService,
+            BankFileService bankFileService,
+            PermissionService permissionService,
+            PayRunChangeService payRunChangeService) {
+        this(payRunService, bankFileService, permissionService, payRunChangeService, null);
     }
 
     @Autowired
@@ -77,11 +88,13 @@ public class PayRunController {
             PayRunService payRunService,
             BankFileService bankFileService,
             PermissionService permissionService,
-            @Autowired(required = false) PayRunChangeService payRunChangeService) {
+            @Autowired(required = false) PayRunChangeService payRunChangeService,
+            @Autowired(required = false) PayRunCheckService payRunCheckService) {
         this.payRunService = Objects.requireNonNull(payRunService, "payRunService must not be null");
         this.bankFileService = Objects.requireNonNull(bankFileService, "bankFileService must not be null");
         this.permissionService = permissionService;
         this.payRunChangeService = payRunChangeService;
+        this.payRunCheckService = payRunCheckService;
     }
 
     @PostMapping
@@ -210,6 +223,15 @@ public class PayRunController {
         ComputeAcceptedResponse accepted = payRunService.compute(id);
         return ResponseEntity.status(HttpStatus.ACCEPTED)
                 .body(PayRunApiResponse.accepted("Pay run computation queued", accepted));
+    }
+
+    @GetMapping("/{id}/checks")
+    @RequiresAction("payroll.run.read")
+    public ResponseEntity<PayRunApiResponse<PayRunChecksResponse>> checks(@PathVariable("id") UUID id) {
+        PayRunChecksResponse response = payRunCheckService != null
+                ? payRunCheckService.checks(id)
+                : new PayRunChecksResponse(id, null, List.of());
+        return ResponseEntity.ok(PayRunApiResponse.ok("Pay run checks retrieved successfully", response));
     }
 
     @GetMapping("/{id}/changes")

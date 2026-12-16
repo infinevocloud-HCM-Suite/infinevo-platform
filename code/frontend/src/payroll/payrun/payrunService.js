@@ -212,6 +212,14 @@ export const payrunService = {
   },
 
   /**
+   * List pre-compute and post-compute checks for a pay run (W-114.35).
+   */
+  async checks(id) {
+    const res = await apiClient.get(`${BASE_PATH}/${id}/checks`);
+    return unwrap(res);
+  },
+
+  /**
    * List what changed since the run was computed (or inclusion changes if never computed) (W-114.34).
    */
   async changes(id) {

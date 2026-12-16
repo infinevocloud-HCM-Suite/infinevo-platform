@@ -27,6 +27,7 @@ import { resolveBackTarget } from '@shared/ui/listView.js';
 import { BankFileDrawer } from './BankFileDrawer.jsx';
 import { BankFileHistory } from './BankFileHistory.jsx';
 import { PfEcrDrawer } from './PfEcrDrawer.jsx';
+import { RunChecksCard } from './RunChecksCard.jsx';
 import {
   LockOutlined,
   PlayCircleOutlined,
@@ -127,6 +128,7 @@ export function RunPage() {
   const [actionError, setActionError] = useState(null);
   const [refreshNotice, setRefreshNotice] = useState(null);
   const [changes, setChanges] = useState(null);
+  const [checks, setChecks] = useState([]);
   const [payModalOpen, setPayModalOpen] = useState(false);
   const [paidOn, setPaidOn] = useState(null);
   const [payNotice, setPayNotice] = useState(null);
@@ -157,9 +159,20 @@ export function RunPage() {
     }
   }, [id, dispatch]);
 
+  const fetchChecks = useCallback(async () => {
+    if (!id) return;
+    try {
+      const data = await payrunService.checks(id);
+      setChecks(data?.checks || []);
+    } catch {
+      setChecks([]);
+    }
+  }, [id]);
+
   useEffect(() => {
     fetchRun();
-  }, [fetchRun]);
+    fetchChecks();
+  }, [fetchRun, fetchChecks]);
 
   useEffect(() => {
     const st = run?.status;
@@ -862,7 +875,16 @@ export function RunPage() {
 
       {canDownloadBankFile && <BankFileHistory payrunId={id} refreshKey={bankFilesMade} />}
 
-      <RunEmployees payrunId={id} canViewAmounts={canViewAmounts} />
+      <RunChecksCard
+        checks={checks}
+        onOpenLines={() => {
+          document.getElementById('run-employees-section')?.scrollIntoView({ behavior: 'smooth' });
+        }}
+      />
+
+      <div id="run-employees-section">
+        <RunEmployees payrunId={id} canViewAmounts={canViewAmounts} />
+      </div>
 
       {canDownloadBankFile && (
         <BankFileDrawer

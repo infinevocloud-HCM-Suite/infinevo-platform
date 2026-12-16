@@ -10,7 +10,8 @@ Who can do this: the payroll officer, or anyone whose role lets them see pay run
 
 Open Payroll, then Payroll runs, and open the run. Its status should be COMPUTED.
 
-1. If it shows Computation failed, read the reason, fix it and click Compute again.
+1. Look at the **Check before you run** card above the employee table. It highlights pending claims, claims paid in a later month, leavers without a settlement, salary revisions dated after the month, employees paid last month who are now skipped, joiners missing salary or bank details, large net-pay changes, and negative net pay. When everything is clear, it shows **Nothing to check**.
+2. If it shows Computation failed, read the reason, fix it and click Compute again.
 2. If a yellow box says things changed since this run was computed (new joiners, settlement holds, salary revisions, or pay entries), click **Update this run** to bring them all in and recompute—you do not need to cancel. Note that TDS setting changes are not listed in the box, though recomputing still applies them. Approve is refused while new pay inputs are waiting.
 3. Check Period, Pay Date, Included Employees and Skipped Employees. Is everyone you expect to pay included?
 4. Check Total Gross, Total Deductions and Total Net Pay against last month. Ask why if one moved a lot.

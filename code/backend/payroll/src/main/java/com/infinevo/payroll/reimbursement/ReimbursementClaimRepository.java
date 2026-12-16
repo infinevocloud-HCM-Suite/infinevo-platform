@@ -1,5 +1,6 @@
 package com.infinevo.payroll.reimbursement;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,4 +24,10 @@ public interface ReimbursementClaimRepository
     Optional<ReimbursementClaim> findByTenantIdAndApprovalInstanceId(UUID tenantId, UUID approvalInstanceId);
 
     Page<ReimbursementClaim> findAll(Specification<ReimbursementClaim> spec, Pageable pageable);
+
+    List<ReimbursementClaim> findByTenantIdAndStatusAndCreatedAtLessThanEqual(
+            UUID tenantId, ClaimStatus status, Instant createdAtEnd);
+
+    List<ReimbursementClaim> findByTenantIdAndStatusAndPostedPeriodGreaterThan(
+            UUID tenantId, ClaimStatus status, String period);
 }

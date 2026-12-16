@@ -20,6 +20,10 @@ import com.infinevo.payroll.payrun.PayRunResponse;
 import com.infinevo.payroll.payrun.PayRunService;
 import com.infinevo.payroll.payrun.PayRunStatus;
 import com.infinevo.payroll.payrun.PayRunType;
+import com.infinevo.payroll.payrun.check.PayRunCheck;
+import com.infinevo.payroll.payrun.check.PayRunCheckItem;
+import com.infinevo.payroll.payrun.check.PayRunCheckService;
+import com.infinevo.payroll.payrun.check.PayRunChecksResponse;
 import com.infinevo.shared.authz.PermissionService;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
@@ -60,6 +64,7 @@ public class PayRunAiToolProvider implements AiToolProvider {
 
     static final String SUMMARY = "payroll.payrun_summary";
     static final String NEXT_STEP = "payroll.payrun_next_step";
+    static final String CHECKS = "payroll.pay_run_checks";
     static final String RUN_READ = "payroll.run.read";
     static final String VIEW_AMOUNTS = "payroll.run.view_amounts";
     static final String SCREEN_PATH = "/payroll/runs";
@@ -101,10 +106,16 @@ public class PayRunAiToolProvider implements AiToolProvider {
     private final TransactionOperations readOnlyTx;
     private final List<AiTool> tools;
     private PayRunChangeService payRunChanges;
+    private PayRunCheckService payRunChecks;
 
     @Autowired(required = false)
     void setPayRunChanges(PayRunChangeService payRunChanges) {
         this.payRunChanges = payRunChanges;
+    }
+
+    @Autowired(required = false)
+    void setPayRunChecks(PayRunCheckService payRunChecks) {
+        this.payRunChecks = payRunChecks;
     }
 
     @Autowired
@@ -148,7 +159,16 @@ public class PayRunAiToolProvider implements AiToolProvider {
                                 + " month is given), whether the signed-in user may do it, and the screen. The"
                                 + " helper never takes the step itself.",
                         periodSchema,
-                        (ctx, args) -> nextStep(args)));
+                        (ctx, args) -> nextStep(args)),
+                new Tool(
+                        CHECKS,
+                        "Lists what to check before computing or approving a month's regular pay run (the newest"
+                                + " when no month is given): pending claims, claims pushed to a later month, leavers"
+                                + " without a settlement, salary revisions dated after the month, skipped employees"
+                                + " paid last month, joiners missing salary or bank details, large net-pay changes,"
+                                + " and negative net pay.",
+                        periodSchema,
+                        (ctx, args) -> checks(args)));
     }
 
     private static TransactionOperations readOnly(PlatformTransactionManager transactionManager) {
@@ -220,6 +240,45 @@ public class PayRunAiToolProvider implements AiToolProvider {
                 return AiToolResult.failure(SERVICE_FAILED);
             }
         }
+    }
+
+    // ---- payroll.pay_run_checks ----
+
+    private JsonNode checks(JsonNode args) {
+        YearMonth wanted = period(args);
+        Optional<PayRunResponse> found = wanted == null ? newestRegular() : regular(wanted);
+        if (found.isEmpty()) {
+            return message(wanted, NO_RUN);
+        }
+        PayRunResponse run = found.get();
+        ObjectNode out = NODES.objectNode();
+        out.put("period", run.period());
+        out.put("status", run.status().name());
+        out.put("screenPath", SCREEN_PATH);
+        ArrayNode arr = out.putArray("checks");
+        if (payRunChecks != null) {
+            PayRunChecksResponse res = payRunChecks.checks(run.id());
+            for (PayRunCheck check : res.checks()) {
+                ObjectNode node = arr.addObject();
+                node.put("code", check.code());
+                node.put("when", check.when());
+                node.put("count", check.count());
+                if (check.amount() != null) {
+                    node.put("amount", check.amount().toAmount().toPlainString());
+                }
+                node.put("link", check.link());
+                ArrayNode items = node.putArray("items");
+                for (PayRunCheckItem item : check.items()) {
+                    ObjectNode iNode = items.addObject();
+                    iNode.put("employeeNumber", item.employeeNumber());
+                    iNode.put("employeeName", item.employeeName());
+                    if (item.detail() != null) {
+                        iNode.put("detail", item.detail());
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     // ---- payroll.payrun_summary ----

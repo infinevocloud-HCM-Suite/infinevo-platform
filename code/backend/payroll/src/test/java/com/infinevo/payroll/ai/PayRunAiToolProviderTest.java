@@ -87,7 +87,9 @@ class PayRunAiToolProviderTest {
     @Test
     @DisplayName("both tools need payroll.run.read and no employee record")
     void declaration() {
-        assertThat(tools.keySet()).containsExactlyInAnyOrder("payroll.payrun_summary", "payroll.payrun_next_step");
+        assertThat(tools.keySet())
+                .containsExactlyInAnyOrder(
+                        "payroll.payrun_summary", "payroll.payrun_next_step", "payroll.pay_run_checks");
         for (AiTool t : tools.values()) {
             assertThat(t.requiredAction()).isEqualTo("payroll.run.read");
             assertThat(t.needsEmployee()).isFalse();
