@@ -111,6 +111,14 @@ public interface PayRunRepository extends JpaRepository<PayRun, UUID> {
     Optional<PayRun> findFirstByTenantIdAndRunTypeAndStatusNotOrderByPeriodAsc(
             UUID tenantId, PayRunType runType, PayRunStatus status);
 
+    /** W-114.32: the active (non-cancelled) run of a type for a period. */
+    Optional<PayRun> findFirstByTenantIdAndPeriodAndRunTypeAndStatusNot(
+            UUID tenantId, String period, PayRunType runType, PayRunStatus status);
+
+    /** W-114.32: the latest regular run in any of the given statuses (e.g. APPROVED or PAID). */
+    Optional<PayRun> findFirstByTenantIdAndRunTypeAndStatusInOrderByPeriodDesc(
+            UUID tenantId, PayRunType runType, Collection<PayRunStatus> statuses);
+
     /**
      * Distinct regular periods with PAID status in the given period range (W-36.4 §4). Form 16 adds
      * the tenant's imported periods to these before deciding {@code final} (W-38.2 §3).

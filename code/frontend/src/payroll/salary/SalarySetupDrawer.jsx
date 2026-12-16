@@ -539,14 +539,14 @@ export function SalarySetupDrawer({
         result = await salaryService.create(employeeId, payload);
       }
       setSubmitting(false);
-      await successMsg(
-        'Success',
+      const baseSuccess =
         mode === 'revise'
           ? 'Salary revision created'
           : mode === 'edit'
             ? 'Salary version updated'
-            : 'Salary structure created'
-      );
+            : 'Salary structure created';
+      const successBody = payRunImpact?.message ? `${baseSuccess}. ${payRunImpact.message}` : baseSuccess;
+      await successMsg('Success', successBody);
       if (onSuccess) onSuccess(result);
       onClose();
     } catch (err) {
@@ -560,6 +560,7 @@ export function SalarySetupDrawer({
   const balancingMonthly =
     preview?.earnings?.find((e) => e.componentId === balancingId)?.monthlyAmount ?? null;
   const variableMonths = preview?.variableMonths || [];
+  const payRunImpact = preview?.pay_run_impact || null;
   const esiWarning = esiCeilingWarning(preview?.grossMonthly, esiTicked, companyEsi?.wage_ceiling);
   const saveBlocked = previewPending || previewLoading || Boolean(previewError) || profileState !== 'loaded';
 
@@ -1214,6 +1215,26 @@ export function SalarySetupDrawer({
               >
                 <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
               </Form.Item>
+              {payRunImpact?.message && (
+                <div style={{ marginTop: -12, marginBottom: 12 }}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    {payRunImpact.message}
+                  </Text>
+                  {payRunImpact.earlier_open_period && (
+                    <Button
+                      type="link"
+                      size="small"
+                      style={{ padding: '0 4px', height: 'auto', fontSize: 12 }}
+                      onClick={() => {
+                        form.setFieldValue('effectiveFrom', dayjs(`${payRunImpact.earlier_open_period}-01`));
+                        schedulePreview();
+                      }}
+                    >
+                      {`Use ${dayjs(`${payRunImpact.earlier_open_period}-01`).format('D MMM YYYY')}`}
+                    </Button>
+                  )}
+                </div>
+              )}
             </Col>
           </Row>
           <Form.Item name="notes" label="Notes" style={{ marginBottom: 0 }}>
