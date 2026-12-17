@@ -36,7 +36,7 @@ signs each role in once, dismisses the first-sign-in Welcome page, and saves the
 | `hr` | `hr.globex` | Globex | `/hrms/dashboard` |
 | `payroll-officer` | `payroll.globex` | Globex | `/payroll/dashboard` |
 | `finance` | `finance.globex` | Globex | `/payroll/dashboard` |
-| `tenant-admin` | `admin.globex` | Globex | `/setup` while setup is unfinished, else `/payroll/dashboard` |
+| `tenant-admin` | `admin.globex` | Globex | `/setup` while setup is unfinished, else `/hrms/dashboard` (no payroll permission since W-128.3) |
 | `platform-admin` | `staff.infinevo` | platform | `/admin` |
 
 `admin.acme` and `employee.acme` (Acme, Payroll only) are listed in `fixtures/roles.js` but not

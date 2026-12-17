@@ -2,12 +2,12 @@
 id: tds-settings
 title: Set up TDS and the company's deductor details
 summary: Choose whether pay runs deduct TDS, and enter the TAN, PAN and signatory used for Form 16 and the TDS return.
-roles: payroll-officer, tenant-admin
+roles: payroll-officer
 screen: /payroll/settings
 route: /payroll/settings/tds
 keywords: salary tds, tds settings, deduct tds, turn off tds, tds deductor, tan, company pan, tds circle, signatory, person responsible, deductor type
 ---
-Who can do this: the payroll officer or the tenant admin, or anyone whose role lets them manage payroll settings.
+Who can do this: the payroll officer, or anyone whose role lets them manage payroll settings.
 
 Salary TDS has no rates to set: each employee's tax is worked out from the tax slabs and their tax declaration. TDS rates for consultants and contractors are on the same TDS tab, under Consultant rates.
 

@@ -621,6 +621,10 @@ public class RoleServiceImpl implements RoleService {
      * Escalation guard (W-126.1): when an authenticated caller edits/creates/clones a role, every
      * granted action must already be held by the caller (unless they hold {@code tenant-admin}, or are
      * running a bootstrap impersonation session).
+     *
+     * <p>Since W-128.3 a tenant admin holds no money action himself ({@code reference.action.is_money},
+     * V318), so the bypass is no longer "he holds everything anyway": it is the IT admin's right to manage
+     * every role, money roles included. That is on purpose. What he grants is the logged step (W-128.1).
      */
     private void requireCallerHoldsActions(UUID tenantId, Set<String> wanted) {
         if (wanted.isEmpty()) {

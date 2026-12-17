@@ -2,12 +2,12 @@
 id: bank-file-templates
 title: Make a bank file template
 summary: Lay out the salary file your bank's bulk upload asks for: name, CSV or Excel, heading row and columns.
-roles: payroll-officer, tenant-admin
+roles: payroll-officer
 screen: /payroll/settings
 route: /payroll/settings/bank-files
 keywords: bank file template, bank template, bulk upload, salary upload, neft file, bank format, bank columns, hdfc, icici, sbi
 ---
-Who can do this: the payroll officer or the tenant admin, or anyone whose role lets them manage payroll settings. Others see the list but no buttons.
+Who can do this: the payroll officer, or anyone whose role lets them manage payroll settings. Others see the list but no buttons.
 
 1. Open Payroll, then Payroll settings, and choose Bank files.
 2. The list shows each template with its File (CSV or Excel) and number of Columns. The Built-in template cannot be changed; click Copy to start from it.
