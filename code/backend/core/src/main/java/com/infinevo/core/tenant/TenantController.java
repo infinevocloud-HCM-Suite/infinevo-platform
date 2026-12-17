@@ -1,5 +1,6 @@
 package com.infinevo.core.tenant;
 
+import com.infinevo.core.authz.RoleService;
 import com.infinevo.core.template.TemplateApplyResponse;
 import com.infinevo.shared.authz.RequiresAction;
 import com.infinevo.shared.error.ApiError;
@@ -41,15 +42,18 @@ public class TenantController {
     private final TenantService tenantService;
     private final TenantQueryService tenantQueryService;
     private final TenantProfileService tenantProfileService;
+    private final TenantAdminService tenantAdminService;
 
     public TenantController(
             TenantService tenantService,
             TenantQueryService tenantQueryService,
-            TenantProfileService tenantProfileService) {
+            TenantProfileService tenantProfileService,
+            TenantAdminService tenantAdminService) {
         this.tenantService = Objects.requireNonNull(tenantService, "tenantService must not be null");
         this.tenantQueryService = Objects.requireNonNull(tenantQueryService, "tenantQueryService must not be null");
         this.tenantProfileService =
                 Objects.requireNonNull(tenantProfileService, "tenantProfileService must not be null");
+        this.tenantAdminService = Objects.requireNonNull(tenantAdminService, "tenantAdminService must not be null");
     }
 
     /** The bound tenant's name, tagline and logo (W-73.1). */
@@ -121,6 +125,26 @@ public class TenantController {
         return ResponseEntity.ok(tenantQueryService.getOverview(id));
     }
 
+    /** A company's users, each marked whether they hold {@code tenant-admin} (W-128). {@code 404} for an unknown tenant. */
+    @GetMapping("/{id}/users")
+    @RequiresAction("core.tenant.provision")
+    public ResponseEntity<List<TenantUserResponse>> listUsers(@PathVariable("id") UUID id) {
+        return ResponseEntity.ok(tenantAdminService.listUsers(id));
+    }
+
+    /**
+     * Makes someone the company's tenant admin (W-128): an existing user ({@code user_account_id}, optionally
+     * removing {@code remove_user_account_id}), or a new {@code email} invited. Answers the company's users after
+     * the change. {@code 400} for a bad body or the platform tenant, {@code 404} for an unknown tenant or a user of
+     * another company, {@code 409} when the admin rules refuse it.
+     */
+    @PostMapping("/{id}/admins")
+    @RequiresAction("core.tenant.provision")
+    public ResponseEntity<List<TenantUserResponse>> changeAdmin(
+            @PathVariable("id") UUID id, @RequestBody TenantAdminChangeRequest request) {
+        return ResponseEntity.ok(tenantAdminService.changeAdmin(id, request, currentActorUserId()));
+    }
+
     /**
      * How the customer's users rated the AI helper answers (W-114.25): counts only - no message, user or text.
      * Platform tenant only, checked by the service; {@code 404} for an unknown tenant.
@@ -151,6 +175,20 @@ public class TenantController {
     public ResponseEntity<ApiErrorResponse> handleTenantNotFound(TenantNotFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(ApiErrorResponse.of(ApiError.TENANT_NOT_FOUND, e.getMessage(), traceId()));
+    }
+
+    /** A user of another company, or none (W-128). */
+    @ExceptionHandler(RoleService.NotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleUserNotFound(RoleService.NotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiErrorResponse.of(ApiError.NOT_FOUND, e.getMessage(), traceId()));
+    }
+
+    /** The tenant-admin rules refused the change (W-128): not active, already admin, last active admin. */
+    @ExceptionHandler(RoleService.AdminGuardException.class)
+    public ResponseEntity<ApiErrorResponse> handleAdminGuard(RoleService.AdminGuardException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiErrorResponse.of(ApiError.CONFLICT, e.getMessage(), traceId()));
     }
 
     @ExceptionHandler(AdminInvitationNotWaitingException.class)

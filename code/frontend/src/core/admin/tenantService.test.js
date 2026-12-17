@@ -83,6 +83,21 @@ describe('tenantService', () => {
     });
   });
 
+  it('listUsers GETs /v1/tenants/{id}/users without the impersonation header (W-128)', async () => {
+    const users = [{ user_account_id: 'u-1', email: 'a@b.c', tenant_admin: true }];
+    apiClient.get.mockResolvedValueOnce({ data: users });
+    expect(await tenantService.listUsers('t-1')).toEqual(users);
+    expect(apiClient.get).toHaveBeenCalledWith('/v1/tenants/t-1/users', { skipImpersonation: true });
+  });
+
+  it('changeAdmin POSTs the body to /v1/tenants/{id}/admins and returns the users (W-128)', async () => {
+    const users = [{ user_account_id: 'u-2', email: 'new@b.c', tenant_admin: true }];
+    apiClient.post.mockResolvedValueOnce({ data: users });
+    const body = { user_account_id: 'u-2', remove_user_account_id: 'u-1' };
+    expect(await tenantService.changeAdmin('t-1', body)).toEqual(users);
+    expect(apiClient.post).toHaveBeenCalledWith('/v1/tenants/t-1/admins', body, { skipImpersonation: true });
+  });
+
   it('setStatus PUTs { status } without the impersonation header', async () => {
     apiClient.put.mockResolvedValueOnce({ data: { status: 'SUSPENDED' } });
     await tenantService.setStatus('t-1', 'SUSPENDED');

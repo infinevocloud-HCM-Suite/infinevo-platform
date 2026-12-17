@@ -2,6 +2,7 @@ package com.infinevo.core.tenant;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -84,6 +85,22 @@ class TenantListGuardIT extends AbstractIntegrationTest {
         mvc.perform(as(acmeTenant, provisionerSub, get("/api/v1/tenants/" + acmeTenant)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    @DisplayName("W-128: listing a company's users and changing its admin are 403 without core.tenant.provision,"
+            + " and 403 for a customer user who holds it")
+    void adminEndpoints_forbiddenWithoutPlatformProvision() throws Exception {
+        String body = "{\"email\":\"someone@acme.guard.test\"}";
+        for (UUID sub : new UUID[] {adminSub, provisionerSub}) {
+            mvc.perform(as(acmeTenant, sub, get("/api/v1/tenants/" + acmeTenant + "/users")))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+            mvc.perform(as(acmeTenant, sub, post("/api/v1/tenants/" + acmeTenant + "/admins"))
+                            .content(body))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        }
     }
 
     private MockHttpServletRequestBuilder as(UUID tenantId, UUID sub, MockHttpServletRequestBuilder request) {

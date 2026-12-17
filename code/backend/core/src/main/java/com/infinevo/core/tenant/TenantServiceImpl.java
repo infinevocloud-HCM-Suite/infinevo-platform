@@ -1,14 +1,11 @@
 package com.infinevo.core.tenant;
 
 import com.infinevo.core.invitation.InvitationService;
-import com.infinevo.core.invitation.UserInvitationRequest;
-import com.infinevo.core.invitation.UserInvitationResponse;
 import com.infinevo.core.setup.SetupChecklistService;
 import com.infinevo.core.template.TemplateApplyResponse;
 import com.infinevo.core.template.TenantTemplateService;
 import com.infinevo.shared.entitlement.PlatformModule;
 import com.infinevo.shared.tenant.PlatformTenant;
-import com.infinevo.shared.tenant.TenantContext;
 import java.sql.Array;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -24,7 +21,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,9 +45,10 @@ public class TenantServiceImpl implements TenantService {
     private static final short DEFAULT_LEAVE_YEAR_START_MONTH = 4;
 
     /** The system role {@code core.seed_system_roles} gives every tenant its administrators through. */
-    static final String TENANT_ADMIN_ROLE = "tenant-admin";
+    static final String TENANT_ADMIN_ROLE = TenantScope.TENANT_ADMIN_ROLE;
 
     private final JdbcTemplate jdbcTemplate;
+    private final TenantScope scope;
     private final SetupChecklistService setupChecklistService;
     private final Supplier<InvitationService> invitationService;
     private final PlatformTenant platformTenant;
@@ -83,6 +80,7 @@ public class TenantServiceImpl implements TenantService {
             ObjectProvider<TenantTemplateService> templateServiceProvider) {
         this.templateService = templateServiceProvider != null ? templateServiceProvider::getIfAvailable : () -> null;
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");
+        this.scope = new TenantScope(this.jdbcTemplate);
         this.setupChecklistService =
                 setupChecklistServiceProvider != null ? setupChecklistServiceProvider.getIfAvailable() : null;
         this.invitationService =
@@ -100,6 +98,7 @@ public class TenantServiceImpl implements TenantService {
             SetupChecklistService setupChecklistService,
             InvitationService invitationService) {
         this.jdbcTemplate = Objects.requireNonNull(jdbcTemplate, "jdbcTemplate must not be null");
+        this.scope = new TenantScope(this.jdbcTemplate);
         this.setupChecklistService = setupChecklistService;
         this.invitationService = () -> invitationService;
         this.platformTenant = new PlatformTenant();
@@ -212,7 +211,7 @@ public class TenantServiceImpl implements TenantService {
         UUID adminInvitationId = null;
         TenantTemplateService templates = templateService.get();
         if (setupChecklistService != null || adminEmail != null || templates != null) {
-            adminInvitationId = runAsTenant(tenantId, () -> {
+            adminInvitationId = scope.runAsTenant(tenantId, () -> {
                 // W-73.9: the country's defaults, before the checklist reads them and the admin is invited.
                 if (templates != null) {
                     templates.apply(tenantId, finalCountryCode);
@@ -220,7 +219,9 @@ public class TenantServiceImpl implements TenantService {
                 if (setupChecklistService != null) {
                     setupChecklistService.assemble(tenantId);
                 }
-                return adminEmail != null ? inviteAdministrator(invitations, tenantId, adminEmail, actorUserId) : null;
+                return adminEmail != null
+                        ? scope.inviteAdministrator(invitations, tenantId, adminEmail, actorUserId)
+                        : null;
             });
         }
 
@@ -262,7 +263,7 @@ public class TenantServiceImpl implements TenantService {
         }
 
         WaitingAdminInvitation invitation = waiting.get(0);
-        UUID sent = runAsTenant(tenantId, () -> {
+        UUID sent = scope.runAsTenant(tenantId, () -> {
             if (WaitingAdminInvitation.PENDING.equals(invitation.status())) {
                 // The W-24.2 resend: a new token and expiry, the old row revoked and superseded.
                 return invitations
@@ -271,7 +272,7 @@ public class TenantServiceImpl implements TenantService {
             }
             // The resend refuses an expired invitation (InvitationServiceImpl#resendUserInvitation), so an
             // expired one is replaced by a fresh tenant-admin invitation to the same address.
-            return inviteAdministrator(invitations, tenantId, invitation.email(), actorUserId);
+            return scope.inviteAdministrator(invitations, tenantId, invitation.email(), actorUserId);
         });
         log.info(
                 "Resent the administrator invitation of tenant {} ({} invitation {} -> {})",
@@ -302,56 +303,6 @@ public class TenantServiceImpl implements TenantService {
             throw new TenantNotFoundException(tenantId);
         }
         String countryCode = country.get(0) == null ? null : country.get(0).trim();
-        return runAsTenant(tenantId, () -> templates.apply(tenantId, countryCode));
-    }
-
-    // The checklist rows and the administrator invitation belong to the new tenant, but the open
-    // transaction's connection is bound to the provisioner's tenant by the first statement above,
-    // and row-level security on core.tenant_setup_step, core.user_invitation,
-    // core.user_invitation_role and core.notification refuses a row for any other tenant. Rebind
-    // the thread and the transaction to the new tenant. The thread binding is restored on the way
-    // out; the connection binding is not, and must not be: JPA writes its inserts at flush, which
-    // may be the commit, and they must reach the database under the new tenant. Nothing else runs
-    // in this transaction afterwards.
-    private <T> T runAsTenant(UUID tenantId, Supplier<T> work) {
-        UUID previousTenant = TenantContext.current().orElse(null);
-        try {
-            TenantContext.set(tenantId);
-            jdbcTemplate.execute((ConnectionCallback<Void>) conn -> {
-                TenantContext.setForConnection(conn);
-                return null;
-            });
-            return work.get();
-        } finally {
-            if (previousTenant != null) {
-                TenantContext.set(previousTenant);
-            } else {
-                TenantContext.clear();
-            }
-        }
-    }
-
-    /**
-     * Invites {@code email} as the administrator of {@code tenantId}, with the tenant's {@code tenant-admin}
-     * role, through the same service and email as {@code POST /api/v1/user-invitations} (W-24.2). Runs with
-     * the new tenant bound.
-     *
-     * @return the invitation's id
-     */
-    private UUID inviteAdministrator(InvitationService invitations, UUID tenantId, String email, UUID actorUserId) {
-        // The role is seeded by the core.tenant insert trigger (V022 tenant_seed_system_roles).
-        List<UUID> roleIds = jdbcTemplate.query(
-                "SELECT id FROM core.role WHERE tenant_id = ? AND code = ?",
-                (rs, rowNum) -> rs.getObject("id", UUID.class),
-                tenantId,
-                TENANT_ADMIN_ROLE);
-        if (roleIds.isEmpty()) {
-            throw new IllegalStateException("Tenant " + tenantId + " has no " + TENANT_ADMIN_ROLE + " role");
-        }
-        UserInvitationResponse invitation =
-                invitations.createUserInvitation(new UserInvitationRequest(email, Set.of(roleIds.get(0))), actorUserId);
-        // The id only: the address is personal data.
-        log.info("Invited the administrator of tenant {} (user invitation {})", tenantId, invitation.id());
-        return invitation.id();
+        return scope.runAsTenant(tenantId, () -> templates.apply(tenantId, countryCode));
     }
 }

@@ -15,8 +15,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.infinevo.core.authz.RoleService;
 import com.infinevo.core.template.TemplateApplyResponse;
+import com.infinevo.shared.authz.RequiresAction;
 import com.infinevo.shared.entitlement.PlatformModule;
+import java.lang.reflect.Method;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -39,6 +42,7 @@ class TenantControllerTest {
     private TenantService tenantService;
     private TenantQueryService tenantQueryService;
     private TenantProfileService tenantProfileService;
+    private TenantAdminService tenantAdminService;
     private ObjectMapper objectMapper;
 
     private static final UUID TENANT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
@@ -49,8 +53,10 @@ class TenantControllerTest {
         tenantService = mock(TenantService.class);
         tenantQueryService = mock(TenantQueryService.class);
         tenantProfileService = mock(TenantProfileService.class);
+        tenantAdminService = mock(TenantAdminService.class);
 
-        TenantController controller = new TenantController(tenantService, tenantQueryService, tenantProfileService);
+        TenantController controller =
+                new TenantController(tenantService, tenantQueryService, tenantProfileService, tenantAdminService);
 
         objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
 
@@ -259,5 +265,130 @@ class TenantControllerTest {
         UUID unknown = UUID.randomUUID();
         when(tenantService.applyCountryTemplate(unknown)).thenThrow(new TenantNotFoundException(unknown));
         mvc.perform(post("/api/v1/tenants/" + unknown + "/apply-template")).andExpect(status().isNotFound());
+    }
+
+    // ── W-128: the company's users and changing its tenant admin
+
+    @Test
+    @DisplayName("W-128: both endpoints need core.tenant.provision (the guard answers 403 without it)")
+    void adminEndpoints_requireProvision() throws Exception {
+        Method list = TenantController.class.getMethod("listUsers", UUID.class);
+        Method change = TenantController.class.getMethod("changeAdmin", UUID.class, TenantAdminChangeRequest.class);
+        assertThat(list.getAnnotation(RequiresAction.class).value()).isEqualTo("core.tenant.provision");
+        assertThat(change.getAnnotation(RequiresAction.class).value()).isEqualTo("core.tenant.provision");
+    }
+
+    @Test
+    @DisplayName("W-128: GET /{id}/users answers the users in snake_case")
+    void listUsers_returns200() throws Exception {
+        UUID user = UUID.randomUUID();
+        when(tenantAdminService.listUsers(TENANT_ID))
+                .thenReturn(List.of(new TenantUserResponse(user, "a@acme.test", "Asha", "Rao", "ACTIVE", true)));
+
+        mvc.perform(get("/api/v1/tenants/{id}/users", TENANT_ID).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].user_account_id").value(user.toString()))
+                .andExpect(jsonPath("$[0].email").value("a@acme.test"))
+                .andExpect(jsonPath("$[0].first_name").value("Asha"))
+                .andExpect(jsonPath("$[0].last_name").value("Rao"))
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$[0].tenant_admin").value(true));
+    }
+
+    @Test
+    @DisplayName("W-128: POST /{id}/admins passes the snake_case body and answers the users")
+    void changeAdmin_returns200() throws Exception {
+        UUID user = UUID.randomUUID();
+        UUID old = UUID.randomUUID();
+        when(tenantAdminService.changeAdmin(eq(TENANT_ID), any(), any()))
+                .thenReturn(List.of(new TenantUserResponse(user, "a@acme.test", null, null, "ACTIVE", true)));
+
+        mvc.perform(post("/api/v1/tenants/{id}/admins", TENANT_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"user_account_id\":\"" + user + "\",\"remove_user_account_id\":\"" + old + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].tenant_admin").value(true));
+
+        ArgumentCaptor<TenantAdminChangeRequest> sent = ArgumentCaptor.forClass(TenantAdminChangeRequest.class);
+        verify(tenantAdminService).changeAdmin(eq(TENANT_ID), sent.capture(), any());
+        assertThat(sent.getValue().userAccountId()).isEqualTo(user);
+        assertThat(sent.getValue().removeUserAccountId()).isEqualTo(old);
+        assertThat(sent.getValue().email()).isNull();
+    }
+
+    @Test
+    @DisplayName("W-128: POST /{id}/admins maps not found 404, admin rules and conflicts 409, a bad body 400")
+    void changeAdmin_errorMapping() throws Exception {
+        String body = "{\"email\":\"x@acme.test\"}";
+
+        when(tenantAdminService.changeAdmin(eq(TENANT_ID), any(), any()))
+                .thenThrow(new RoleService.NotFoundException("No user in this tenant"));
+        mvc.perform(post("/api/v1/tenants/{id}/admins", TENANT_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+
+        UUID guarded = UUID.randomUUID();
+        when(tenantAdminService.changeAdmin(eq(guarded), any(), any()))
+                .thenThrow(new RoleService.AdminGuardException("already a tenant administrator"));
+        mvc.perform(post("/api/v1/tenants/{id}/admins", guarded)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"))
+                .andExpect(jsonPath("$.message").value("already a tenant administrator"));
+
+        UUID existing = UUID.randomUUID();
+        when(tenantAdminService.changeAdmin(eq(existing), any(), any()))
+                .thenThrow(new IllegalStateException("x@acme.test is already a user. Use an existing user."));
+        mvc.perform(post("/api/v1/tenants/{id}/admins", existing)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"));
+
+        UUID unknown = UUID.randomUUID();
+        when(tenantAdminService.changeAdmin(eq(unknown), any(), any())).thenThrow(new TenantNotFoundException(unknown));
+        mvc.perform(post("/api/v1/tenants/{id}/admins", unknown)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TENANT_NOT_FOUND"));
+
+        UUID bad = UUID.randomUUID();
+        when(tenantAdminService.changeAdmin(eq(bad), any(), any()))
+                .thenThrow(new IllegalArgumentException("Send either user_account_id or email"));
+        mvc.perform(post("/api/v1/tenants/{id}/admins", bad)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        mvc.perform(post("/api/v1/tenants/{id}/admins", TENANT_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{not json"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("W-128: the request body names exactly one way")
+    void changeRequest_validation() {
+        UUID user = UUID.randomUUID();
+        assertThat(new TenantAdminChangeRequest(user, null, null).validate()).isNull();
+        assertThat(new TenantAdminChangeRequest(null, null, " New@Acme.Test ").validate())
+                .isEqualTo("new@acme.test");
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> new TenantAdminChangeRequest(null, null, null).validate())
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> new TenantAdminChangeRequest(user, null, "a@acme.test").validate())
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> new TenantAdminChangeRequest(null, user, "a@acme.test").validate())
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> new TenantAdminChangeRequest(null, null, "not-an-email").validate())
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

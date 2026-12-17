@@ -13,6 +13,7 @@ import { tenantService } from './tenantService.js';
 import { impersonationService } from './impersonationService.js';
 import { started } from './impersonationSlice.js';
 import { AuditTab, AUDIT_HINT } from './AuditTab.jsx';
+import { TenantAdminsCard } from './TenantAdminsCard.jsx';
 import {
   isPlatformTenant, MODULES, STATUSES, STATUS_COLORS, PLANS, PLAN_LABELS, SUPPORT_PLANS,
   SUPPORT_PLAN_LABELS, employeesText,
@@ -32,7 +33,7 @@ const LOCKING_STATUSES = ['SUSPENDED', 'CANCELLED'];
 
 /**
  * One tenant, for platform staff (W-65.3 §5): overview, module switches, plan and employee limit
- * (W-84.1), status, "act as", audit.
+ * (W-84.1), administrators (W-128), status, "act as", audit.
  *
  * Reads `GET /api/v1/tenants/{id}` (`TenantOverview`, snake_case, bare). Revoking a module and
  * suspending ask first: the tenant's data in a revoked module goes read-only (W-12-1 §13 row 1)
@@ -335,6 +336,14 @@ export function TenantDetail() {
           {employeesText(tenant.employee_count, tenant.employee_limit)}
         </Descriptions.Item>
       </Descriptions>
+
+      {!platform && (
+        <TenantAdminsCard
+          tenantId={tenant.tenant_id}
+          adminInvitation={tenant.admin_invitation}
+          onChanged={load}
+        />
+      )}
 
       {!platform && (
         <Card size="small" variant="borderless" title="Modules">

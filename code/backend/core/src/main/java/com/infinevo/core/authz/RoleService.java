@@ -62,6 +62,31 @@ public interface RoleService {
     boolean holdsTenantAdmin(UUID userAccountId);
 
     /**
+     * Platform staff make a user of the bound tenant its {@code tenant-admin} (W-128), keeping every other role
+     * they hold, and optionally take {@code tenant-admin} from one current holder. The grant is written and
+     * flushed before the removal, and the removal still passes the last-active-admin guard.
+     *
+     * <p>Refused with {@link NotFoundException} for a user of another tenant, and {@link AdminGuardException} when
+     * the new admin is not {@code ACTIVE} or already holds {@code tenant-admin}, or when the one to remove does
+     * not hold it or is the new admin. No self-removal guard: the caller is platform staff, not a user here.
+     *
+     * @param newAdminAccountId the {@code core.user_account} id to make tenant admin
+     * @param removeFromAccountId the current admin to take {@code tenant-admin} from, or {@code null}
+     */
+    TenantAdminGrant grantTenantAdmin(UUID newAdminAccountId, UUID removeFromAccountId);
+
+    /**
+     * What {@link #grantTenantAdmin} wrote: the new {@code core.user_role} row, and the removed one ({@code null}
+     * fields when nothing was removed). For the caller's audit rows.
+     */
+    record TenantAdminGrant(
+            UUID grantedUserRoleId,
+            UUID grantedUserAccountId,
+            UUID roleId,
+            UUID removedUserRoleId,
+            UUID removedUserAccountId) {}
+
+    /**
      * Refuses a change that would leave the caller without {@code tenant-admin}, or the tenant with no
      * active holder of it (W-73.4 §2). Maps to {@code 409}; the message says which and what to do.
      */

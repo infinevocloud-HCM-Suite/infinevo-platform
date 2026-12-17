@@ -20,6 +20,10 @@ import { createService } from '@shared/api/createService.js';
  *     recent[{ id, name, createdAt, status }], waitingForAdmin[{ id, name, adminEmail,
  *     invitationStatus PENDING | EXPIRED, expiresAt }]) - core TenantController (W-73.2)
  *   - resendAdminInvitation: no body, `204` - core TenantController (W-73.2)
+ *   - listUsers: `[TenantUserResponse]` (snake_case: user_account_id, email, first_name, last_name,
+ *     status, tenant_admin), ordered by email - core TenantController (W-128)
+ *   - changeAdmin: body `TenantAdminChangeRequest`, either `{ user_account_id, remove_user_account_id? }`
+ *     or `{ email }`; reply the same users array after the change - core TenantController (W-128)
  *   - countryTemplates: `[{ countryCode, sections, version }]` - core CountryTemplateController (W-73.9)
  *   - applyTemplate: `{ countryCode, applied, skipped }` - core TenantController (W-73.9)
  *
@@ -70,6 +74,22 @@ export const tenantService = {
   /** `POST /v1/tenants/{id}/admin-invitation/resend` - send the tenant's administrator invitation again. */
   async resendAdminInvitation(id) {
     await apiClient.post(`${base.basePath}/${id}/admin-invitation/resend`, null, PLATFORM_ONLY);
+  },
+
+  /** `GET /v1/tenants/{id}/users` - the company's users, each with `tenant_admin` (W-128). */
+  async listUsers(id) {
+    const res = await apiClient.get(`${base.basePath}/${id}/users`, PLATFORM_ONLY);
+    return res?.data !== undefined ? res.data : res;
+  },
+
+  /**
+   * `POST /v1/tenants/{id}/admins` with `{ user_account_id, remove_user_account_id? }` (make an existing
+   * user tenant admin, optionally taking it from one current admin) or `{ email }` (invite a new admin).
+   * Reply: the company's users after the change (W-128).
+   */
+  async changeAdmin(id, body) {
+    const res = await apiClient.post(`${base.basePath}/${id}/admins`, body, PLATFORM_ONLY);
+    return res?.data !== undefined ? res.data : res;
   },
 
   /**

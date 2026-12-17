@@ -13,7 +13,7 @@ import * as screens from '@shell/screens';
 vi.mock('./tenantService.js', () => ({
   tenantService: {
     get: vi.fn(), setModules: vi.fn(), setStatus: vi.fn(), setPlan: vi.fn(), setAi: vi.fn(),
-    applyTemplate: vi.fn(), aiFeedback: vi.fn(),
+    applyTemplate: vi.fn(), aiFeedback: vi.fn(), listUsers: vi.fn(), changeAdmin: vi.fn(),
   },
 }));
 vi.mock('./impersonationService.js', () => ({
@@ -85,6 +85,7 @@ describe('TenantDetail', () => {
     tenantService.setPlan.mockResolvedValue({});
     tenantService.setAi.mockResolvedValue({});
     tenantService.aiFeedback.mockRejectedValue({ status: 404 });
+    tenantService.listUsers.mockResolvedValue([]);
     auditService.search.mockResolvedValue({ content: [], totalElements: 0 });
     document.body.querySelectorAll('.ant-modal-root').forEach((n) => n.remove());
   });
@@ -273,6 +274,15 @@ describe('TenantDetail', () => {
     expect(document.getElementById('btn-save-plan')).toBeNull();
     expect(screen.queryByRole('spinbutton', { name: 'Monthly request cap' })).toBeNull();
     expect(document.getElementById('btn-save-ai')).toBeNull();
+    expect(screen.queryByText('Administrators')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change administrator' })).toBeNull();
+    expect(tenantService.listUsers).not.toHaveBeenCalled();
+  });
+
+  it('W-128: shows the Administrators card for a customer tenant', async () => {
+    setup();
+    expect(await screen.findByText('Administrators')).toBeDefined();
+    await waitFor(() => expect(tenantService.listUsers).toHaveBeenCalledWith('tenant-globex'));
   });
 
   it('W-114.1: reads as off with no cap and "Used this month: 0" when the overview has no AI fields', async () => {

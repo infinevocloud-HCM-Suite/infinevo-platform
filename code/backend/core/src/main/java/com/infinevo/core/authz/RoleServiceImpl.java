@@ -444,6 +444,58 @@ public class RoleServiceImpl implements RoleService {
                         .anyMatch(ur -> ur.getRoleId().equals(tenantAdmin.get()));
     }
 
+    @Override
+    @Transactional
+    public TenantAdminGrant grantTenantAdmin(UUID newAdminAccountId, UUID removeFromAccountId) {
+        UUID tenantId = TenantContext.require();
+        Objects.requireNonNull(newAdminAccountId, "newAdminAccountId must not be null");
+
+        UserAccount newAdmin = requireAccount(tenantId, newAdminAccountId);
+        UserAccount removeFrom = removeFromAccountId == null ? null : requireAccount(tenantId, removeFromAccountId);
+        UUID roleId = tenantAdminRoleId(tenantId)
+                .orElseThrow(() -> new IllegalStateException("This tenant has no " + TENANT_ADMIN + " role"));
+
+        if (!UserAccount.STATUS_ACTIVE.equals(newAdmin.getStatus())) {
+            throw new AdminGuardException(newAdmin.getEmail() + " is not an active user (" + newAdmin.getStatus()
+                    + "). Only an active user can be made tenant administrator.");
+        }
+        if (holdsRole(tenantId, newAdminAccountId, roleId).isPresent()) {
+            throw new AdminGuardException(newAdmin.getEmail() + " is already a tenant administrator.");
+        }
+        UserRole removed = null;
+        if (removeFrom != null) {
+            if (removeFromAccountId.equals(newAdminAccountId)) {
+                throw new AdminGuardException("The administrator to remove cannot be the new administrator.");
+            }
+            removed = holdsRole(tenantId, removeFromAccountId, roleId)
+                    .orElseThrow(() -> new AdminGuardException(
+                            removeFrom.getEmail() + " is not a tenant administrator, so there is nothing to remove."));
+        }
+
+        // Added and flushed first, so the guard below counts the new admin and the tenant is never without one.
+        UserRole granted =
+                userRoleRepository.saveAndFlush(new UserRole(tenantId, newAdminAccountId, roleId, currentActor()));
+        if (removed != null) {
+            requireAnotherActiveAdmin(tenantId, roleId, removeFrom, "remove tenant-admin from");
+            userRoleRepository.delete(removed);
+            userRoleRepository.flush();
+        }
+        bumpAfterCommit(tenantId);
+        return new TenantAdminGrant(
+                granted.getId(),
+                newAdminAccountId,
+                roleId,
+                removed == null ? null : removed.getId(),
+                removed == null ? null : removeFromAccountId);
+    }
+
+    /** The user's grant of this role in this tenant, if they hold it. */
+    private Optional<UserRole> holdsRole(UUID tenantId, UUID userAccountId, UUID roleId) {
+        return userRoleRepository.findByTenantIdAndUserAccountId(tenantId, userAccountId).stream()
+                .filter(ur -> ur.getRoleId().equals(roleId))
+                .findFirst();
+    }
+
     /**
      * The account in the bound tenant, or {@link NotFoundException}.
      *
