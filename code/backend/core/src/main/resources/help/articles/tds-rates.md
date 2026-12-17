@@ -2,14 +2,14 @@
 id: tds-rates
 title: Set the TDS rates for consultants and contractors
 summary: See the suggested TDS rate and threshold for each kind of non-salary payment, set the company's own, and see who changed what.
-roles: payroll-officer, hr, tenant-admin
+roles: payroll-officer, hr
 screen: /payroll/settings
 route: /payroll/settings/tds
 action: payroll.tds_rate.manage
 module: payroll
 keywords: tds rates, consultant tds, contractor tds, professional fees, technical fees, director sitting fees, threshold, no pan rate, 20 percent, manpower supply, 194j, 194c, section 393
 ---
-Who can do this: the payroll officer, HR or the tenant admin, or anyone whose role lets them manage TDS rates.
+Who can do this: the payroll officer or HR, or anyone whose role lets them manage TDS rates.
 
 These rates are for payments to consultants, contractors and directors paid by bill, not for salary. The company sets them; the app suggests the rate in the law beside each one.
 

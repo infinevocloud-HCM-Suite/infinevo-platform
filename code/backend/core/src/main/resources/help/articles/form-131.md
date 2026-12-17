@@ -2,13 +2,13 @@
 id: form-131
 title: Form 131: TDS statement for a consultant or contractor
 summary: Make or print a payee's quarterly Form 131 statement of TDS deducted and deposited, and see why it is still a draft.
-roles: payroll-officer, tenant-admin
+roles: payroll-officer
 screen: /payroll/tax/form-131
 action: payroll.statutory_report.read
 module: payroll
 keywords: form 131, 16a, form 16a, tds certificate, consultant certificate, contractor certificate, payee certificate, quarterly certificate, traces, draft, final
 ---
-Who can do this: the payroll officer or the tenant admin, or anyone whose role lets them read statutory reports.
+Who can do this: the payroll officer, or anyone whose role lets them read statutory reports.
 
 Form 131 (was Form 16A) is the quarterly TDS certificate for a consultant, contractor or director paid by bill. It is due within 15 days of the Form 140 due date: 15 August, 15 November, 15 February and 15 June. The certificate that counts in law is downloaded from TRACES after Form 140 is filed; the app's statement is the company's own, in the same layout, for the payee to check.
 

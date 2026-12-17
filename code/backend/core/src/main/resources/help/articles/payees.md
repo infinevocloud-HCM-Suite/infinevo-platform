@@ -2,13 +2,13 @@
 id: payees
 title: Add consultants, contractors and directors you pay by bill
 summary: Record each consultant, contractor firm or director paid by bill, with PAN, payment kind, own TDS rate and lower-deduction certificates.
-roles: payroll-officer, hr, tenant-admin
+roles: payroll-officer, hr
 screen: /payroll/payees
 action: payroll.payee.read
 module: payroll
 keywords: payee, payees, consultant, contractor, vendor, director sitting fees, lower deduction certificate, form 128, section 395, pan not linked, inoperative pan, hourly rate, daily rate
 ---
-Who can do this: the payroll officer, HR or the tenant admin. Seeing payees needs the payee read permission; adding or changing them needs payee manage.
+Who can do this: the payroll officer or HR. Seeing payees needs the payee read permission; adding or changing them needs payee manage.
 
 A payee is someone paid by bill, not by the pay run. There are two kinds:
 

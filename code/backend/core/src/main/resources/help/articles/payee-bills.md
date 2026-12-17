@@ -2,14 +2,14 @@
 id: payee-bills
 title: Pay a consultant or contractor bill with the right TDS
 summary: Enter a payee's bill, see the TDS worked out with thresholds and catch-up, approve it, mark it paid, and see the TDS deductions by quarter.
-roles: payroll-officer, tenant-admin
+roles: payroll-officer
 screen: /payroll/payees
 route: /payroll/payees/bills
 action: payroll.payee.read
 module: payroll
 keywords: bill from timesheet, timesheet hours, hourly rate, daily rate, payee bill, consultant bill, contractor bill, invoice, tds on bill, threshold, catch up, lower deduction certificate, no pan 20 percent, gst, opening entry, tds deductions, deposit due date, mark paid
 ---
-Who can do this: the payroll officer or the tenant admin create, approve and pay bills. HR can see bills but not create or approve them.
+Who can do this: the payroll officer creates, approves and pays bills. HR can see bills but not create or approve them.
 
 1. Open Payroll, then Payees and bills, and choose Bills. Click New bill. Pick the payee; the payment kind comes from the payee and can be changed.
 2. Enter the invoice number (optional), the credit date (the day the expense is booked), a description, the amount before GST and the GST amount. Leave "GST shown separately on the invoice" ticked when the invoice shows GST on its own line: TDS is then on the amount without GST.

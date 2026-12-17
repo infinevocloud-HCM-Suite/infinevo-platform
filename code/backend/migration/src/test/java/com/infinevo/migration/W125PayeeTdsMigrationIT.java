@@ -146,18 +146,19 @@ class W125PayeeTdsMigrationIT {
     }
 
     @Test
-    @DisplayName("Existing and new companies: hr, payroll-officer and both admins hold rates and payees; hr no bills")
+    @DisplayName(
+            "Existing and new companies: hr, payroll-officer and platform-admin hold rates and payees; hr no bills")
     void grantsInExistingAndNewTenant() throws SQLException {
         try (Connection conn = migrationUser()) {
             for (UUID tenant : List.of(TENANT_BEFORE, tenantAfter)) {
-                for (String role : List.of("platform-admin", "tenant-admin", "payroll-officer", "hr")) {
+                for (String role : List.of("platform-admin", "payroll-officer", "hr")) {
                     for (String action : EVERY_ROLE_ACTION) {
                         assertThat(holds(conn, tenant, role, action))
                                 .as("%s holds %s in %s", role, action, tenant)
                                 .isTrue();
                     }
                 }
-                for (String role : List.of("platform-admin", "tenant-admin", "payroll-officer")) {
+                for (String role : List.of("platform-admin", "payroll-officer")) {
                     for (String action : BILL_ACTIONS) {
                         assertThat(holds(conn, tenant, role, action))
                                 .as("%s holds %s in %s", role, action, tenant)
@@ -171,6 +172,17 @@ class W125PayeeTdsMigrationIT {
                     assertThat(holds(conn, tenant, "employee", action)).isFalse();
                 }
                 assertThat(holds(conn, tenant, "employee", PAYEE_READ)).isFalse();
+                // W-129.3 (V318): the five are money actions, and the tenant admin holds none.
+                for (String action : EVERY_ROLE_ACTION) {
+                    assertThat(holds(conn, tenant, "tenant-admin", action))
+                            .as("tenant-admin must not hold %s in %s", action, tenant)
+                            .isFalse();
+                }
+                for (String action : BILL_ACTIONS) {
+                    assertThat(holds(conn, tenant, "tenant-admin", action))
+                            .as("tenant-admin must not hold %s in %s", action, tenant)
+                            .isFalse();
+                }
             }
         }
     }
