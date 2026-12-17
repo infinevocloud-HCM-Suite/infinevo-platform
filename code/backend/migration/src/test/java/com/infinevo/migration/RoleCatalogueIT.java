@@ -147,10 +147,10 @@ class RoleCatalogueIT {
                     .isEqualTo(catalogue - 2);
             int money = count(conn, "SELECT count(*) FROM reference.action WHERE is_money");
             assertThat(money)
-                    .as("W-128.3: the catalogue marks its money actions")
+                    .as("W-129.3: the catalogue marks its money actions")
                     .isPositive();
             assertThat(actionsPerRole.get("tenant-admin"))
-                    .as("W-128.3: everything but the two platform actions and the money actions")
+                    .as("W-129.3: everything but the two platform actions and the money actions")
                     .isEqualTo(catalogue - 2 - money);
             for (String platformOnly : List.of("core.tenant.provision", "core.tenant.impersonate")) {
                 assertThat(count(

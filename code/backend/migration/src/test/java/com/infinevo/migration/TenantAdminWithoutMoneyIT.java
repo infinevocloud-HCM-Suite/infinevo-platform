@@ -19,7 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * W-128.3 (V318): the seeded tenant-admin role holds no money action, in a company that existed before and in a
+ * W-129.3 (V318): the seeded tenant-admin role holds no money action, in a company that existed before and in a
  * new one alike, and nothing is added to keep the old access; the guard holds the rule against every later grant;
  * a bootstrap session keeps every money action.
  */
@@ -45,8 +45,8 @@ class TenantAdminWithoutMoneyIT {
         jdbcUrl = PostgresTestContainerInitializer.provisionAdditionalDatabase(DATABASE);
         launch("--spring.flyway.target=317");
         try (Connection conn = connection()) {
-            insertTenant(conn, EXISTING, "W-128 existing company");
-            insertTenant(conn, EXISTING_NO_ADMIN, "W-128 existing company, no admin");
+            insertTenant(conn, EXISTING, "W-129 existing company");
+            insertTenant(conn, EXISTING_NO_ADMIN, "W-129 existing company, no admin");
             existingAdmin = insertUser(conn, EXISTING, "admin@w128-existing.test");
             giveRole(conn, EXISTING, existingAdmin, "tenant-admin");
             assertThat(holds(conn, EXISTING, "tenant-admin", "payroll.salary.read"))
@@ -55,7 +55,7 @@ class TenantAdminWithoutMoneyIT {
         }
         launch();
         try (Connection conn = connection()) {
-            insertTenant(conn, NEW_TENANT, "W-128 new company");
+            insertTenant(conn, NEW_TENANT, "W-129 new company");
         }
     }
 
@@ -177,9 +177,9 @@ class TenantAdminWithoutMoneyIT {
         try (Connection conn = connection();
                 Statement st = conn.createStatement()) {
             st.executeUpdate("INSERT INTO reference.action (code, name, module) VALUES"
-                    + " ('payroll.probe.read', 'W-128 probe', 'payroll'),"
-                    + " ('payroll.probe.read_own', 'W-128 probe own', 'payroll'),"
-                    + " ('core.probe.read', 'W-128 probe core', 'core')");
+                    + " ('payroll.probe.read', 'W-129 probe', 'payroll'),"
+                    + " ('payroll.probe.read_own', 'W-129 probe own', 'payroll'),"
+                    + " ('core.probe.read', 'W-129 probe core', 'core')");
             assertThat(isMoney(conn, "payroll.probe.read")).isTrue();
             assertThat(isMoney(conn, "payroll.probe.read_own")).isFalse();
             assertThat(isMoney(conn, "core.probe.read")).isFalse();
@@ -205,7 +205,7 @@ class TenantAdminWithoutMoneyIT {
             UUID session;
             try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO core.impersonation_session (tenant_id, platform_user_id, reason, expires_at)"
-                            + " VALUES (?, ?, 'W-128 test', CURRENT_TIMESTAMP + INTERVAL '1 hour') RETURNING id")) {
+                            + " VALUES (?, ?, 'W-129 test', CURRENT_TIMESTAMP + INTERVAL '1 hour') RETURNING id")) {
                 ps.setObject(1, NEW_TENANT);
                 ps.setObject(2, staff);
                 try (ResultSet rs = ps.executeQuery()) {

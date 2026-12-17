@@ -1,6 +1,6 @@
 -- Migration: V317__reimbursement_approval_to_finance.sql
--- Description: W-128.2 a reimbursement claim goes to the finance role for approval, not to tenant-admin. The tenant
---              admin becomes an IT admin who holds no money permission (W-128.3), so he must not be the one who
+-- Description: W-129.2 a reimbursement claim goes to the finance role for approval, not to tenant-admin. The tenant
+--              admin becomes an IT admin who holds no money permission (W-129.3), so he must not be the one who
 --              approves a claim's amount. New tenants get it from the seed function below; an existing tenant gets it
 --              only where its definition is still the untouched seed and it has an active finance user. No table.
 
@@ -49,7 +49,7 @@ BEGIN
         'system'
     ) ON CONFLICT (tenant_id, flow_type, effective_from) DO NOTHING;
 
-    -- 3. REIMBURSEMENT: single finance step with approved amount (W-128.2)
+    -- 3. REIMBURSEMENT: single finance step with approved amount (W-129.2)
     INSERT INTO core.approval_definition (
         tenant_id, flow_type, step_ordering, steps, comment_scope, is_active, effective_from, created_by, updated_by
     ) VALUES (

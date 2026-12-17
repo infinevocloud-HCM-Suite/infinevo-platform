@@ -18,7 +18,7 @@ export function authFile(role) {
  * The roles the suite signs in as, one project each. `homes` lists every path the navigation feed may
  * name as the role's home (NavigationService.homePath): the tenant admin lands on `/setup` while the
  * checklist has an open step and on `/hrms/dashboard` once it is finished. He holds no payroll permission
- * (W-128.3), so `/payroll/dashboard` is no longer his.
+ * (W-129.3), so `/payroll/dashboard` is no longer his.
  */
 export const ROLES = {
   employee: {

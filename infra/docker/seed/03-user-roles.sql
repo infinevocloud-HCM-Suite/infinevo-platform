@@ -34,7 +34,7 @@
 -- system role V022 seeds. hr.globex also makes the LEAVE flow's second step (ROLE "hr",
 -- V089) resolvable once 06-employees.sql links it to an employee.
 --
--- admin.acme also holds payroll-officer and finance. Since W-128.3 (V318) tenant-admin holds no money action,
+-- admin.acme also holds payroll-officer and finance. Since W-129.3 (V318) tenant-admin holds no money action,
 -- and Acme is the one-person company: its admin runs payroll too (smoke.sh and the load tests sign in as it).
 -- admin.globex stays tenant-admin only - the IT admin the browser suite signs in as.
 --

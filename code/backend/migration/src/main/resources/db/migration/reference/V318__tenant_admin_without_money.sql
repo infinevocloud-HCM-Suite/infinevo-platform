@@ -1,7 +1,7 @@
 -- Migration: V318__tenant_admin_without_money.sql
 -- Schema: reference, core
--- Description: W-128.3 the tenant admin is an IT admin, not the owner. The seeded tenant-admin role holds no money
---              action. He can still give himself a payroll or finance role; that is the logged step (W-128.1), not
+-- Description: W-129.3 the tenant admin is an IT admin, not the owner. The seeded tenant-admin role holds no money
+--              action. He can still give himself a payroll or finance role; that is the logged step (W-129.1), not
 --              something this script blocks.
 --
 -- What this script does:
@@ -184,7 +184,7 @@ BEGIN
         WHERE ur.tenant_id = v_session.tenant_id
           AND ur.user_account_id = v_session.target_user_account_id;
     ELSE
-        -- Bootstrap session: the action codes of the tenant-admin role, plus every money action (W-128.3).
+        -- Bootstrap session: the action codes of the tenant-admin role, plus every money action (W-129.3).
         -- tenant-admin no longer holds money actions, and platform staff setting up a new customer still
         -- have to set up its payroll before the customer has a user of its own.
         SELECT coalesce(array_agg(DISTINCT codes.action_code ORDER BY codes.action_code), ARRAY[]::text[])

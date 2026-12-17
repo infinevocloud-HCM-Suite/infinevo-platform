@@ -172,7 +172,7 @@ class W125PayeeTdsMigrationIT {
                     assertThat(holds(conn, tenant, "employee", action)).isFalse();
                 }
                 assertThat(holds(conn, tenant, "employee", PAYEE_READ)).isFalse();
-                // W-128.3 (V318): the five are money actions, and the tenant admin holds none.
+                // W-129.3 (V318): the five are money actions, and the tenant admin holds none.
                 for (String action : EVERY_ROLE_ACTION) {
                     assertThat(holds(conn, tenant, "tenant-admin", action))
                             .as("tenant-admin must not hold %s in %s", action, tenant)

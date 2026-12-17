@@ -15,7 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * W-128.2 (V317): a reimbursement claim goes to finance. New companies from the seed; an existing company only
+ * W-129.2 (V317): a reimbursement claim goes to finance. New companies from the seed; an existing company only
  * where its definition is the untouched seed and somebody active holds finance.
  */
 @EnabledIfDockerAvailable
@@ -49,7 +49,7 @@ class ReimbursementApprovalToFinanceIT {
         launch("--spring.flyway.target=316");
         try (Connection conn = connection()) {
             for (UUID tenant : new UUID[] {WITH_FINANCE, NO_FINANCE, DISABLED_FINANCE, EDITED}) {
-                insertTenant(conn, tenant, "W-128.2 " + tenant);
+                insertTenant(conn, tenant, "W-129.2 " + tenant);
             }
             giveRole(conn, WITH_FINANCE, insertUser(conn, WITH_FINANCE, "ACTIVE"), "finance");
             giveRole(conn, DISABLED_FINANCE, insertUser(conn, DISABLED_FINANCE, "DISABLED"), "finance");
@@ -76,7 +76,7 @@ class ReimbursementApprovalToFinanceIT {
         }
         launch();
         try (Connection conn = connection()) {
-            insertTenant(conn, NEW_TENANT, "W-128.2 new company");
+            insertTenant(conn, NEW_TENANT, "W-129.2 new company");
         }
     }
 
