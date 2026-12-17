@@ -6,6 +6,11 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-17 — W-128 platform admin changes a company's tenant admin on `main` (`27697c2c`)
+
+- Tenants → company page → Administrators card: make an active user admin (optionally removing one old admin) or invite a new email as admin. Last-admin guard kept; audit row in the company. No migration.
+- Open (low): F-1 race with a company admin disabling the same user; logins in several companies still get `TENANT_NOT_BOUND`. Test-helper fix waits on `dev-claude-test-role-action`.
+
 ## 2026-12-06 — W-125.3–.11 consultant and contractor TDS on `main` (`05ef9576`)
 
 - Salary TDS floor of 20% without a valid PAN (.4); non-employees skipped by the pay run (.3).
