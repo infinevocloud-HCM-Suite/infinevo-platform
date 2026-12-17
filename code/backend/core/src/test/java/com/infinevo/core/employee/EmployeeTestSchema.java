@@ -102,11 +102,21 @@ public final class EmployeeTestSchema {
             if (!columnExists(conn, "employee", "user_account_id")) {
                 executeResource(conn, "db/migration/core/V026__employee_user_account.sql");
             }
-            if (!tableExists(conn, "role")) {
+            // Each table on its own: another helper (ApprovalTestSchema) may have created core.role alone, and
+            // V037 below needs core.role_action. Same pattern as LeaveTestSchema.
+            if (!tableExists(conn, "reference", "action")) {
                 executeResource(conn, "db/migration/reference/V020__action.sql");
+            }
+            if (!tableExists(conn, "role")) {
                 executeResource(conn, "db/migration/core/V021__role.sql");
+            }
+            if (!tableExists(conn, "role_action")) {
                 executeResource(conn, "db/migration/core/V022__role_action.sql");
+            }
+            if (!tableExists(conn, "user_role")) {
                 executeResource(conn, "db/migration/core/V023__user_role.sql");
+            }
+            if (!actionExists(conn, "core.document.read_own")) {
                 executeResource(conn, "db/migration/core/V025__catalogue_correction.sql");
             }
             if (!tableExists(conn, "reporting_line")) {
@@ -363,9 +373,23 @@ public final class EmployeeTestSchema {
     }
 
     public static boolean tableExists(Connection conn, String table) throws SQLException {
+        return tableExists(conn, "core", table);
+    }
+
+    private static boolean tableExists(Connection conn, String schema, String table) throws SQLException {
         try (PreparedStatement ps =
-                conn.prepareStatement("SELECT 1 FROM pg_tables WHERE schemaname = 'core' AND tablename = ?")) {
-            ps.setString(1, table);
+                conn.prepareStatement("SELECT 1 FROM pg_tables WHERE schemaname = ? AND tablename = ?")) {
+            ps.setString(1, schema);
+            ps.setString(2, table);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    private static boolean actionExists(Connection conn, String code) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT 1 FROM reference.action WHERE code = ?")) {
+            ps.setString(1, code);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next();
             }
