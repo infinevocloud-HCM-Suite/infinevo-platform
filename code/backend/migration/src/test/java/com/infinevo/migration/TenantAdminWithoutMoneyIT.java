@@ -19,14 +19,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * W-128.3 (V318): the seeded tenant-admin role holds no money action. A company that existed before keeps what
- * its admins had through the carry-over role; a new company's tenant-admin starts without; the guard holds the
- * rule against every later grant; a bootstrap session keeps every money action.
+ * W-128.3 (V318): the seeded tenant-admin role holds no money action, in a company that existed before and in a
+ * new one alike, and nothing is added to keep the old access; the guard holds the rule against every later grant;
+ * a bootstrap session keeps every money action.
  */
 @EnabledIfDockerAvailable
 class TenantAdminWithoutMoneyIT {
 
     private static final String DATABASE = "infinevo_tenant_admin_without_money";
+    /** The role an earlier draft of V318 created to keep the old access. It must not exist. */
     private static final String CARRY_OVER = "admin-money-access";
 
     /** A company with one tenant admin, created before V318. */
@@ -108,7 +109,7 @@ class TenantAdminWithoutMoneyIT {
                         .isTrue();
             }
             assertThat(roleExists(conn, NEW_TENANT, CARRY_OVER))
-                    .as("the carry-over role is for companies that existed before")
+                    .as("no role is added to hold the money actions")
                     .isFalse();
             assertThat(holds(conn, NEW_TENANT, "payroll-officer", "payroll.salary.read"))
                     .as("the payroll officer is untouched")
@@ -120,42 +121,33 @@ class TenantAdminWithoutMoneyIT {
     }
 
     @Test
-    @DisplayName("An existing company's admin keeps every money action through the carry-over role")
-    void existingAdminKeepsAccessThroughCarryOverRole() throws SQLException {
+    @DisplayName("An existing company's admin becomes an IT admin at once: no money action, no extra role")
+    void existingAdminLosesMoney() throws SQLException {
         try (Connection conn = connection()) {
             assertThat(moneyActionsHeld(conn, EXISTING, "tenant-admin")).isZero();
-            // The probe actions another test adds were not in the catalogue when V318 ran.
-            int allMoney = count(
-                    conn, "SELECT count(*) FROM reference.action WHERE is_money AND code NOT LIKE 'payroll.probe.%'");
-            assertThat(moneyActionsHeld(conn, EXISTING, CARRY_OVER))
-                    .as("tenant-admin held every money action before, so the carry-over role holds them all")
-                    .isEqualTo(allMoney);
+            assertThat(roleExists(conn, EXISTING, CARRY_OVER))
+                    .as("founder, 2026-12-17: no role is added to keep the old access")
+                    .isFalse();
+            assertThat(count(conn, "SELECT count(*) FROM core.role WHERE tenant_id = '" + EXISTING + "'"))
+                    .as("the seven seeded roles and no other")
+                    .isEqualTo(7);
             assertThat(count(
                             conn,
-                            "SELECT count(*) FROM core.role_action ra JOIN core.role r ON r.id = ra.role_id"
-                                    + " JOIN reference.action a ON a.code = ra.action_code"
-                                    + " WHERE r.tenant_id = '" + EXISTING + "' AND r.code = '" + CARRY_OVER
-                                    + "' AND NOT a.is_money"))
-                    .as("and nothing else")
-                    .isZero();
-            assertThat(count(
-                            conn,
-                            "SELECT count(*) FROM core.role WHERE tenant_id = '" + EXISTING + "' AND code = '"
-                                    + CARRY_OVER + "' AND NOT is_system AND archived_at IS NULL"))
-                    .as("an ordinary editable role")
+                            "SELECT count(*) FROM core.user_role ur WHERE ur.tenant_id = '" + EXISTING
+                                    + "' AND ur.user_account_id = '" + existingAdmin + "'"))
+                    .as("the admin holds tenant-admin and nothing else")
                     .isEqualTo(1);
-            assertThat(count(
-                            conn,
-                            "SELECT count(*) FROM core.user_role ur JOIN core.role r ON r.id = ur.role_id"
-                                    + " WHERE ur.tenant_id = '" + EXISTING + "' AND ur.user_account_id = '"
-                                    + existingAdmin + "' AND r.code = '" + CARRY_OVER + "'"))
-                    .as("the admin was given it")
-                    .isEqualTo(1);
+            assertThat(holds(conn, EXISTING, "tenant-admin", "core.role.manage"))
+                    .as("he can still give a payroll role, to himself too")
+                    .isTrue();
+            assertThat(holds(conn, EXISTING, "payroll-officer", "payroll.salary.read"))
+                    .as("the payroll officer is untouched")
+                    .isTrue();
         }
     }
 
     @Test
-    @DisplayName("A company nobody administers gets no carry-over role")
+    @DisplayName("A company nobody administers is cleared the same way")
     void noAdminNoCarryOverRole() throws SQLException {
         try (Connection conn = connection()) {
             assertThat(roleExists(conn, EXISTING_NO_ADMIN, CARRY_OVER)).isFalse();

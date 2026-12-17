@@ -4,13 +4,13 @@
 --              action. He can still give himself a payroll or finance role; that is the logged step (W-128.1), not
 --              something this script blocks.
 --
--- What this script does, in this order (the order matters, see step 2 and 3):
+-- What this script does:
 --   1. reference.action.is_money marks the money actions, now and for every action a later script adds.
---   2. Existing tenants: a carry-over role holds the money actions tenant-admin held, and every user who holds
---      tenant-admin is given it. Nobody loses access on the day. The company removes it from whoever is IT only.
---   3. The money actions are removed from the seeded tenant-admin role.
---   4. A guard drops any later grant of a money action to the seeded tenant-admin role.
---   5. A bootstrap session (platform staff, before the tenant has a user) keeps every money action.
+--   2. The money actions are removed from the seeded tenant-admin role, in every tenant. Founder, 2026-12-17:
+--      every tenant admin becomes an IT admin at once, the migrated company included. Nothing is added to keep
+--      the old access. Whoever runs payroll must hold a payroll role; a tenant admin can give himself one.
+--   3. A guard drops any later grant of a money action to the seeded tenant-admin role.
+--   4. A bootstrap session (platform staff, before the tenant has a user) keeps every money action.
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 1. Which actions are money
@@ -72,66 +72,7 @@ CREATE TRIGGER action_default_is_money
     EXECUTE FUNCTION core.action_default_is_money();
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- 2. Existing tenants keep what they have, through a carry-over role
---    Only where somebody holds tenant-admin and tenant-admin holds a money action. The platform tenant's
---    tenant-admin holds none (V158), so it gets no such role. The role is an ordinary editable one (W-126.1).
---    This runs BEFORE step 3: after it the grants to copy are gone.
--- ─────────────────────────────────────────────────────────────────────────────
-INSERT INTO core.role (tenant_id, code, name, is_system, created_by, updated_by)
-SELECT DISTINCT r.tenant_id,
-       'admin-money-access',
-       'Payroll and finance access (from tenant admin)',
-       false,
-       'V318',
-       'V318'
-  FROM core.role r
- WHERE r.code = 'tenant-admin'
-   AND r.is_system
-   AND EXISTS (
-       SELECT 1 FROM core.user_role ur
-        WHERE ur.tenant_id = r.tenant_id AND ur.role_id = r.id
-   )
-   AND EXISTS (
-       SELECT 1
-         FROM core.role_action ra
-         JOIN reference.action a ON a.code = ra.action_code AND a.is_money
-        WHERE ra.tenant_id = r.tenant_id AND ra.role_id = r.id
-   )
-ON CONFLICT (tenant_id, code) DO NOTHING;
-
-INSERT INTO core.role_action (tenant_id, role_id, action_code, created_by, updated_by)
-SELECT c.tenant_id, c.id, ra.action_code, 'V318', 'V318'
-  FROM core.role c
-  JOIN core.role r
-    ON r.tenant_id = c.tenant_id
-   AND r.code = 'tenant-admin'
-   AND r.is_system
-  JOIN core.role_action ra
-    ON ra.tenant_id = r.tenant_id
-   AND ra.role_id = r.id
-  JOIN reference.action a
-    ON a.code = ra.action_code
-   AND a.is_money
- WHERE c.code = 'admin-money-access'
-   AND c.created_by = 'V318'
-ON CONFLICT (tenant_id, role_id, action_code) DO NOTHING;
-
-INSERT INTO core.user_role (tenant_id, user_account_id, role_id, created_by, updated_by)
-SELECT c.tenant_id, ur.user_account_id, c.id, 'V318', 'V318'
-  FROM core.role c
-  JOIN core.role r
-    ON r.tenant_id = c.tenant_id
-   AND r.code = 'tenant-admin'
-   AND r.is_system
-  JOIN core.user_role ur
-    ON ur.tenant_id = r.tenant_id
-   AND ur.role_id = r.id
- WHERE c.code = 'admin-money-access'
-   AND c.created_by = 'V318'
-ON CONFLICT (tenant_id, user_account_id, role_id) DO NOTHING;
-
--- ─────────────────────────────────────────────────────────────────────────────
--- 3. tenant-admin loses the money actions
+-- 2. tenant-admin loses the money actions, in every tenant
 -- ─────────────────────────────────────────────────────────────────────────────
 DELETE FROM core.role_action ra
  USING core.role r, reference.action a
@@ -143,7 +84,7 @@ DELETE FROM core.role_action ra
    AND a.is_money;
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- 4. The guard
+-- 3. The guard
 --    core.seed_system_roles grants every catalogue code to tenant-admin, and some forty later scripts grant
 --    their own actions to it by name for every new tenant. Rewriting each is forty chances to miss one, and
 --    the next ticket would add a forty-first. So the rule lives here, once: a money action granted to the
@@ -186,7 +127,7 @@ CREATE TRIGGER role_action_restrict_tenant_admin_money
     EXECUTE FUNCTION core.restrict_tenant_admin_money_grant();
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- 5. Bootstrap sessions keep every money action
+-- 4. Bootstrap sessions keep every money action
 --    The one current copy of core.resolve_impersonation: it replaces V164's, and the only change is the
 --    bootstrap branch.
 -- ─────────────────────────────────────────────────────────────────────────────
