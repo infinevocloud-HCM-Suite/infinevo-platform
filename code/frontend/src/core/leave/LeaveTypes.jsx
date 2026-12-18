@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Table,
   Button,
@@ -14,8 +14,9 @@ import {
   Tag,
   Row,
   Col,
+  Segmented,
 } from 'antd';
-import { PlusOutlined, EditOutlined, SettingOutlined } from '@ant-design/icons';
+import { PlusOutlined, EditOutlined, SettingOutlined, SearchOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useCan, NotEntitled } from '@shell/screens';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
@@ -39,6 +40,8 @@ export function LeaveTypes() {
 
   const [loading, setLoading] = useState(false);
   const [types, setTypes] = useState([]);
+  const [statusFilter, setStatusFilter] = useState('active');
+  const [searchText, setSearchText] = useState('');
 
   // Create / Edit Leave Type Drawer
   const [typeDrawerOpen, setTypeDrawerOpen] = useState(false);
@@ -132,6 +135,20 @@ export function LeaveTypes() {
     setPolicyLeaveType(record);
     setPolicyDrawerOpen(true);
   };
+
+  const filteredTypes = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+    return types.filter((item) => {
+      const isActive = item.isActive !== false;
+      if (statusFilter === 'active' && !isActive) return false;
+      if (statusFilter === 'inactive' && isActive) return false;
+
+      if (!query) return true;
+      const name = (item.name || '').toLowerCase();
+      const code = (item.code || '').toLowerCase();
+      return name.includes(query) || code.includes(query);
+    });
+  }, [types, statusFilter, searchText]);
 
   if (!canRead) {
     return <NotEntitled />;
@@ -248,7 +265,7 @@ export function LeaveTypes() {
       <PageHeader
         title="Leave Types"
         subtitle="Configure leave categories, accrual rules, and policy constraints"
-        count={`${types.length} leave types`}
+        count={`${filteredTypes.length} leave types`}
         actions={
           canManage && (
             <Button
@@ -267,10 +284,39 @@ export function LeaveTypes() {
         }
       />
 
+      <Space
+        wrap
+        style={{
+          marginBottom: 16,
+          width: '100%',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Segmented
+          aria-label="Leave type status filter"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={[
+            { label: 'Active', value: 'active' },
+            { label: 'Inactive', value: 'inactive' },
+            { label: 'All', value: 'all' },
+          ]}
+        />
+        <Input
+          allowClear
+          prefix={<SearchOutlined />}
+          placeholder="Search by name or code..."
+          aria-label="Search leave types"
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          style={{ width: 260 }}
+        />
+      </Space>
+
       <Table
         rowKey="id"
         columns={columns}
-        dataSource={types}
+        dataSource={filteredTypes}
         loading={loading}
         pagination={{ pageSize: 15 }}
       />

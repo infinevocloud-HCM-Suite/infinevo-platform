@@ -184,4 +184,84 @@ describe('LeaveTypes component', () => {
       expect(screen.getByText('Doc > 2d')).toBeDefined();
     });
   });
+
+  it('shows only active leave types by default and switches between Active, Inactive, and All', async () => {
+    leaveTypeService.list.mockResolvedValue([
+      ...mockTypes,
+      {
+        id: 'type-legacy',
+        name: 'Legacy Leave',
+        code: 'LEG',
+        isPaid: true,
+        unit: 'DAYS',
+        allowHalfDay: false,
+        isActive: false,
+        policy: null,
+      },
+    ]);
+
+    render(<LeaveTypes />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Casual Leave')).toBeDefined();
+      expect(screen.getByText('Sick Leave')).toBeDefined();
+    });
+    expect(screen.queryByText('Legacy Leave')).toBeNull();
+    expect(screen.getByText('2 leave types')).toBeDefined();
+
+    fireEvent.click(screen.getByText('Inactive'));
+    await waitFor(() => {
+      expect(screen.getByText('Legacy Leave')).toBeDefined();
+      expect(screen.queryByText('Casual Leave')).toBeNull();
+      expect(screen.getByText('1 leave types')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('All'));
+    await waitFor(() => {
+      expect(screen.getByText('Casual Leave')).toBeDefined();
+      expect(screen.getByText('Legacy Leave')).toBeDefined();
+      expect(screen.getByText('3 leave types')).toBeDefined();
+    });
+  });
+
+  it('filters leave types by name or code search', async () => {
+    leaveTypeService.list.mockResolvedValue([
+      ...mockTypes,
+      {
+        id: 'type-legacy',
+        name: 'Legacy Leave',
+        code: 'LEG',
+        isPaid: true,
+        unit: 'DAYS',
+        allowHalfDay: false,
+        isActive: false,
+        policy: null,
+      },
+    ]);
+
+    render(<LeaveTypes />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Casual Leave')).toBeDefined();
+    });
+
+    const searchInput = screen.getByPlaceholderText('Search by name or code...');
+
+    // Search by code (case-insensitive)
+    fireEvent.change(searchInput, { target: { value: 'sl' } });
+    await waitFor(() => {
+      expect(screen.getByText('Sick Leave')).toBeDefined();
+      expect(screen.queryByText('Casual Leave')).toBeNull();
+      expect(screen.getByText('1 leave types')).toBeDefined();
+    });
+
+    // Search by name across all statuses
+    fireEvent.click(screen.getByText('All'));
+    fireEvent.change(searchInput, { target: { value: 'legacy' } });
+    await waitFor(() => {
+      expect(screen.getByText('Legacy Leave')).toBeDefined();
+      expect(screen.queryByText('Sick Leave')).toBeNull();
+      expect(screen.getByText('1 leave types')).toBeDefined();
+    });
+  });
 });
