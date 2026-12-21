@@ -261,6 +261,8 @@ var appReleaseEnv = concat([
   { name: 'KEYCLOAK_ADMIN_URL', value: '${frontDoorUrl}/auth' }
   { name: 'INVITATION_LINK_BASE_URL', value: '${frontDoorUrl}/invitations/accept' }
   { name: 'PAYSLIP_LINK_BASE_URL', value: '${frontDoorUrl}/public/payslips' }
+  { name: 'APPROVAL_EMAIL_ACTION_BASE_URL', value: '${frontDoorUrl}/approvals/email-action' }
+  { name: 'APPROVAL_PORTAL_BASE_URL', value: '${frontDoorUrl}/approvals' }
 ] : [])
 
 var workerReleaseEnv = concat([
@@ -270,6 +272,8 @@ var workerReleaseEnv = concat([
   { name: 'KEYCLOAK_ISSUER_URI', value: '${frontDoorUrl}/auth/realms/infinevo' }
   { name: 'KEYCLOAK_JWK_SET_URI', value: '${frontDoorUrl}/auth/realms/infinevo/protocol/openid-connect/certs' }
   { name: 'PAYSLIP_LINK_BASE_URL', value: '${frontDoorUrl}/public/payslips' }
+  { name: 'APPROVAL_EMAIL_ACTION_BASE_URL', value: '${frontDoorUrl}/approvals/email-action' }
+  { name: 'APPROVAL_PORTAL_BASE_URL', value: '${frontDoorUrl}/approvals' }
 ] : [])
 
 var webReleaseEnv = concat([

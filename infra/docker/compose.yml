@@ -201,6 +201,9 @@ services:
       INVITATION_LINK_BASE_URL: http://localhost:5173/invitations/accept
       # W-36.2: the page a payslip email links to - the frontend, not the API.
       PAYSLIP_LINK_BASE_URL: http://localhost:5173/public/payslips
+      # W-15.3 / approval email action: frontend confirmation page & portal inbox.
+      APPROVAL_EMAIL_ACTION_BASE_URL: http://localhost:5173/approvals/email-action
+      APPROVAL_PORTAL_BASE_URL: http://localhost:5173/approvals
     ports: ["${APP_PORT:-8080}:8080"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -246,6 +249,9 @@ services:
       KEYCLOAK_ISSUER_URI: http://localhost:8081/realms/infinevo
       # Where the keys are actually fetched from, over the docker network.
       KEYCLOAK_JWK_SET_URI: http://keycloak:8081/realms/infinevo/protocol/openid-connect/certs
+      # Approval escalation warning email links - the frontend, not the API.
+      APPROVAL_EMAIL_ACTION_BASE_URL: http://localhost:5173/approvals/email-action
+      APPROVAL_PORTAL_BASE_URL: http://localhost:5173/approvals
     ports: ["${WORKER_PORT:-8082}:8082"]
     depends_on:
       postgres: { condition: service_healthy }
