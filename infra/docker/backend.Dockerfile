@@ -78,6 +78,24 @@ RUN set -eu; \
       cp "${module}"/target/"${module}"-*.jar "/build/${module}.jar"; \
     done
 
+# Deduplicate BOOT-INF/lib between app and worker into /build/shared-lib so the runtime
+# image does not store ~80 MB of identical dependencies twice (see ci.yml image threshold).
+RUN set -eu; \
+    mkdir -p /build/shared-lib /build/extracted/app /build/extracted/worker; \
+    (cd /build/extracted/app && jar xf /build/app.jar); \
+    (cd /build/extracted/worker && jar xf /build/worker.jar); \
+    for role in app worker; do \
+      for f in /build/extracted/"${role}"/BOOT-INF/lib/*.jar; do \
+        base=$(basename "$f"); \
+        if [ ! -f "/build/shared-lib/${base}" ]; then \
+          mv "$f" "/build/shared-lib/${base}"; \
+        else \
+          rm "$f"; \
+        fi; \
+        ln -s "/app/lib/${base}" "$f"; \
+      done; \
+    done
+
 # ── Stage 3: slim runtime ───────────────────────────────────────────────────
 # Pinned by digest (2026-11-23). As a floating tag this image changed under us and took
 # the backend image over its CI size limit with no change in this repository. Dependabot
@@ -90,13 +108,12 @@ RUN addgroup -g 1000 infinevo && \
 
 WORKDIR /app
 
-# Copy all three jars. The entrypoint selects which one to run.
-# migration.jar is a few MB of Flyway and the JDBC driver; carrying it in the same image
-# costs one layer and removes the class of failure where the migration image and the
-# application image were built from different commits (#138).
-COPY --from=build --chown=infinevo:infinevo /build/app.jar        /app/app.jar
-COPY --from=build --chown=infinevo:infinevo /build/worker.jar     /app/worker.jar
-COPY --from=build --chown=infinevo:infinevo /build/migration.jar  /app/migration.jar
+# Copy shared libs once, exploded app/worker directories (with symlinks into /app/lib),
+# and migration.jar. The entrypoint selects which role to run.
+COPY --from=build --chown=infinevo:infinevo /build/shared-lib       /app/lib
+COPY --from=build --chown=infinevo:infinevo /build/extracted/app    /app/app
+COPY --from=build --chown=infinevo:infinevo /build/extracted/worker /app/worker
+COPY --from=build --chown=infinevo:infinevo /build/migration.jar    /app/migration.jar
 
 # Entrypoint script: reads INFINEVO_ROLE and launches the corresponding jar.
 COPY --chown=infinevo:infinevo infra/docker/backend-entrypoint.sh /app/entrypoint.sh

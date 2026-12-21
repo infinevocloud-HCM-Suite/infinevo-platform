@@ -14,10 +14,10 @@ ROLE="${INFINEVO_ROLE:-app}"
 
 case "$ROLE" in
   app)
-    JAR="/app/app.jar"
+    APP_DIR="/app/app"
     ;;
   worker)
-    JAR="/app/worker.jar"
+    APP_DIR="/app/worker"
     ;;
   migration)
     # W-54 / #138. Run-once role: caj-flyway-{env} starts the image with this role, Flyway
@@ -32,23 +32,26 @@ case "$ROLE" in
     ;;
 esac
 
+echo "Starting Infinevo ${ROLE} role..."
+if [ -n "${APP_DIR:-}" ]; then
+  if [ ! -d "$APP_DIR" ]; then
+    echo "ERROR: exploded app directory not found at ${APP_DIR}" >&2
+    exit 1
+  fi
+  cd "$APP_DIR"
+  exec java \
+    -XX:+UseContainerSupport \
+    -XX:MaxRAMPercentage=75.0 \
+    ${JAVA_OPTS:-} \
+    org.springframework.boot.loader.launch.JarLauncher \
+    "$@"
+fi
+
 if [ ! -f "$JAR" ]; then
   echo "ERROR: jar not found at ${JAR}" >&2
   exit 1
 fi
 
-echo "Starting Infinevo ${ROLE} role..."
-# One invocation for all three roles, deliberately — considered and kept for the run-once
-# migration role too:
-#   exec           — the JVM becomes PID 1, so its exit code IS the container's exit code.
-#                    That is what caj-flyway-{env} reads to decide the deploy stops, and it
-#                    matters more for the run-once role than for the two servers.
-#   UseContainerSupport / MaxRAMPercentage=75 — sizing from the cgroup limit is right for a
-#                    short-lived job as much as for a server; Flyway's own footprint is
-#                    small, and a fixed -Xmx would have to be guessed per job profile.
-#   JAVA_OPTS      — the per-role escape hatch if one ever does need different flags.
-# Nothing here is role-conditional, so the app and worker command lines are byte-identical
-# to what they were before this role was added.
 exec java \
   -XX:+UseContainerSupport \
   -XX:MaxRAMPercentage=75.0 \
