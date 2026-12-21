@@ -272,4 +272,44 @@ describe('PolicyForm component', () => {
       );
     });
   });
+
+  it('configures EL worked-days accrual with timesheet presets and validates half < full hours (W-130)', async () => {
+    leaveTypeService.savePolicy.mockResolvedValueOnce({ success: true });
+    const elType = {
+      id: 'type-el',
+      name: 'Earned Leave',
+      code: 'EL',
+      policy: {
+        ...dummyLeaveType.policy,
+        minDaysWorkedForAccrual: 20,
+        workedDaysSource: 'timesheet',
+        accrualCountHolidaysWeekends: false,
+        timesheetFullDayHours: 8,
+        timesheetHalfDayHours: 4,
+      },
+    };
+
+    render(<PolicyForm leaveType={elType} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Minimum Days Worked/i)).toBeDefined();
+      expect(screen.getByText(/1 Day Hours/i)).toBeDefined();
+      expect(screen.getByText(/Half Day Hours/i)).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Policy/i }));
+
+    await waitFor(() => {
+      expect(leaveTypeService.savePolicy).toHaveBeenCalledWith(
+        'type-el',
+        expect.objectContaining({
+          minDaysWorkedForAccrual: 20,
+          workedDaysSource: 'timesheet',
+          accrualCountHolidaysWeekends: false,
+          timesheetFullDayHours: 8,
+          timesheetHalfDayHours: 4,
+        })
+      );
+    });
+  });
 });

@@ -54,6 +54,35 @@ public final class LeavePolicyValidator {
             }
         }
 
+        // Worked-days accrual validation (W-130)
+        if (request.minDaysWorkedForAccrual() != null) {
+            if (request.minDaysWorkedForAccrual() < 1 || request.minDaysWorkedForAccrual() > 366) {
+                throw new IllegalArgumentException("minDaysWorkedForAccrual must be between 1 and 366");
+            }
+            if (!Boolean.TRUE.equals(request.accrualEnabled())
+                    || request.accrualFrequency() != AccrualFrequency.MONTHLY) {
+                throw new IllegalArgumentException(
+                        "minDaysWorkedForAccrual requires accrualEnabled=true and accrualFrequency=monthly");
+            }
+            if (request.workedDaysSource() == null) {
+                throw new IllegalArgumentException("workedDaysSource is required when minDaysWorkedForAccrual is set");
+            }
+            if (request.workedDaysSource() == WorkedDaysSource.TIMESHEET) {
+                BigDecimal full = request.timesheetFullDayHours();
+                BigDecimal half = request.timesheetHalfDayHours();
+                if (full == null
+                        || full.compareTo(BigDecimal.ZERO) <= 0
+                        || full.compareTo(BigDecimal.valueOf(24)) > 0) {
+                    throw new IllegalArgumentException(
+                            "timesheetFullDayHours must be > 0 and <= 24 when workedDaysSource is timesheet");
+                }
+                if (half == null || half.compareTo(BigDecimal.ZERO) <= 0 || half.compareTo(full) >= 0) {
+                    throw new IllegalArgumentException(
+                            "timesheetHalfDayHours must be > 0 and < timesheetFullDayHours when workedDaysSource is timesheet");
+                }
+            }
+        }
+
         // Reset validation
         if (Boolean.TRUE.equals(request.resetEnabled())) {
             if (request.resetFrequency() == null) {

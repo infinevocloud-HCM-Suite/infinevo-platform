@@ -51,6 +51,22 @@ public class LeavePolicy {
     @Column(name = "accrual_units", precision = 10, scale = 2)
     private BigDecimal accrualUnits;
 
+    @Column(name = "min_days_worked_for_accrual")
+    private Integer minDaysWorkedForAccrual;
+
+    @Convert(converter = WorkedDaysSource.JpaConverter.class)
+    @Column(name = "worked_days_source", length = 24)
+    private WorkedDaysSource workedDaysSource;
+
+    @Column(name = "accrual_count_holidays_weekends", nullable = false)
+    private boolean accrualCountHolidaysWeekends;
+
+    @Column(name = "timesheet_full_day_hours", precision = 4, scale = 2)
+    private BigDecimal timesheetFullDayHours;
+
+    @Column(name = "timesheet_half_day_hours", precision = 4, scale = 2)
+    private BigDecimal timesheetHalfDayHours;
+
     @Column(name = "reset_enabled")
     private Boolean resetEnabled;
 
@@ -369,5 +385,45 @@ public class LeavePolicy {
 
     public void setUpdatedBy(String updatedBy) {
         this.updatedBy = updatedBy;
+    }
+
+    public Integer getMinDaysWorkedForAccrual() {
+        return minDaysWorkedForAccrual;
+    }
+
+    public void setMinDaysWorkedForAccrual(Integer minDaysWorkedForAccrual) {
+        this.minDaysWorkedForAccrual = minDaysWorkedForAccrual;
+    }
+
+    public WorkedDaysSource getWorkedDaysSource() {
+        return workedDaysSource;
+    }
+
+    public void setWorkedDaysSource(WorkedDaysSource workedDaysSource) {
+        this.workedDaysSource = workedDaysSource;
+    }
+
+    public boolean isAccrualCountHolidaysWeekends() {
+        return accrualCountHolidaysWeekends;
+    }
+
+    public void setAccrualCountHolidaysWeekends(boolean accrualCountHolidaysWeekends) {
+        this.accrualCountHolidaysWeekends = accrualCountHolidaysWeekends;
+    }
+
+    public BigDecimal getTimesheetFullDayHours() {
+        return timesheetFullDayHours;
+    }
+
+    public void setTimesheetFullDayHours(BigDecimal timesheetFullDayHours) {
+        this.timesheetFullDayHours = timesheetFullDayHours;
+    }
+
+    public BigDecimal getTimesheetHalfDayHours() {
+        return timesheetHalfDayHours;
+    }
+
+    public void setTimesheetHalfDayHours(BigDecimal timesheetHalfDayHours) {
+        this.timesheetHalfDayHours = timesheetHalfDayHours;
     }
 }

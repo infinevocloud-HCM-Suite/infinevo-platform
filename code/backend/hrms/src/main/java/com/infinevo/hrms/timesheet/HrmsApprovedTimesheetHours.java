@@ -66,6 +66,28 @@ public class HrmsApprovedTimesheetHours implements ApprovedTimesheetHours {
         return new ApprovedHours(total, dates.size(), byProject(tenantId, perProject), pending);
     }
 
+    @Override
+    public Map<LocalDate, BigDecimal> approvedHoursByDate(
+            UUID tenantId, UUID employeeId, LocalDate from, LocalDate to) {
+        if (tenantId == null || employeeId == null || from == null || to == null || from.isAfter(to)) {
+            return Map.of();
+        }
+        List<DayProjectHours> rows =
+                dayEntries.sumByDateAndProject(tenantId, employeeId, from, to, TimesheetStatus.APPROVED);
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Map<LocalDate, BigDecimal> byDate = new LinkedHashMap<>();
+        for (DayProjectHours row : rows) {
+            if (row.getWorkDate() == null) {
+                continue;
+            }
+            BigDecimal hours = row.getHours() == null ? BigDecimal.ZERO : row.getHours();
+            byDate.merge(row.getWorkDate(), hours, BigDecimal::add);
+        }
+        return byDate;
+    }
+
     /** Hours per project with its name, by name; a deleted project keeps its name. */
     private List<ProjectHours> byProject(UUID tenantId, Map<UUID, BigDecimal> perProject) {
         if (perProject.isEmpty()) {

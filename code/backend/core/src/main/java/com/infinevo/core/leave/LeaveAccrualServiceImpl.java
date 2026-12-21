@@ -2,6 +2,7 @@ package com.infinevo.core.leave;
 
 import com.infinevo.core.employee.Employee;
 import com.infinevo.core.employee.EmployeeRepository;
+import com.infinevo.core.leave.AccrualWorkedDaysService.WorkedDaysEvaluation;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -20,26 +21,39 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class LeaveAccrualServiceImpl implements LeaveAccrualService {
 
+    private static final LocalDate STREAK_EFFECTIVE_START = LocalDate.of(2027, 1, 1);
+
     private final LeaveAllocationRepository leaveAllocationRepository;
     private final LeavePolicyRepository leavePolicyRepository;
     private final EmployeeRepository employeeRepository;
+    private final AccrualWorkedDaysService accrualWorkedDaysService;
 
     @org.springframework.beans.factory.annotation.Autowired
     public LeaveAccrualServiceImpl(
             LeaveAllocationRepository leaveAllocationRepository,
             LeavePolicyRepository leavePolicyRepository,
             @org.springframework.beans.factory.annotation.Autowired(required = false)
-                    EmployeeRepository employeeRepository) {
+                    EmployeeRepository employeeRepository,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+                    AccrualWorkedDaysService accrualWorkedDaysService) {
         this.leaveAllocationRepository =
                 Objects.requireNonNull(leaveAllocationRepository, "leaveAllocationRepository must not be null");
         this.leavePolicyRepository =
                 Objects.requireNonNull(leavePolicyRepository, "leavePolicyRepository must not be null");
         this.employeeRepository = employeeRepository;
+        this.accrualWorkedDaysService = accrualWorkedDaysService;
+    }
+
+    public LeaveAccrualServiceImpl(
+            LeaveAllocationRepository leaveAllocationRepository,
+            LeavePolicyRepository leavePolicyRepository,
+            EmployeeRepository employeeRepository) {
+        this(leaveAllocationRepository, leavePolicyRepository, employeeRepository, null);
     }
 
     public LeaveAccrualServiceImpl(
             LeaveAllocationRepository leaveAllocationRepository, LeavePolicyRepository leavePolicyRepository) {
-        this(leaveAllocationRepository, leavePolicyRepository, null);
+        this(leaveAllocationRepository, leavePolicyRepository, null, null);
     }
 
     @Override
@@ -83,6 +97,13 @@ public class LeaveAccrualServiceImpl implements LeaveAccrualService {
         }
 
         LocalDate lastAccrued = allocation.getLastAccruedOn();
+
+        if (freq == AccrualFrequency.MONTHLY
+                && policy.getMinDaysWorkedForAccrual() != null
+                && !allocation.getYearStartDate().isBefore(STREAK_EFFECTIVE_START)
+                && accrualWorkedDaysService != null) {
+            return accrueByWorkedDaysStreak(tenantId, allocation, policy, asOf);
+        }
 
         if (freq == AccrualFrequency.MONTHLY) {
             LocalDate joinDate = null;
@@ -166,5 +187,80 @@ public class LeaveAccrualServiceImpl implements LeaveAccrualService {
         }
 
         return false;
+    }
+
+    private boolean accrueByWorkedDaysStreak(
+            UUID tenantId, LeaveAllocation allocation, LeavePolicy policy, LocalDate asOf) {
+        BigDecimal units = policy.getAccrualUnits();
+        if (units == null || units.compareTo(BigDecimal.ZERO) <= 0) {
+            return false;
+        }
+        LocalDate joinDate = null;
+        LocalDate terminationDate = null;
+        UUID workLocationId = null;
+        if (employeeRepository != null && allocation.getEmployeeId() != null) {
+            Employee emp = employeeRepository
+                    .findByIdAndTenantIdAndDeletedFalse(allocation.getEmployeeId(), tenantId)
+                    .orElse(null);
+            if (emp != null) {
+                joinDate = emp.getDateOfJoining();
+                terminationDate = emp.getTerminationDate();
+                workLocationId =
+                        emp.getWorkLocation() != null ? emp.getWorkLocation().getId() : null;
+            }
+        }
+
+        LocalDate evalStart = allocation.getYearStartDate();
+        if (joinDate != null && joinDate.isAfter(evalStart)) {
+            evalStart = joinDate;
+        }
+        if (allocation.getStreakEvaluatedUntil() != null) {
+            LocalDate nextDay = allocation.getStreakEvaluatedUntil().plusDays(1);
+            if (nextDay.isAfter(evalStart)) {
+                evalStart = nextDay;
+            }
+        }
+
+        LocalDate evalEnd = asOf.isAfter(allocation.getYearEndDate()) ? allocation.getYearEndDate() : asOf;
+        if (terminationDate != null && terminationDate.isBefore(evalEnd)) {
+            evalEnd = terminationDate;
+        }
+
+        if (evalStart.isAfter(evalEnd)) {
+            return false;
+        }
+
+        WorkedDaysEvaluation eval = accrualWorkedDaysService.evaluate(
+                tenantId, allocation.getEmployeeId(), workLocationId, policy, evalStart, evalEnd);
+
+        BigDecimal target = BigDecimal.valueOf(policy.getMinDaysWorkedForAccrual());
+        BigDecimal streak = allocation.getStreakDays() != null ? allocation.getStreakDays() : BigDecimal.ZERO;
+        BigDecimal accrued = allocation.getAccruedDays() != null ? allocation.getAccruedDays() : BigDecimal.ZERO;
+        boolean credited = false;
+
+        LocalDate date = evalStart;
+        while (!date.isAfter(evalEnd)) {
+            BigDecimal worked = eval.workedByDate().getOrDefault(date, BigDecimal.ZERO);
+            if (worked.compareTo(BigDecimal.ZERO) > 0) {
+                streak = streak.add(worked);
+                if (streak.compareTo(target) >= 0) {
+                    accrued = accrued.add(units);
+                    credited = true;
+                    streak = BigDecimal.ZERO;
+                }
+            } else if (!eval.neutralDates().contains(date)) {
+                streak = BigDecimal.ZERO;
+            }
+            date = date.plusDays(1);
+        }
+
+        allocation.setStreakDays(streak);
+        allocation.setStreakEvaluatedUntil(evalEnd);
+        if (credited) {
+            allocation.setAccruedDays(accrued);
+            allocation.setLastAccruedOn(evalEnd);
+        }
+        leaveAllocationRepository.save(allocation);
+        return true;
     }
 }

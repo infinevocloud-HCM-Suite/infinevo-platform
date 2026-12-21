@@ -22,7 +22,11 @@ import { useCan, NotEntitled } from '@shell/screens';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { leaveTypeService } from './leaveTypeService.js';
 import { PolicyForm } from './PolicyForm.jsx';
-import { getDocumentRequirementSummary, isSickLeaveType } from './leavePolicyUtils.js';
+import {
+  getDocumentRequirementSummary,
+  getWorkedDaysSummary,
+  isSickLeaveType,
+} from './leavePolicyUtils.js';
 import { formatDate, humanize } from '@shared/ui/format.js';
 import { PageHeader } from '@shared/ui/PageHeader.jsx';
 
@@ -212,6 +216,7 @@ export function LeaveTypes() {
         }
         const p = record.policy;
         const docSummary = isSickLeaveType(record) ? getDocumentRequirementSummary(p) : null;
+        const workedDaysSummary = getWorkedDaysSummary(p);
         return (
           <Space direction="vertical" size={2}>
             <span>{p.annualDays} days/yr</span>
@@ -219,6 +224,7 @@ export function LeaveTypes() {
               <Tag color={p.exceedBalanceMode === 'markAsLOP' ? 'red' : 'blue'}>
                 {EXCEED_BALANCE_LABELS[p.exceedBalanceMode || 'noLimit'] || p.exceedBalanceMode}
               </Tag>
+              {workedDaysSummary && <Tag color="geekblue">{workedDaysSummary}</Tag>}
               {docSummary && <Tag color="purple">{docSummary}</Tag>}
             </Space>
           </Space>

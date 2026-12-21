@@ -1,6 +1,72 @@
 import dayjs from 'dayjs';
 
 export const DOCUMENT_THRESHOLD_PRESETS = ['1', '2', '3', '4'];
+export const WORKED_DAYS_PRESETS = ['10', '20'];
+export const FULL_DAY_HOURS_PRESETS = ['8', '9'];
+export const HALF_DAY_HOURS_PRESETS = ['4', '5', '5.5'];
+
+/**
+ * Parses a saved policy's continuous worked-days accrual fields into PolicyForm state (W-130).
+ */
+export function parseWorkedDaysPolicyFields(policy) {
+  const minDays = policy?.minDaysWorkedForAccrual;
+  let minDaysMode = 'none';
+  let customMinDaysWorked;
+  if (minDays != null) {
+    const preset = WORKED_DAYS_PRESETS.find((p) => Number(p) === Number(minDays));
+    if (preset) {
+      minDaysMode = preset;
+    } else {
+      minDaysMode = 'custom';
+      customMinDaysWorked = Number(minDays);
+    }
+  }
+
+  const fullHours = policy?.timesheetFullDayHours;
+  let fullDayHoursMode = '8';
+  let customFullDayHours;
+  if (fullHours != null) {
+    const preset = FULL_DAY_HOURS_PRESETS.find((p) => Number(p) === Number(fullHours));
+    if (preset) {
+      fullDayHoursMode = preset;
+    } else {
+      fullDayHoursMode = 'custom';
+      customFullDayHours = Number(fullHours);
+    }
+  }
+
+  const halfHours = policy?.timesheetHalfDayHours;
+  let halfDayHoursMode = '4';
+  let customHalfDayHours;
+  if (halfHours != null) {
+    const preset = HALF_DAY_HOURS_PRESETS.find((p) => Number(p) === Number(halfHours));
+    if (preset) {
+      halfDayHoursMode = preset;
+    } else {
+      halfDayHoursMode = 'custom';
+      customHalfDayHours = Number(halfHours);
+    }
+  }
+
+  return {
+    minDaysMode,
+    customMinDaysWorked,
+    workedDaysSource: policy?.workedDaysSource || 'attendance',
+    accrualCountHolidaysWeekends: Boolean(policy?.accrualCountHolidaysWeekends),
+    fullDayHoursMode,
+    customFullDayHours,
+    halfDayHoursMode,
+    customHalfDayHours,
+  };
+}
+
+/**
+ * Formats a policy's worked-days accrual requirement for summary tags (W-130).
+ */
+export function getWorkedDaysSummary(policy) {
+  if (policy?.minDaysWorkedForAccrual == null) return null;
+  return `Min ${Number(policy.minDaysWorkedForAccrual)}d worked`;
+}
 
 /**
  * Returns true if the given leave type represents Sick Leave (code SL/SICK or name containing "sick").
