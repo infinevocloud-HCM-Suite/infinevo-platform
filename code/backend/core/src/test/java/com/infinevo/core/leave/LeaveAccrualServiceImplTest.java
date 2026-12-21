@@ -7,9 +7,13 @@ import static org.mockito.Mockito.when;
 import com.infinevo.core.employee.EmployeeRepository;
 import com.infinevo.core.leave.AccrualWorkedDaysService.WorkedDaysEvaluation;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -29,8 +33,12 @@ class LeaveAccrualServiceImplTest {
     private final EmployeeRepository employeeRepo = mock(EmployeeRepository.class);
     private final AccrualWorkedDaysService workedDaysService = mock(AccrualWorkedDaysService.class);
 
-    private final LeaveAccrualServiceImpl service =
-            new LeaveAccrualServiceImpl(allocationRepo, policyRepo, employeeRepo, workedDaysService);
+    private final LeaveAccrualServiceImpl service = new LeaveAccrualServiceImpl(
+            allocationRepo,
+            policyRepo,
+            employeeRepo,
+            workedDaysService,
+            Clock.fixed(Instant.parse("2027-03-01T01:00:00Z"), ZoneOffset.UTC));
 
     @Test
     @DisplayName("20 continuous worked days across month boundary credits +1 and resets streak to 0")
@@ -123,6 +131,97 @@ class LeaveAccrualServiceImplTest {
         assertThat(updated).isTrue();
         assertThat(alloc2026.getAccruedDays()).isEqualByComparingTo("3");
         assertThat(alloc2026.getStreakEvaluatedUntil()).isNull();
+    }
+
+    @Test
+    @DisplayName("Fix #1 & #3: Nightly job at 01:00 UTC and future asOf never evaluate today or future dates")
+    void neverEvaluatesTodayOrFuture() {
+        Clock jan10Clock = Clock.fixed(Instant.parse("2027-01-10T01:00:00Z"), ZoneOffset.UTC);
+        LeaveAccrualServiceImpl jan10Service =
+                new LeaveAccrualServiceImpl(allocationRepo, policyRepo, employeeRepo, workedDaysService, jan10Clock);
+
+        LeavePolicy policy = streakPolicy(20);
+        when(policyRepo.findById(POLICY_ID)).thenReturn(Optional.of(policy));
+        LeaveAllocation alloc = allocation2027();
+        LocalDate start = LocalDate.of(2027, 1, 1);
+        LocalDate yesterday = LocalDate.of(2027, 1, 9);
+
+        Map<LocalDate, BigDecimal> worked = new HashMap<>();
+        for (int i = 0; i < 9; i++) {
+            worked.put(start.plusDays(i), BigDecimal.ONE);
+        }
+        when(workedDaysService.evaluate(TENANT, EMPLOYEE, null, policy, start, yesterday))
+                .thenReturn(new WorkedDaysEvaluation(worked, Set.of()));
+
+        // Passing today (Jan 10) or a future date (Mar 31) caps evalEnd at yesterday (Jan 9)
+        boolean updated = jan10Service.accrueAllocation(TENANT, alloc, LocalDate.of(2027, 3, 31));
+
+        assertThat(updated).isTrue();
+        assertThat(alloc.getStreakDays()).isEqualByComparingTo("9");
+        assertThat(alloc.getStreakEvaluatedUntil()).isEqualTo(yesterday);
+    }
+
+    @Test
+    @DisplayName("Fix #2: Mid-year switch respects lastAccruedOn and policy effectiveFrom (no double credit)")
+    void midYearSwitchNoDoubleCredit() {
+        Clock mayClock = Clock.fixed(Instant.parse("2027-05-01T01:00:00Z"), ZoneOffset.UTC);
+        LeaveAccrualServiceImpl mayService =
+                new LeaveAccrualServiceImpl(allocationRepo, policyRepo, employeeRepo, workedDaysService, mayClock);
+
+        LeavePolicy policy = streakPolicy(20);
+        policy.setEffectiveFrom(LocalDate.of(2027, 4, 1));
+        when(policyRepo.findById(POLICY_ID)).thenReturn(Optional.of(policy));
+
+        LeaveAllocation alloc = allocation2027();
+        alloc.setAccruedDays(new BigDecimal("3"));
+        alloc.setLastAccruedOn(LocalDate.of(2027, 3, 31));
+        alloc.setStreakEvaluatedUntil(null);
+
+        LocalDate aprStart = LocalDate.of(2027, 4, 1);
+        LocalDate aprEnd = LocalDate.of(2027, 4, 30);
+        Map<LocalDate, BigDecimal> worked = new HashMap<>();
+        for (int i = 0; i < 20; i++) {
+            worked.put(aprStart.plusDays(i), BigDecimal.ONE);
+        }
+        when(workedDaysService.evaluate(TENANT, EMPLOYEE, null, policy, aprStart, aprEnd))
+                .thenReturn(new WorkedDaysEvaluation(worked, Set.of()));
+
+        mayService.accrueAllocation(TENANT, alloc, LocalDate.of(2027, 4, 30));
+
+        assertThat(alloc.getAccruedDays()).isEqualByComparingTo("4");
+    }
+
+    @Test
+    @DisplayName("Fix #6: accrueAll on 1 Jan evaluates 31 Dec of previous year if streakEvaluatedUntil < yearEndDate")
+    void yearEndDec31EvaluatedOnJan1() {
+        Clock jan1Clock = Clock.fixed(Instant.parse("2028-01-01T01:00:00Z"), ZoneOffset.UTC);
+        LeaveAccrualServiceImpl jan1Service =
+                new LeaveAccrualServiceImpl(allocationRepo, policyRepo, employeeRepo, workedDaysService, jan1Clock);
+
+        LeavePolicy policy = streakPolicy(20);
+        when(policyRepo.findById(POLICY_ID)).thenReturn(Optional.of(policy));
+
+        LeaveAllocation alloc2027 = allocation2027();
+        alloc2027.setStreakDays(new BigDecimal("19"));
+        LocalDate dec30 = LocalDate.of(2027, 12, 30);
+        LocalDate dec31 = LocalDate.of(2027, 12, 31);
+        alloc2027.setStreakEvaluatedUntil(dec30);
+
+        LocalDate jan1 = LocalDate.of(2028, 1, 1);
+        when(allocationRepo.findByTenantIdAndYearStartDateLessThanEqualAndYearEndDateGreaterThanEqual(
+                        TENANT, jan1, jan1))
+                .thenReturn(List.of());
+        when(allocationRepo.findPendingYearEndStreakAllocations(TENANT, jan1, jan1.minusDays(7)))
+                .thenReturn(List.of(alloc2027));
+        when(workedDaysService.evaluate(TENANT, EMPLOYEE, null, policy, dec31, dec31))
+                .thenReturn(new WorkedDaysEvaluation(Map.of(dec31, BigDecimal.ONE), Set.of()));
+
+        int updatedCount = jan1Service.accrueAll(TENANT, jan1);
+
+        assertThat(updatedCount).isEqualTo(1);
+        assertThat(alloc2027.getAccruedDays()).isEqualByComparingTo("1");
+        assertThat(alloc2027.getStreakDays()).isEqualByComparingTo("0");
+        assertThat(alloc2027.getStreakEvaluatedUntil()).isEqualTo(dec31);
     }
 
     private static LeavePolicy streakPolicy(int minDays) {

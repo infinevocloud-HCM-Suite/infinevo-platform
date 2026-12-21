@@ -4,10 +4,12 @@ import com.infinevo.core.attendance.Attendance;
 import com.infinevo.core.attendance.AttendanceRepository;
 import com.infinevo.core.holiday.HolidayQueryService;
 import com.infinevo.core.holiday.HolidayResponse;
+import com.infinevo.core.lop.WorkingWeekSource;
 import com.infinevo.core.timesheet.ApprovedTimesheetHours;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -29,11 +31,16 @@ public class AccrualWorkedDaysService {
     static final BigDecimal ONE_DAY = BigDecimal.ONE;
     static final BigDecimal HALF_DAY = new BigDecimal("0.5");
 
+    private static final Set<DayOfWeek> DEFAULT_WORKING_DAYS =
+            EnumSet.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY);
+
     private final AttendanceRepository attendanceRepository;
     private final ApprovedTimesheetHours approvedTimesheetHours;
     private final HolidayQueryService holidayQueryService;
     private final LeaveRequestRepository leaveRequestRepository;
     private final LeaveTypeRepository leaveTypeRepository;
+    private final LeaveMonthlyLopRepository leaveMonthlyLopRepository;
+    private final WorkingWeekSource workingWeekSource;
 
     @Autowired
     public AccrualWorkedDaysService(
@@ -41,12 +48,32 @@ public class AccrualWorkedDaysService {
             @Autowired(required = false) ApprovedTimesheetHours approvedTimesheetHours,
             @Autowired(required = false) HolidayQueryService holidayQueryService,
             @Autowired(required = false) LeaveRequestRepository leaveRequestRepository,
-            @Autowired(required = false) LeaveTypeRepository leaveTypeRepository) {
+            @Autowired(required = false) LeaveTypeRepository leaveTypeRepository,
+            @Autowired(required = false) LeaveMonthlyLopRepository leaveMonthlyLopRepository,
+            @Autowired(required = false) WorkingWeekSource workingWeekSource) {
         this.attendanceRepository = attendanceRepository;
         this.approvedTimesheetHours = approvedTimesheetHours;
         this.holidayQueryService = holidayQueryService;
         this.leaveRequestRepository = leaveRequestRepository;
         this.leaveTypeRepository = leaveTypeRepository;
+        this.leaveMonthlyLopRepository = leaveMonthlyLopRepository;
+        this.workingWeekSource = workingWeekSource;
+    }
+
+    public AccrualWorkedDaysService(
+            AttendanceRepository attendanceRepository,
+            ApprovedTimesheetHours approvedTimesheetHours,
+            HolidayQueryService holidayQueryService,
+            LeaveRequestRepository leaveRequestRepository,
+            LeaveTypeRepository leaveTypeRepository) {
+        this(
+                attendanceRepository,
+                approvedTimesheetHours,
+                holidayQueryService,
+                leaveRequestRepository,
+                leaveTypeRepository,
+                null,
+                null);
     }
 
     public record WorkedDaysEvaluation(Map<LocalDate, BigDecimal> workedByDate, Set<LocalDate> neutralDates) {}
@@ -62,7 +89,7 @@ public class AccrualWorkedDaysService {
             return new WorkedDaysEvaluation(Map.of(), Set.of());
         }
 
-        Set<LocalDate> nonWorkingDates = resolveWeekendsAndHolidays(workLocationId, from, to);
+        Set<LocalDate> nonWorkingDates = resolveWeekendsAndHolidays(tenantId, employeeId, workLocationId, from, to);
         Map<LocalDate, BigDecimal> workedByDate =
                 evaluateSource(tenantId, employeeId, policy, from, to, nonWorkingDates);
 
@@ -177,35 +204,81 @@ public class AccrualWorkedDaysService {
                 unpaidLeaveTypeIds.add(lt.getId());
             }
         }
-        if (unpaidLeaveTypeIds.isEmpty()) {
+        if (unpaidLeaveTypeIds.isEmpty() && leaveMonthlyLopRepository == null) {
             return result;
         }
 
         for (LeaveRequest req : approvedLeaves) {
-            if (!unpaidLeaveTypeIds.contains(req.getLeaveTypeId())) {
-                continue;
-            }
-            LocalDate reqStart = req.getFromDate().isBefore(from) ? from : req.getFromDate();
-            LocalDate reqEnd = req.getToDate().isAfter(to) ? to : req.getToDate();
-            BigDecimal deduction = req.isHalfDay() ? HALF_DAY : ONE_DAY;
-            LocalDate d = reqStart;
-            while (!d.isAfter(reqEnd)) {
-                if (result.containsKey(d)) {
-                    BigDecimal remaining = result.get(d).subtract(deduction);
-                    result.put(d, remaining.compareTo(BigDecimal.ZERO) > 0 ? remaining : BigDecimal.ZERO);
+            boolean unpaidType = unpaidLeaveTypeIds.contains(req.getLeaveTypeId());
+            if (unpaidType) {
+                LocalDate reqStart = req.getFromDate().isBefore(from) ? from : req.getFromDate();
+                LocalDate reqEnd = req.getToDate().isAfter(to) ? to : req.getToDate();
+                BigDecimal deduction = req.isHalfDay() ? HALF_DAY : ONE_DAY;
+                LocalDate d = reqStart;
+                while (!d.isAfter(reqEnd)) {
+                    deductWorked(result, d, deduction);
+                    d = d.plusDays(1);
                 }
-                d = d.plusDays(1);
+            } else if (leaveMonthlyLopRepository != null && req.getId() != null) {
+                // Paid leave that exceeded balance (MARK_AS_LOP): deduct trailing LOP days from working days.
+                BigDecimal netLopDays = netLopDaysForRequest(tenantId, req.getId());
+                if (netLopDays.compareTo(BigDecimal.ZERO) > 0) {
+                    deductTrailingLopDays(result, req, from, to, netLopDays);
+                }
             }
         }
         return result;
     }
 
-    private Set<LocalDate> resolveWeekendsAndHolidays(UUID workLocationId, LocalDate from, LocalDate to) {
+    private BigDecimal netLopDaysForRequest(UUID tenantId, UUID leaveRequestId) {
+        List<LeaveMonthlyLop> rows =
+                leaveMonthlyLopRepository.findByTenantIdAndLeaveRequestId(tenantId, leaveRequestId);
+        BigDecimal total = BigDecimal.ZERO;
+        if (rows != null) {
+            for (LeaveMonthlyLop row : rows) {
+                if (row.getLopDays() != null) {
+                    total = total.add(row.getLopDays());
+                }
+            }
+        }
+        return total;
+    }
+
+    private void deductTrailingLopDays(
+            Map<LocalDate, BigDecimal> result, LeaveRequest req, LocalDate from, LocalDate to, BigDecimal netLopDays) {
+        BigDecimal remainingLop = netLopDays;
+        LocalDate d = req.getToDate();
+        while (!d.isBefore(req.getFromDate()) && remainingLop.compareTo(BigDecimal.ZERO) > 0) {
+            if (!d.isBefore(from) && !d.isAfter(to) && result.containsKey(d)) {
+                BigDecimal current = result.get(d);
+                if (current.compareTo(BigDecimal.ZERO) > 0) {
+                    BigDecimal deduction = remainingLop.compareTo(current) >= 0 ? current : remainingLop;
+                    deductWorked(result, d, deduction);
+                    remainingLop = remainingLop.subtract(deduction);
+                }
+            }
+            d = d.minusDays(1);
+        }
+    }
+
+    private static void deductWorked(Map<LocalDate, BigDecimal> result, LocalDate date, BigDecimal deduction) {
+        if (result.containsKey(date)) {
+            BigDecimal remaining = result.get(date).subtract(deduction);
+            result.put(date, remaining.compareTo(BigDecimal.ZERO) > 0 ? remaining : BigDecimal.ZERO);
+        }
+    }
+
+    private Set<LocalDate> resolveWeekendsAndHolidays(
+            UUID tenantId, UUID employeeId, UUID workLocationId, LocalDate from, LocalDate to) {
+        Set<DayOfWeek> workingDays =
+                workingWeekSource != null ? workingWeekSource.weekdaysFor(tenantId, employeeId) : null;
+        if (workingDays == null || workingDays.isEmpty()) {
+            workingDays = DEFAULT_WORKING_DAYS;
+        }
         Set<LocalDate> dates = new HashSet<>();
         LocalDate cursor = from;
         while (!cursor.isAfter(to)) {
-            DayOfWeek dow = cursor.getDayOfWeek();
-            if (dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY) {
+            if (!workingDays.contains(cursor.getDayOfWeek())) {
                 dates.add(cursor);
             }
             cursor = cursor.plusDays(1);
