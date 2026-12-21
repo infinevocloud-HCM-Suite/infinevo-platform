@@ -117,6 +117,9 @@ public final class LeaveTestSchema {
             if (!columnExists(conn, "leave_policy", "document_required_after_days")) {
                 executeResource(conn, "db/migration/core/V312__leave_policy_document_threshold.sql"); // D-166
             }
+            if (!columnExists(conn, "leave_policy", "min_days_worked_for_accrual")) {
+                executeResource(conn, "db/migration/core/V319__leave_policy_worked_days_accrual.sql"); // W-130
+            }
             if (!tableExists(conn, "leave_policy_eligibility")) {
                 executeResource(conn, "db/migration/core/V128__leave_policy_eligibility.sql");
                 executeResource(conn, "db/migration/core/V187__leave_policy_eligibility_employee.sql"); // W-79.1

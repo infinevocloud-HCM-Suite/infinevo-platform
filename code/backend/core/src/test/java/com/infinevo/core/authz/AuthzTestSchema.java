@@ -201,6 +201,10 @@ public final class AuthzTestSchema {
                     if (!columnExists(conn, "core", "leave_policy", "document_required_after_days")) {
                         executeResource(conn, "db/migration/core/V312__leave_policy_document_threshold.sql");
                     }
+                    // W-130: EL continuous worked-days accrual columns on core.leave_policy & core.leave_allocation.
+                    if (!columnExists(conn, "core", "leave_policy", "min_days_worked_for_accrual")) {
+                        executeResource(conn, "db/migration/core/V319__leave_policy_worked_days_accrual.sql");
+                    }
                     if (!tableExists(conn, "core", "pay_input")) {
                         executeResource(conn, "db/migration/core/V031__pay_input.sql");
                     }
