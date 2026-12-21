@@ -3,6 +3,7 @@ package com.infinevo.core.timesheet;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -26,5 +27,13 @@ public interface ApprovedTimesheetHours {
     default Map<LocalDate, BigDecimal> approvedHoursByDate(
             UUID tenantId, UUID employeeId, LocalDate from, LocalDate to) {
         return Map.of();
+    }
+
+    /**
+     * Dates between {@code from} and {@code to} inclusive that have {@code SUBMITTED} (pending approval) project
+     * lines on non-cancelled timesheets (W-130).
+     */
+    default Set<LocalDate> pendingDates(UUID tenantId, UUID employeeId, LocalDate from, LocalDate to) {
+        return Set.of();
     }
 }

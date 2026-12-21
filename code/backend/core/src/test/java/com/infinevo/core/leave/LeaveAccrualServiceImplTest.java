@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.infinevo.core.attendance.OpenAttendanceSession;
 import com.infinevo.core.employee.EmployeeRepository;
 import com.infinevo.core.leave.AccrualWorkedDaysService.WorkedDaysEvaluation;
+import com.infinevo.core.timesheet.ApprovedTimesheetHours;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -222,6 +224,89 @@ class LeaveAccrualServiceImplTest {
         assertThat(alloc2027.getAccruedDays()).isEqualByComparingTo("1");
         assertThat(alloc2027.getStreakDays()).isEqualByComparingTo("0");
         assertThat(alloc2027.getStreakEvaluatedUntil()).isEqualTo(dec31);
+    }
+
+    @Test
+    @DisplayName("Fix #7: Pending SUBMITTED timesheet holds cursor before pending date until approved 10 days later")
+    void pendingTimesheetHoldsCursorUntilApproved() {
+        Clock day15Clock = Clock.fixed(Instant.parse("2027-01-15T01:00:00Z"), ZoneOffset.UTC);
+        LeaveAccrualServiceImpl svc =
+                new LeaveAccrualServiceImpl(allocationRepo, policyRepo, employeeRepo, workedDaysService, day15Clock);
+        ApprovedTimesheetHours timesheetPort = mock(ApprovedTimesheetHours.class);
+        svc.setApprovedTimesheetHours(timesheetPort);
+
+        LeavePolicy policy = streakPolicy(20);
+        policy.setWorkedDaysSource(WorkedDaysSource.TIMESHEET);
+        when(policyRepo.findById(POLICY_ID)).thenReturn(Optional.of(policy));
+
+        LeaveAllocation alloc = allocation2027();
+        LocalDate start = LocalDate.of(2027, 1, 1);
+        LocalDate day12 = LocalDate.of(2027, 1, 12);
+        LocalDate day13 = LocalDate.of(2027, 1, 13);
+        LocalDate day14 = LocalDate.of(2027, 1, 14);
+
+        // Days 13-14 are SUBMITTED (not yet approved)
+        when(timesheetPort.pendingDates(TENANT, EMPLOYEE, start, day14)).thenReturn(Set.of(day13, day14));
+        Map<LocalDate, BigDecimal> approved12 = new HashMap<>();
+        for (int i = 0; i < 12; i++) {
+            approved12.put(start.plusDays(i), BigDecimal.ONE);
+        }
+        when(workedDaysService.evaluate(TENANT, EMPLOYEE, null, policy, start, day12))
+                .thenReturn(new WorkedDaysEvaluation(approved12, Set.of()));
+
+        svc.accrueAllocation(TENANT, alloc, day14);
+        assertThat(alloc.getStreakDays()).isEqualByComparingTo("12");
+        assertThat(alloc.getStreakEvaluatedUntil()).isEqualTo(day12);
+
+        // 10 days later (Jan 25): manager approves Days 13-20
+        Clock day25Clock = Clock.fixed(Instant.parse("2027-01-25T01:00:00Z"), ZoneOffset.UTC);
+        LeaveAccrualServiceImpl svcLater =
+                new LeaveAccrualServiceImpl(allocationRepo, policyRepo, employeeRepo, workedDaysService, day25Clock);
+        svcLater.setApprovedTimesheetHours(timesheetPort);
+
+        LocalDate day20 = LocalDate.of(2027, 1, 20);
+        when(timesheetPort.pendingDates(TENANT, EMPLOYEE, day13, day20)).thenReturn(Set.of());
+        Map<LocalDate, BigDecimal> approvedNext8 = new HashMap<>();
+        for (int i = 12; i < 20; i++) {
+            approvedNext8.put(start.plusDays(i), BigDecimal.ONE);
+        }
+        when(workedDaysService.evaluate(TENANT, EMPLOYEE, null, policy, day13, day20))
+                .thenReturn(new WorkedDaysEvaluation(approvedNext8, Set.of()));
+
+        svcLater.accrueAllocation(TENANT, alloc, day20);
+        assertThat(alloc.getAccruedDays()).isEqualByComparingTo("1");
+        assertThat(alloc.getStreakDays()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("Fix #8: Open night-shift ClockSession holds evalEnd before open attendanceDate until clock-out")
+    void openNightShiftSessionHoldsCursor() {
+        Clock jan11Clock = Clock.fixed(Instant.parse("2027-01-11T01:00:00Z"), ZoneOffset.UTC);
+        LeaveAccrualServiceImpl svc =
+                new LeaveAccrualServiceImpl(allocationRepo, policyRepo, employeeRepo, workedDaysService, jan11Clock);
+        OpenAttendanceSession openSessionPort = mock(OpenAttendanceSession.class);
+        svc.setOpenAttendanceSession(openSessionPort);
+
+        LeavePolicy policy = streakPolicy(20);
+        policy.setWorkedDaysSource(WorkedDaysSource.ATTENDANCE);
+        when(policyRepo.findById(POLICY_ID)).thenReturn(Optional.of(policy));
+
+        LeaveAllocation alloc = allocation2027();
+        LocalDate jan1 = LocalDate.of(2027, 1, 1);
+        LocalDate jan9 = LocalDate.of(2027, 1, 9);
+        LocalDate jan10 = LocalDate.of(2027, 1, 10);
+
+        when(openSessionPort.openAttendanceDate(TENANT, EMPLOYEE)).thenReturn(Optional.of(jan10));
+        Map<LocalDate, BigDecimal> worked9 = new HashMap<>();
+        for (int i = 0; i < 9; i++) {
+            worked9.put(jan1.plusDays(i), BigDecimal.ONE);
+        }
+        when(workedDaysService.evaluate(TENANT, EMPLOYEE, null, policy, jan1, jan9))
+                .thenReturn(new WorkedDaysEvaluation(worked9, Set.of()));
+
+        svc.accrueAllocation(TENANT, alloc, jan10);
+        assertThat(alloc.getStreakDays()).isEqualByComparingTo("9");
+        assertThat(alloc.getStreakEvaluatedUntil()).isEqualTo(jan9);
     }
 
     private static LeavePolicy streakPolicy(int minDays) {

@@ -88,6 +88,25 @@ public class HrmsApprovedTimesheetHours implements ApprovedTimesheetHours {
         return byDate;
     }
 
+    @Override
+    public Set<LocalDate> pendingDates(UUID tenantId, UUID employeeId, LocalDate from, LocalDate to) {
+        if (tenantId == null || employeeId == null || from == null || to == null || from.isAfter(to)) {
+            return Set.of();
+        }
+        List<DayProjectHours> rows =
+                dayEntries.sumByDateAndProject(tenantId, employeeId, from, to, TimesheetStatus.SUBMITTED);
+        if (rows.isEmpty()) {
+            return Set.of();
+        }
+        Set<LocalDate> dates = new HashSet<>();
+        for (DayProjectHours row : rows) {
+            if (row.getWorkDate() != null) {
+                dates.add(row.getWorkDate());
+            }
+        }
+        return dates;
+    }
+
     /** Hours per project with its name, by name; a deleted project keeps its name. */
     private List<ProjectHours> byProject(UUID tenantId, Map<UUID, BigDecimal> perProject) {
         if (perProject.isEmpty()) {

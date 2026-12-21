@@ -1,8 +1,10 @@
 package com.infinevo.core.leave;
 
+import com.infinevo.core.attendance.OpenAttendanceSession;
 import com.infinevo.core.employee.Employee;
 import com.infinevo.core.employee.EmployeeRepository;
 import com.infinevo.core.leave.AccrualWorkedDaysService.WorkedDaysEvaluation;
+import com.infinevo.core.timesheet.ApprovedTimesheetHours;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -11,6 +13,7 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +33,12 @@ public class LeaveAccrualServiceImpl implements LeaveAccrualService {
     private final EmployeeRepository employeeRepository;
     private final AccrualWorkedDaysService accrualWorkedDaysService;
     private final Clock clock;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ApprovedTimesheetHours approvedTimesheetHours;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private OpenAttendanceSession openAttendanceSession;
 
     @org.springframework.beans.factory.annotation.Autowired
     public LeaveAccrualServiceImpl(
@@ -275,6 +284,35 @@ public class LeaveAccrualServiceImpl implements LeaveAccrualService {
             evalEnd = terminationDate;
         }
 
+        // Fix #7: Hold cursor before any SUBMITTED (pending approval) timesheet dates so late approval never resets
+        // streaks.
+        if (policy.getWorkedDaysSource() == WorkedDaysSource.TIMESHEET
+                && approvedTimesheetHours != null
+                && !evalStart.isAfter(evalEnd)) {
+            Set<LocalDate> pending =
+                    approvedTimesheetHours.pendingDates(tenantId, allocation.getEmployeeId(), evalStart, evalEnd);
+            if (pending != null && !pending.isEmpty()) {
+                LocalDate earliestPending =
+                        pending.stream().min(LocalDate::compareTo).orElse(null);
+                if (earliestPending != null && !earliestPending.isAfter(evalEnd)) {
+                    evalEnd = earliestPending.minusDays(1);
+                }
+            }
+        }
+
+        // Fix #8: Hold cursor before any open (unclosed) night-shift attendance session so clock-out after 01:00 UTC is
+        // not missed.
+        if (policy.getWorkedDaysSource() == WorkedDaysSource.ATTENDANCE
+                && openAttendanceSession != null
+                && !evalStart.isAfter(evalEnd)) {
+            LocalDate openDate = openAttendanceSession
+                    .openAttendanceDate(tenantId, allocation.getEmployeeId())
+                    .orElse(null);
+            if (openDate != null && !openDate.isAfter(evalEnd)) {
+                evalEnd = openDate.minusDays(1);
+            }
+        }
+
         if (evalStart.isAfter(evalEnd)) {
             return false;
         }
@@ -311,5 +349,13 @@ public class LeaveAccrualServiceImpl implements LeaveAccrualService {
         }
         leaveAllocationRepository.save(allocation);
         return true;
+    }
+
+    void setApprovedTimesheetHours(ApprovedTimesheetHours approvedTimesheetHours) {
+        this.approvedTimesheetHours = approvedTimesheetHours;
+    }
+
+    void setOpenAttendanceSession(OpenAttendanceSession openAttendanceSession) {
+        this.openAttendanceSession = openAttendanceSession;
     }
 }

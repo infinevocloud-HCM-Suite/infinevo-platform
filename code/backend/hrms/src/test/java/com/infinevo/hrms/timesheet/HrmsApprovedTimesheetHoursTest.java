@@ -108,4 +108,16 @@ class HrmsApprovedTimesheetHoursTest {
         var byDate = port.approvedHoursByDate(TENANT, EMPLOYEE, FROM, TO);
         assertThat(byDate).containsEntry(FROM, new BigDecimal("8.50"));
     }
+
+    @Test
+    @DisplayName("pendingDates returns workDates for SUBMITTED lines awaiting approval (W-130)")
+    void pendingDatesReturnsSubmittedDates() {
+        TimesheetDayEntryRepository.DayProjectHours s1 = mock(TimesheetDayEntryRepository.DayProjectHours.class);
+        when(s1.getWorkDate()).thenReturn(FROM);
+        when(dayEntries.sumByDateAndProject(TENANT, EMPLOYEE, FROM, TO, TimesheetStatus.SUBMITTED))
+                .thenReturn(List.of(s1));
+
+        var pending = port.pendingDates(TENANT, EMPLOYEE, FROM, TO);
+        assertThat(pending).containsExactly(FROM);
+    }
 }
