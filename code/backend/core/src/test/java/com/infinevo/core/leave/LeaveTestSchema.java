@@ -124,6 +124,9 @@ public final class LeaveTestSchema {
             if (!tableExists(conn, "leave_allocation")) {
                 executeResource(conn, "db/migration/core/V129__leave_allocation.sql");
             }
+            if (!columnExists(conn, "leave_policy", "min_days_worked_for_accrual")) {
+                executeResource(conn, "db/migration/core/V320__leave_policy_worked_days_accrual.sql"); // W-130
+            }
             if (!tableExists(conn, "leave_request")) {
                 executeResource(conn, "db/migration/core/V130__leave_request.sql");
             }

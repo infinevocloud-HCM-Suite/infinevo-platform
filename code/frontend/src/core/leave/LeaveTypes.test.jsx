@@ -264,4 +264,29 @@ describe('LeaveTypes component', () => {
       expect(screen.getByText('1 leave types')).toBeDefined();
     });
   });
+
+  it('displays Min <N>d worked tag in Policy Summary when configured (W-130)', async () => {
+    leaveTypeService.list.mockResolvedValue([
+      {
+        id: 'type-el',
+        name: 'Earned Leave',
+        code: 'EL',
+        isPaid: true,
+        unit: 'DAYS',
+        allowHalfDay: true,
+        isActive: true,
+        policy: {
+          annualDays: 12,
+          exceedBalanceMode: 'noLimit',
+          minDaysWorkedForAccrual: 20,
+        },
+      },
+    ]);
+
+    render(<LeaveTypes />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Min 20d worked')).toBeDefined();
+    });
+  });
 });

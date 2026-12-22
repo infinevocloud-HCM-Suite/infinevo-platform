@@ -86,4 +86,26 @@ class HrmsApprovedTimesheetHoursTest {
         });
         assertThat(answer.pendingHours()).isEqualByComparingTo(BigDecimal.ZERO);
     }
+
+    @Test
+    @DisplayName("approvedHoursByDate sums hours per workDate for APPROVED lines (W-130)")
+    void approvedHoursByDateSumsPerDate() {
+        UUID project1 = UUID.randomUUID();
+        UUID project2 = UUID.randomUUID();
+        TimesheetDayEntryRepository.DayProjectHours r1 = mock(TimesheetDayEntryRepository.DayProjectHours.class);
+        when(r1.getWorkDate()).thenReturn(FROM);
+        when(r1.getProjectId()).thenReturn(project1);
+        when(r1.getHours()).thenReturn(new BigDecimal("4.50"));
+
+        TimesheetDayEntryRepository.DayProjectHours r2 = mock(TimesheetDayEntryRepository.DayProjectHours.class);
+        when(r2.getWorkDate()).thenReturn(FROM);
+        when(r2.getProjectId()).thenReturn(project2);
+        when(r2.getHours()).thenReturn(new BigDecimal("4.00"));
+
+        when(dayEntries.sumByDateAndProject(TENANT, EMPLOYEE, FROM, TO, TimesheetStatus.APPROVED))
+                .thenReturn(List.of(r1, r2));
+
+        var byDate = port.approvedHoursByDate(TENANT, EMPLOYEE, FROM, TO);
+        assertThat(byDate).containsEntry(FROM, new BigDecimal("8.50"));
+    }
 }

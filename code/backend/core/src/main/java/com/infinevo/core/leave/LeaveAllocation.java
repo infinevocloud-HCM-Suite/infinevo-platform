@@ -75,6 +75,12 @@ public class LeaveAllocation {
     @Column(name = "last_reset_on")
     private LocalDate lastResetOn;
 
+    @Column(name = "streak_days", nullable = false, precision = 6, scale = 2)
+    private BigDecimal streakDays = BigDecimal.ZERO;
+
+    @Column(name = "streak_evaluated_until")
+    private LocalDate streakEvaluatedUntil;
+
     @Column(name = "policy_id", nullable = false)
     private UUID policyId;
 
@@ -141,6 +147,9 @@ public class LeaveAllocation {
         }
         if (proRateFactor == null) {
             proRateFactor = BigDecimal.ONE;
+        }
+        if (streakDays == null) {
+            streakDays = BigDecimal.ZERO;
         }
     }
 
@@ -295,5 +304,21 @@ public class LeaveAllocation {
 
     public void setUpdatedBy(String updatedBy) {
         this.updatedBy = updatedBy;
+    }
+
+    public BigDecimal getStreakDays() {
+        return streakDays;
+    }
+
+    public void setStreakDays(BigDecimal streakDays) {
+        this.streakDays = streakDays;
+    }
+
+    public LocalDate getStreakEvaluatedUntil() {
+        return streakEvaluatedUntil;
+    }
+
+    public void setStreakEvaluatedUntil(LocalDate streakEvaluatedUntil) {
+        this.streakEvaluatedUntil = streakEvaluatedUntil;
     }
 }

@@ -18,6 +18,16 @@ public interface LeaveAccrualService {
     int accrueAll(UUID tenantId, LocalDate asOf);
 
     /**
+     * Finishes the worked-days streak of every leave year that has just ended, through its last day, so the year-end
+     * reset carries forward the final credit (W-130). Run before {@link LeaveResetService#resetAll}.
+     *
+     * @param tenantId tenant ID
+     * @param asOf evaluation date
+     * @return number of allocations updated
+     */
+    int closeEndedStreakYears(UUID tenantId, LocalDate asOf);
+
+    /**
      * Accrues leave for a single allocation if eligible and not already accrued for this period.
      *
      * @param tenantId tenant ID

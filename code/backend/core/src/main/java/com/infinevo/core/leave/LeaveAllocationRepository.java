@@ -45,4 +45,16 @@ public interface LeaveAllocationRepository extends JpaRepository<LeaveAllocation
             @org.springframework.data.repository.query.Param("leaveTypeId") UUID leaveTypeId,
             @org.springframework.data.repository.query.Param("yearStart") LocalDate yearStart,
             @org.springframework.data.repository.query.Param("yearEnd") LocalDate yearEnd);
+
+    /**
+     * Allocations whose year recently ended before {@code asOf} but whose worked-days streak was not yet evaluated
+     * through {@code yearEndDate} (e.g. 31 December evaluated on 1 January) (W-130).
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT a FROM LeaveAllocation a WHERE a.tenantId = :tenantId "
+            + "AND a.yearEndDate < :asOf AND a.yearEndDate >= :cutoff "
+            + "AND (a.streakEvaluatedUntil IS NULL OR a.streakEvaluatedUntil < a.yearEndDate)")
+    List<LeaveAllocation> findPendingYearEndStreakAllocations(
+            @org.springframework.data.repository.query.Param("tenantId") UUID tenantId,
+            @org.springframework.data.repository.query.Param("asOf") LocalDate asOf,
+            @org.springframework.data.repository.query.Param("cutoff") LocalDate cutoff);
 }

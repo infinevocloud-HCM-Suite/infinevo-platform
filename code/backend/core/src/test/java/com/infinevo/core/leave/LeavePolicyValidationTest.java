@@ -160,6 +160,74 @@ class LeavePolicyValidationTest {
     }
 
     @Test
+    @DisplayName("worked-days accrual requires monthly accrual, source, and valid timesheet hours (W-130)")
+    void workedDaysAccrualValidation() {
+        LeavePolicyRequest invalidHalf = new LeavePolicyRequest(
+                BigDecimal.valueOf(12),
+                true,
+                AccrualFrequency.MONTHLY,
+                BigDecimal.ONE,
+                20,
+                WorkedDaysSource.TIMESHEET,
+                false,
+                BigDecimal.valueOf(8),
+                BigDecimal.valueOf(8), // half == full is invalid
+                false,
+                null,
+                false,
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                false,
+                false,
+                ExceedBalanceMode.NO_LIMIT,
+                null,
+                false,
+                null,
+                null,
+                EFFECTIVE_DATE,
+                List.of());
+
+        assertThatThrownBy(() -> LeavePolicyValidator.validate(invalidHalf))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("timesheetHalfDayHours");
+
+        LeavePolicyRequest validTimesheet = new LeavePolicyRequest(
+                BigDecimal.valueOf(12),
+                true,
+                AccrualFrequency.MONTHLY,
+                BigDecimal.ONE,
+                20,
+                WorkedDaysSource.TIMESHEET,
+                false,
+                BigDecimal.valueOf(8),
+                BigDecimal.valueOf(4),
+                false,
+                null,
+                false,
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                false,
+                false,
+                ExceedBalanceMode.NO_LIMIT,
+                null,
+                false,
+                null,
+                null,
+                EFFECTIVE_DATE,
+                List.of());
+
+        LeavePolicyValidator.validate(validTimesheet);
+    }
+
+    @Test
     @DisplayName("reset frequency outside its vocabulary is refused")
     void resetFrequencyOutsideVocabularyIsRefused() {
         assertThatThrownBy(() -> ResetFrequency.fromString("weekly"))

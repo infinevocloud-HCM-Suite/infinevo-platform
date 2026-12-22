@@ -206,6 +206,24 @@ public class LeaveTypeServiceImpl implements LeaveTypeService {
         policy.setAccrualEnabled(request.accrualEnabled());
         policy.setAccrualFrequency(request.accrualFrequency());
         policy.setAccrualUnits(request.accrualUnits());
+        Integer minDaysWorked = request.minDaysWorkedForAccrual();
+        policy.setMinDaysWorkedForAccrual(minDaysWorked);
+        if (minDaysWorked != null) {
+            policy.setWorkedDaysSource(request.workedDaysSource());
+            policy.setAccrualCountHolidaysWeekends(Boolean.TRUE.equals(request.accrualCountHolidaysWeekends()));
+            if (request.workedDaysSource() == WorkedDaysSource.TIMESHEET) {
+                policy.setTimesheetFullDayHours(request.timesheetFullDayHours());
+                policy.setTimesheetHalfDayHours(request.timesheetHalfDayHours());
+            } else {
+                policy.setTimesheetFullDayHours(null);
+                policy.setTimesheetHalfDayHours(null);
+            }
+        } else {
+            policy.setWorkedDaysSource(null);
+            policy.setAccrualCountHolidaysWeekends(false);
+            policy.setTimesheetFullDayHours(null);
+            policy.setTimesheetHalfDayHours(null);
+        }
         policy.setResetEnabled(request.resetEnabled());
         policy.setResetFrequency(request.resetFrequency());
         policy.setCarryForwardEnabled(request.carryForwardEnabled());

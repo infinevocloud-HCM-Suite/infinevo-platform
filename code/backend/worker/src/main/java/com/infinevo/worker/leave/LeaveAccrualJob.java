@@ -51,6 +51,8 @@ public class LeaveAccrualJob {
         for (UUID tenantId : tenantIds) {
             try {
                 TenantContext.set(tenantId);
+                // Close last year's worked-days streaks first, so the reset carries forward the final credit (W-130).
+                accrualService.closeEndedStreakYears(tenantId, asOf);
                 resetService.resetAll(tenantId, asOf);
                 accrualService.accrueAll(tenantId, asOf);
             } catch (Exception e) {

@@ -19,7 +19,11 @@ import { departmentService } from '../org/departmentService.js';
 import { designationService } from '../org/designationService.js';
 import { workLocationService } from '../org/workLocationService.js';
 import { EmployeePicker } from './EmployeePicker.jsx';
-import { isSickLeaveType, parseDocumentPolicyFields } from './leavePolicyUtils.js';
+import {
+  isSickLeaveType,
+  parseDocumentPolicyFields,
+  parseWorkedDaysPolicyFields,
+} from './leavePolicyUtils.js';
 import { successMsg, errorMsg } from '@shared/ui/msgHelper.js';
 import { formatDate } from '@shared/ui/format.js';
 
@@ -35,11 +39,17 @@ const { Text } = Typography;
 export function PolicyForm({ leaveType, onSuccess, onCancel }) {
   const isSickLeave = isSickLeaveType(leaveType);
   const initialDocState = parseDocumentPolicyFields(leaveType?.policy);
+  const initialWorkedState = parseWorkedDaysPolicyFields(leaveType?.policy);
 
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
   const [exceedMode, setExceedMode] = useState(leaveType?.policy?.exceedBalanceMode || 'noLimit');
   const [accrualOn, setAccrualOn] = useState(Boolean(leaveType?.policy?.accrualEnabled));
+  const [accrualFreq, setAccrualFreq] = useState(leaveType?.policy?.accrualFrequency || 'monthly');
+  const [minDaysMode, setMinDaysMode] = useState(initialWorkedState.minDaysMode);
+  const [workedDaysSource, setWorkedDaysSource] = useState(initialWorkedState.workedDaysSource);
+  const [fullDayHoursMode, setFullDayHoursMode] = useState(initialWorkedState.fullDayHoursMode);
+  const [halfDayHoursMode, setHalfDayHoursMode] = useState(initialWorkedState.halfDayHoursMode);
   const [carryForwardOn, setCarryForwardOn] = useState(Boolean(leaveType?.policy?.carryForwardEnabled));
   const [requiresDocOn, setRequiresDocOn] = useState(initialDocState.requiresDocument);
   const [docThresholdMode, setDocThresholdMode] = useState(initialDocState.docThresholdMode);
@@ -72,6 +82,12 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
 
       setExceedMode(p.exceedBalanceMode || 'noLimit');
       setAccrualOn(Boolean(p.accrualEnabled));
+      setAccrualFreq(p.accrualFrequency || 'monthly');
+      const workedFields = parseWorkedDaysPolicyFields(p);
+      setMinDaysMode(workedFields.minDaysMode);
+      setWorkedDaysSource(workedFields.workedDaysSource);
+      setFullDayHoursMode(workedFields.fullDayHoursMode);
+      setHalfDayHoursMode(workedFields.halfDayHoursMode);
       setCarryForwardOn(Boolean(p.carryForwardEnabled));
       const docFields = parseDocumentPolicyFields(p);
       setRequiresDocOn(docFields.requiresDocument);
@@ -86,6 +102,14 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
         accrualEnabled: p.accrualEnabled,
         accrualFrequency: p.accrualFrequency || 'monthly',
         accrualUnits: p.accrualUnits,
+        minDaysMode: workedFields.minDaysMode,
+        customMinDaysWorked: workedFields.customMinDaysWorked,
+        workedDaysSource: workedFields.workedDaysSource,
+        accrualCountHolidaysWeekends: workedFields.accrualCountHolidaysWeekends,
+        fullDayHoursMode: workedFields.fullDayHoursMode,
+        customFullDayHours: workedFields.customFullDayHours,
+        halfDayHoursMode: workedFields.halfDayHoursMode,
+        customHalfDayHours: workedFields.customHalfDayHours,
         resetEnabled: p.resetEnabled,
         resetFrequency: p.resetFrequency || 'yearly',
         carryForwardEnabled: p.carryForwardEnabled,
@@ -106,6 +130,11 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
     } else {
       setExceedMode('noLimit');
       setAccrualOn(false);
+      setAccrualFreq('monthly');
+      setMinDaysMode('none');
+      setWorkedDaysSource('attendance');
+      setFullDayHoursMode('8');
+      setHalfDayHoursMode('4');
       setCarryForwardOn(false);
       setRequiresDocOn(false);
       setDocThresholdMode('always');
@@ -114,6 +143,14 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
         effectiveFrom: undefined,
         accrualEnabled: false,
         accrualFrequency: 'monthly',
+        minDaysMode: 'none',
+        customMinDaysWorked: undefined,
+        workedDaysSource: 'attendance',
+        accrualCountHolidaysWeekends: false,
+        fullDayHoursMode: '8',
+        customFullDayHours: undefined,
+        halfDayHoursMode: '4',
+        customHalfDayHours: undefined,
         resetEnabled: true,
         resetFrequency: 'yearly',
         carryForwardEnabled: false,
@@ -151,12 +188,44 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
           }
         }
 
+        let minDaysWorkedForAccrual = null;
+        let resolvedSource = null;
+        let countHolidaysWeekends = false;
+        let timesheetFullDayHours = null;
+        let timesheetHalfDayHours = null;
+
+        if (values.accrualEnabled && values.accrualFrequency === 'monthly' && values.minDaysMode !== 'none') {
+          minDaysWorkedForAccrual =
+            values.minDaysMode === 'custom'
+              ? values.customMinDaysWorked ?? null
+              : Number(values.minDaysMode);
+          if (minDaysWorkedForAccrual != null) {
+            resolvedSource = values.workedDaysSource || 'attendance';
+            countHolidaysWeekends = Boolean(values.accrualCountHolidaysWeekends);
+            if (resolvedSource === 'timesheet') {
+              timesheetFullDayHours =
+                values.fullDayHoursMode === 'custom'
+                  ? values.customFullDayHours ?? null
+                  : Number(values.fullDayHoursMode);
+              timesheetHalfDayHours =
+                values.halfDayHoursMode === 'custom'
+                  ? values.customHalfDayHours ?? null
+                  : Number(values.halfDayHoursMode);
+            }
+          }
+        }
+
         const payload = {
           annualDays: values.annualDays,
           effectiveFrom: values.effectiveFrom ? values.effectiveFrom.format('YYYY-MM-DD') : null,
           accrualEnabled: Boolean(values.accrualEnabled),
           accrualFrequency: values.accrualEnabled ? values.accrualFrequency : null,
           accrualUnits: values.accrualUnits || null,
+          minDaysWorkedForAccrual,
+          workedDaysSource: resolvedSource,
+          accrualCountHolidaysWeekends: countHolidaysWeekends,
+          timesheetFullDayHours,
+          timesheetHalfDayHours,
           resetEnabled: Boolean(values.resetEnabled),
           resetFrequency: values.resetEnabled ? values.resetFrequency : null,
           carryForwardEnabled: Boolean(values.carryForwardEnabled),
@@ -228,23 +297,185 @@ export function PolicyForm({ leaveType, onSuccess, onCancel }) {
       </Row>
 
       {accrualOn && (
-        <Row gutter={16}>
-          <Col span={12}>
-            <Form.Item name="accrualFrequency" label="Accrual Frequency">
-              <Select
-                options={[
-                  { value: 'monthly', label: 'Monthly' },
-                  { value: 'yearly', label: 'Yearly' },
-                ]}
-              />
-            </Form.Item>
-          </Col>
-          <Col span={12}>
-            <Form.Item name="accrualUnits" label="Accrual Units per Period">
-              <InputNumber min={0} max={30} step={0.25} style={{ width: '100%' }} />
-            </Form.Item>
-          </Col>
-        </Row>
+        <>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="accrualFrequency" label="Accrual Frequency">
+                <Select
+                  onChange={setAccrualFreq}
+                  options={[
+                    { value: 'monthly', label: 'Monthly' },
+                    { value: 'yearly', label: 'Yearly' },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="accrualUnits" label="Accrual Units per Period">
+                <InputNumber min={0} max={30} step={0.25} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          {accrualFreq === 'monthly' && (
+            <>
+              <Row gutter={16}>
+                <Col span={12}>
+                  <Form.Item name="minDaysMode" label="Minimum Days Worked">
+                    <Radio.Group onChange={(e) => setMinDaysMode(e.target.value)}>
+                      <Radio.Button value="none">None</Radio.Button>
+                      <Radio.Button value="10">10</Radio.Button>
+                      <Radio.Button value="20">20</Radio.Button>
+                      <Radio.Button value="custom">Custom</Radio.Button>
+                    </Radio.Group>
+                  </Form.Item>
+                </Col>
+                {minDaysMode === 'custom' && (
+                  <Col span={12}>
+                    <Form.Item
+                      name="customMinDaysWorked"
+                      label="Custom Minimum Days"
+                      rules={[
+                        { required: true, message: 'Enter minimum worked days (1–366)' },
+                        { type: 'number', min: 1, max: 366, message: 'Must be between 1 and 366' },
+                      ]}
+                    >
+                      <InputNumber min={1} max={366} precision={0} style={{ width: '100%' }} />
+                    </Form.Item>
+                  </Col>
+                )}
+              </Row>
+
+              {minDaysMode !== 'none' && (
+                <>
+                  <Row gutter={16}>
+                    <Col span={12}>
+                      <Form.Item
+                        name="workedDaysSource"
+                        label="Worked Days Source"
+                        rules={[{ required: true, message: 'Select a worked days source' }]}
+                      >
+                        <Select
+                          onChange={setWorkedDaysSource}
+                          options={[
+                            { value: 'attendance', label: 'Attendance' },
+                            { value: 'timesheet', label: 'Approved Timesheet' },
+                            { value: 'leaveCalendar', label: 'Working Days minus Leave' },
+                          ]}
+                        />
+                      </Form.Item>
+                    </Col>
+                    <Col span={12}>
+                      <Form.Item
+                        name="accrualCountHolidaysWeekends"
+                        label="Count Holidays & Weekends"
+                        valuePropName="checked"
+                      >
+                        <Switch />
+                      </Form.Item>
+                    </Col>
+                  </Row>
+
+                  {workedDaysSource === 'timesheet' && (
+                    <Row gutter={16}>
+                      <Col span={12}>
+                        <Form.Item name="fullDayHoursMode" label="1 Day Hours">
+                          <Radio.Group onChange={(e) => setFullDayHoursMode(e.target.value)}>
+                            <Radio.Button value="8">8 hr</Radio.Button>
+                            <Radio.Button value="9">9 hr</Radio.Button>
+                            <Radio.Button value="custom">Custom</Radio.Button>
+                          </Radio.Group>
+                        </Form.Item>
+                        {fullDayHoursMode === 'custom' && (
+                          <Form.Item
+                            name="customFullDayHours"
+                            label="Custom 1 Day Hours"
+                            rules={[
+                              { required: true, message: 'Enter 1 day hours (0.5–24)' },
+                              { type: 'number', min: 0.5, max: 24, message: 'Must be between 0.5 and 24' },
+                            ]}
+                          >
+                            <InputNumber min={0.5} max={24} step={0.5} style={{ width: '100%' }} />
+                          </Form.Item>
+                        )}
+                      </Col>
+                      <Col span={12}>
+                        <Form.Item
+                          name="halfDayHoursMode"
+                          label="Half Day Hours"
+                          dependencies={['fullDayHoursMode', 'customFullDayHours']}
+                          rules={[
+                            ({ getFieldValue }) => ({
+                              validator(_, value) {
+                                const fullMode = getFieldValue('fullDayHoursMode');
+                                const fullHours =
+                                  fullMode === 'custom'
+                                    ? Number(getFieldValue('customFullDayHours'))
+                                    : Number(fullMode);
+                                const halfHours =
+                                  value === 'custom'
+                                    ? Number(getFieldValue('customHalfDayHours'))
+                                    : Number(value);
+                                if (
+                                  value !== 'custom' &&
+                                  Number.isFinite(fullHours) &&
+                                  Number.isFinite(halfHours) &&
+                                  halfHours >= fullHours
+                                ) {
+                                  return Promise.reject(
+                                    new Error('Half day hours must be less than 1 day hours')
+                                  );
+                                }
+                                return Promise.resolve();
+                              },
+                            }),
+                          ]}
+                        >
+                          <Radio.Group onChange={(e) => setHalfDayHoursMode(e.target.value)}>
+                            <Radio.Button value="4">4 hr</Radio.Button>
+                            <Radio.Button value="5">5 hr</Radio.Button>
+                            <Radio.Button value="5.5">5.5 hr</Radio.Button>
+                            <Radio.Button value="custom">Custom</Radio.Button>
+                          </Radio.Group>
+                        </Form.Item>
+                        {halfDayHoursMode === 'custom' && (
+                          <Form.Item
+                            name="customHalfDayHours"
+                            label="Custom Half Day Hours"
+                            dependencies={['fullDayHoursMode', 'customFullDayHours']}
+                            rules={[
+                              { required: true, message: 'Enter half day hours' },
+                              ({ getFieldValue }) => ({
+                                validator(_, value) {
+                                  if (value == null || Number(value) <= 0) {
+                                    return Promise.reject(new Error('Must be greater than 0'));
+                                  }
+                                  const fullMode = getFieldValue('fullDayHoursMode');
+                                  const fullHours =
+                                    fullMode === 'custom'
+                                      ? Number(getFieldValue('customFullDayHours'))
+                                      : Number(fullMode);
+                                  if (Number.isFinite(fullHours) && Number(value) >= fullHours) {
+                                    return Promise.reject(
+                                      new Error('Half day hours must be less than 1 day hours')
+                                    );
+                                  }
+                                  return Promise.resolve();
+                                },
+                              }),
+                            ]}
+                          >
+                            <InputNumber min={0.5} max={23.5} step={0.5} style={{ width: '100%' }} />
+                          </Form.Item>
+                        )}
+                      </Col>
+                    </Row>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </>
       )}
 
       <Divider />

@@ -1,6 +1,8 @@
 package com.infinevo.core.timesheet;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -17,4 +19,12 @@ public interface ApprovedTimesheetHours {
      * give {@link ApprovedHours#empty()}.
      */
     ApprovedHours approvedHours(UUID tenantId, UUID employeeId, LocalDate from, LocalDate to);
+
+    /**
+     * Total approved hours keyed by work date between {@code from} and {@code to} inclusive (W-130).
+     */
+    default Map<LocalDate, BigDecimal> approvedHoursByDate(
+            UUID tenantId, UUID employeeId, LocalDate from, LocalDate to) {
+        return Map.of();
+    }
 }
