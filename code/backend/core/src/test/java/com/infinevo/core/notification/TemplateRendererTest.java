@@ -69,4 +69,18 @@ class TemplateRendererTest {
         assertThat(TemplateRenderer.hasMalformedPlaceholder("Hello ${name")).isTrue();
         assertThat(TemplateRenderer.hasMalformedPlaceholder("costs $5")).isFalse();
     }
+
+    @Test
+    @DisplayName("Conditional blocks render logo when present and fall back to tenant name when blank")
+    void conditionalBlockRendersLogoOrFallback() {
+        String tpl = "{{#if tenant_logo_url}}<img src=\"${tenant_logo_url}\" alt=\"${tenant_name}\" />"
+                + "{{else}}<span>${tenant_name}</span>{{/if}}";
+
+        assertThat(renderer.render(
+                        tpl, Map.of("tenant_name", "Acme Corp", "tenant_logo_url", "https://cdn.test/logo.png"), true))
+                .isEqualTo("<img src=\"https://cdn.test/logo.png\" alt=\"Acme Corp\" />");
+
+        assertThat(renderer.render(tpl, Map.of("tenant_name", "Acme & Co", "tenant_logo_url", ""), true))
+                .isEqualTo("<span>Acme &amp; Co</span>");
+    }
 }

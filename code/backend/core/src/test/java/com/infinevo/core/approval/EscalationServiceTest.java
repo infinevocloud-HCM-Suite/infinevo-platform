@@ -13,6 +13,8 @@ import com.infinevo.core.employee.EmployeeRepository;
 import com.infinevo.core.notification.NotificationEvent;
 import com.infinevo.core.notification.NotificationService;
 import com.infinevo.core.org.ReportingLineService;
+import com.infinevo.core.tenant.TenantBranding;
+import com.infinevo.core.tenant.TenantProfileService;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -393,6 +395,74 @@ class EscalationServiceTest {
         // Second sweep on the same day must NOT send a duplicate warning
         escalationService.escalateOverdueSteps(tenantId, wednesday);
         verify(notificationService).compose(eq(NotificationEvent.APPROVAL_ESCALATION_WARNING), eq(approverId), any());
+    }
+
+    @Test
+    @DisplayName("pre-escalation warning includes tenant name and absolute tenant logo URL")
+    void preEscalationWarningIncludesTenantLogoUrl() {
+        NotificationService notificationService = mock(NotificationService.class);
+        ApprovalEmailActionService emailActionService = mock(ApprovalEmailActionService.class);
+        TenantProfileService tenantProfileService = mock(TenantProfileService.class);
+
+        when(emailActionService.isSigningConfigured()).thenReturn(true);
+        when(emailActionService.issueLinksForStep(eq(tenantId), any(), eq(Duration.ofHours(48))))
+                .thenReturn(new ApprovalEmailActionService.EmailActionLinks(
+                        "https://app.test/approvals/email-action?token=approve1",
+                        "https://app.test/approvals/email-action?token=reject1"));
+        when(tenantProfileService.branding())
+                .thenReturn(Optional.of(
+                        new TenantBranding("Acme Corp", null, UUID.randomUUID(), "/api/v1/documents/download?t=sig1")));
+
+        escalationService.setNotificationService(notificationService);
+        escalationService.setEmailActionService(emailActionService);
+        escalationService.setTenantProfileService(tenantProfileService);
+        escalationService.setPortalBaseUrl("https://app.test/approvals");
+
+        LocalDate monday = LocalDate.of(2026, 9, 21);
+        LocalDate wednesday = LocalDate.of(2026, 9, 23);
+
+        UUID instanceId = UUID.randomUUID();
+        UUID definitionId = UUID.randomUUID();
+        UUID requesterId = UUID.randomUUID();
+        UUID approverId = UUID.randomUUID();
+
+        ApprovalInstance instance = new ApprovalInstance(
+                tenantId,
+                ApprovalFlowType.LEAVE,
+                definitionId,
+                new SubjectRef("leave_request", UUID.randomUUID()),
+                requesterId);
+        instance.setId(instanceId);
+        instance.setStatus(InstanceStatus.PENDING);
+
+        ApprovalStep step = new ApprovalStep(tenantId, instanceId, 0, null, ApproverKind.REPORTING_MANAGER, approverId);
+        step.setId(UUID.randomUUID());
+        step.setCreatedAt(monday.atStartOfDay(ZoneOffset.UTC).toInstant());
+
+        ApprovalStepDefinition step1 = new ApprovalStepDefinition(ApproverKind.REPORTING_MANAGER, null, 3, false);
+        ApprovalDefinition definition = new ApprovalDefinition(
+                tenantId,
+                ApprovalFlowType.LEAVE,
+                StepOrdering.SEQUENTIAL,
+                List.of(step1),
+                CommentScope.PER_STEP,
+                true,
+                LocalDate.of(2024, 1, 1),
+                "system");
+
+        when(stepRepository.findByTenantIdAndDecisionIsNullOrderByCreatedAtAsc(tenantId))
+                .thenReturn(List.of(step));
+        when(instanceRepository.findByTenantIdAndId(tenantId, instanceId)).thenReturn(Optional.of(instance));
+        when(definitionRepository.findById(definitionId)).thenReturn(Optional.of(definition));
+
+        escalationService.escalateOverdueSteps(tenantId, wednesday);
+
+        ArgumentCaptor<Map<String, Object>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(notificationService)
+                .compose(eq(NotificationEvent.APPROVAL_ESCALATION_WARNING), eq(approverId), payloadCaptor.capture());
+        assertThat(payloadCaptor.getValue())
+                .containsEntry("tenant_name", "Acme Corp")
+                .containsEntry("tenant_logo_url", "https://app.test/api/v1/documents/download?t=sig1");
     }
 
     @Test

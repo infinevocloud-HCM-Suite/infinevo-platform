@@ -5,7 +5,10 @@ import com.infinevo.core.employee.EmployeeRepository;
 import com.infinevo.core.notification.NotificationEvent;
 import com.infinevo.core.notification.NotificationService;
 import com.infinevo.core.org.ReportingLineService;
+import com.infinevo.core.tenant.TenantBranding;
+import com.infinevo.core.tenant.TenantProfileService;
 import com.infinevo.shared.tenant.TenantContext;
+import java.net.URI;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -51,6 +54,7 @@ public class EscalationServiceImpl implements EscalationService {
     private ApprovalEmailTokenInvalidator emailTokenInvalidator;
     private CoreApproverResolver approverResolver;
     private DelegationService delegationService;
+    private TenantProfileService tenantProfileService;
     private Map<ApprovalFlowType, ApprovalSubjectDetailsProvider> subjectDetailsProviders = Map.of();
     private String portalBaseUrl = DEFAULT_PORTAL_URL;
 
@@ -95,6 +99,11 @@ public class EscalationServiceImpl implements EscalationService {
     @Autowired(required = false)
     void setDelegationService(DelegationService delegationService) {
         this.delegationService = delegationService;
+    }
+
+    @Autowired(required = false)
+    void setTenantProfileService(TenantProfileService tenantProfileService) {
+        this.tenantProfileService = tenantProfileService;
     }
 
     @Autowired(required = false)
@@ -359,6 +368,7 @@ public class EscalationServiceImpl implements EscalationService {
             String approverName = displayName(assignee, "Approver");
 
             Map<String, Object> data = new LinkedHashMap<>();
+            putTenantBranding(data);
             data.put("employee_name", approverName);
             data.put("requester_name", details.requesterName());
             data.put("leave_type", details.subjectTypeLabel());
@@ -505,6 +515,7 @@ public class EscalationServiceImpl implements EscalationService {
                     employeeRepository.findById(recipientEmployeeId).orElse(null);
             ApprovalSubjectDetails details = resolveSubjectDetails(tenantId, instance);
             Map<String, Object> data = new LinkedHashMap<>();
+            putTenantBranding(data);
             data.put("employee_name", displayName(recipient, "Approver"));
             data.put("requester_name", details.requesterName());
             data.put("leave_type", details.subjectTypeLabel());
@@ -524,6 +535,48 @@ public class EscalationServiceImpl implements EscalationService {
                     tenantId,
                     e);
         }
+    }
+
+    private void putTenantBranding(Map<String, Object> data) {
+        String tenantName = "Company";
+        String logoUrl = "";
+        if (tenantProfileService != null) {
+            try {
+                Optional<TenantBranding> brandingOpt = tenantProfileService.branding();
+                if (brandingOpt.isPresent()) {
+                    TenantBranding branding = brandingOpt.get();
+                    if (branding.name() != null && !branding.name().isBlank()) {
+                        tenantName = branding.name().trim();
+                    }
+                    if (branding.logoUrl() != null && !branding.logoUrl().isBlank()) {
+                        logoUrl = toAbsoluteEmailUrl(branding.logoUrl().trim());
+                    }
+                }
+            } catch (RuntimeException e) {
+                log.warn("Failed to resolve tenant branding for escalation email", e);
+            }
+        }
+        data.put("tenant_name", tenantName);
+        data.put("tenant_logo_url", logoUrl);
+    }
+
+    private String toAbsoluteEmailUrl(String url) {
+        if (url.startsWith("http://") || url.startsWith("https://")) {
+            return url;
+        }
+        try {
+            URI portalUri = URI.create(portalBaseUrl);
+            if (portalUri.getScheme() != null && portalUri.getHost() != null) {
+                String origin = portalUri.getScheme()
+                        + "://"
+                        + portalUri.getHost()
+                        + (portalUri.getPort() != -1 ? ":" + portalUri.getPort() : "");
+                return url.startsWith("/") ? origin + url : origin + "/" + url;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Fall through if portalBaseUrl is relative
+        }
+        return url;
     }
 
     private ApprovalSubjectDetails resolveSubjectDetails(UUID tenantId, ApprovalInstance instance) {

@@ -274,6 +274,7 @@ var workerReleaseEnv = concat([
   { name: 'PAYSLIP_LINK_BASE_URL', value: '${frontDoorUrl}/public/payslips' }
   { name: 'APPROVAL_EMAIL_ACTION_BASE_URL', value: '${frontDoorUrl}/approvals/email-action' }
   { name: 'APPROVAL_PORTAL_BASE_URL', value: '${frontDoorUrl}/approvals' }
+  { name: 'DOCUMENT_LINK_BASE_URL', value: '${frontDoorUrl}/api/v1/documents/download' }
 ] : [])
 
 var webReleaseEnv = concat([

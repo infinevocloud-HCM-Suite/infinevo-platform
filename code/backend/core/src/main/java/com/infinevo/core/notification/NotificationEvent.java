@@ -60,6 +60,8 @@ public enum NotificationEvent {
      * with subject details and single-use Approve/Reject links.
      */
     APPROVAL_ESCALATION_WARNING(
+            "tenant_name",
+            "tenant_logo_url",
             "employee_name",
             "requester_name",
             "leave_type",
@@ -73,6 +75,8 @@ public enum NotificationEvent {
             "portal_url"),
     /** Sent to the escalated approver (or admin) when an overdue approval step escalates to them. */
     APPROVAL_ESCALATED(
+            "tenant_name",
+            "tenant_logo_url",
             "employee_name",
             "requester_name",
             "leave_type",

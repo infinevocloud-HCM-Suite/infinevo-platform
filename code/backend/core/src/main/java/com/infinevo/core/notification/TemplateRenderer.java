@@ -30,6 +30,10 @@ public class TemplateRenderer {
     /** {@code ${name}} — lowercase snake names only, the shape every {@link NotificationEvent} uses. */
     static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([a-z0-9_]+)}");
 
+    /** Minimal non-executable conditional: {@code {{#if key}}...{{else}}...{{/if}}}. */
+    private static final Pattern CONDITIONAL = Pattern.compile(
+            "\\{\\{#if\\s+([a-z0-9_]+)\\}\\}(.*?)(?:\\{\\{else\\}\\}(.*?))?\\{\\{/if\\}\\}", Pattern.DOTALL);
+
     /** Renders a body. {@code html} escapes every value, for the email channel. */
     public String render(String template, Map<String, ?> values, boolean html) {
         return substitute(template, values, html);
@@ -81,7 +85,8 @@ public class TemplateRenderer {
     }
 
     private static String substitute(String template, Map<String, ?> values, boolean html) {
-        Matcher matcher = PLACEHOLDER.matcher(template);
+        String resolved = resolveConditionals(template, values);
+        Matcher matcher = PLACEHOLDER.matcher(resolved);
         StringBuilder out = new StringBuilder();
         while (matcher.find()) {
             String name = matcher.group(1);
@@ -91,6 +96,24 @@ public class TemplateRenderer {
             }
             String text = String.valueOf(value);
             matcher.appendReplacement(out, Matcher.quoteReplacement(html ? escapeHtml(text) : text));
+        }
+        matcher.appendTail(out);
+        return out.toString();
+    }
+
+    private static String resolveConditionals(String template, Map<String, ?> values) {
+        if (template == null || !template.contains("{{#if")) {
+            return template;
+        }
+        Matcher matcher = CONDITIONAL.matcher(template);
+        StringBuilder out = new StringBuilder();
+        while (matcher.find()) {
+            String name = matcher.group(1);
+            String ifBranch = matcher.group(2);
+            String elseBranch = matcher.group(3) != null ? matcher.group(3) : "";
+            Object value = values == null ? null : values.get(name);
+            boolean truthy = value != null && !String.valueOf(value).isBlank();
+            matcher.appendReplacement(out, Matcher.quoteReplacement(truthy ? ifBranch : elseBranch));
         }
         matcher.appendTail(out);
         return out.toString();
