@@ -6,6 +6,12 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-22 — W-130 Earned Leave by continuous worked days on `main` (`9779c7f5`)
+
+- From 2027 allocations: +1 EL per N continuous worked days (attendance, approved timesheet, or working days minus leave). Policy fields under Monthly Accrual; Flyway V320.
+- Founder rules: any leave is not worked; draft timesheet is not worked; a day is judged once 7 days old; year closes before the Jan 1 reset; policy switch never pays twice.
+- Open: streak starts from 0 each leave year (founder to confirm); manual accrue vs nightly job race (pre-existing). Next free Flyway V321.
+
 ## 2026-12-17 — W-128 platform admin changes a company's tenant admin on `main` (`27697c2c`)
 
 - Tenants → company page → Administrators card: make an active user admin (optionally removing one old admin) or invite a new email as admin. Last-admin guard kept; audit row in the company. No migration.
