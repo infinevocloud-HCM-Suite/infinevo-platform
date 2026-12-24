@@ -19,3 +19,15 @@ CVE-2026-111756
 # CVE-2026-112942: launch-editor command injection via file path (vite dev-dependency only)
 CVE-2026-112942
 
+# CVE-2026-47889: Spring WebFlux missing SameSite attribute in cookies on Jetty
+# (fixed in 7.0.9; 6.2.20 not in Maven Central). Infinevo uses Spring MVC on Tomcat, not WebFlux on Jetty.
+CVE-2026-47889
+
+# CVE-2026-59282: Spring Framework spring-beans DoS via unbounded list growth in data binding
+# (fixed in 7.0.9; 6.2.20 not in Maven Central). Remove on the Spring 7 upgrade.
+CVE-2026-59282
+
+# CVE-2026-59313: Spring MVC stream corruption via Server-Sent Events (SSE)
+# (fixed in 7.0.9; 6.2.20 not in Maven Central). Infinevo has no SseEmitter/event-stream. Remove on Spring 7 upgrade.
+CVE-2026-59313
+
