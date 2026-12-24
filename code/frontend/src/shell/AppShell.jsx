@@ -13,6 +13,7 @@ import { Header } from './Header.jsx';
 import { useImpersonationSession } from './useImpersonationSession.js';
 import { ShellBoundary } from './ShellBoundary.jsx';
 import { NotFound, NoModules } from './screens/index.js';
+import { HomePathContext } from './screens/NotFound.jsx';
 import { Welcome } from './screens/Welcome.jsx';
 import { useMe } from './auth/useMe.js';
 import { AssistantLauncher } from './assistant/AssistantLauncher.jsx';
@@ -59,8 +60,12 @@ function hasPortalItem(items) {
  * It waits for `/me` - deciding before it answers would send everyone home and skip the page.
  */
 function RootRedirect({ homePath, me }) {
-  if (me.loading) return <Skeleton active />;
-  return <Navigate to={me.welcomeSeen ? homePath : WELCOME_PATH} replace />;
+  if (me?.loading) return <Skeleton active />;
+  const target = me?.welcomeSeen === false ? WELCOME_PATH : homePath;
+  if (!target || target === '/') {
+    return null;
+  }
+  return <Navigate to={target} replace />;
 }
 
 RootRedirect.propTypes = {
@@ -294,21 +299,23 @@ export function AppShell() {
               )
             ) : (
               // The modules' employee page tabs reach core's EmployeePage through this (D-66).
-              <ModuleEmployeeTabsProvider tabs={moduleEmployeeTabs} modules={modules} actions={actions}>
-                <React.Suspense fallback={<Skeleton active />}>
-                  <Routes>
-                    {homePath && <Route path="/" element={<RootRedirect homePath={homePath} me={me} />} />}
-                    <Route path={WELCOME_PATH} element={<Welcome homePath={homePath} />} />
-                    {portalRoutes.map((route) => (
-                      <Route key={route.path} path={route.path} element={route.element} />
-                    ))}
-                    {feedRoutes.map((route) => (
-                      <Route key={route.path} path={route.path} element={route.element} />
-                    ))}
-                    <Route path="*" element={<NotFound homePath={homePath || '/'} />} />
-                  </Routes>
-                </React.Suspense>
-              </ModuleEmployeeTabsProvider>
+              <HomePathContext.Provider value={homePath || '/'}>
+                <ModuleEmployeeTabsProvider tabs={moduleEmployeeTabs} modules={modules} actions={actions}>
+                  <React.Suspense fallback={<Skeleton active />}>
+                    <Routes>
+                      {homePath && <Route path="/" element={<RootRedirect homePath={homePath} me={me} />} />}
+                      <Route path={WELCOME_PATH} element={<Welcome homePath={homePath} />} />
+                      {portalRoutes.map((route) => (
+                        <Route key={route.path} path={route.path} element={route.element} />
+                      ))}
+                      {feedRoutes.map((route) => (
+                        <Route key={route.path} path={route.path} element={route.element} />
+                      ))}
+                      <Route path="*" element={<NotFound homePath={homePath || '/'} />} />
+                    </Routes>
+                  </React.Suspense>
+                </ModuleEmployeeTabsProvider>
+              </HomePathContext.Provider>
             )}
             </div>
           </Content>

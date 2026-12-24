@@ -194,7 +194,11 @@ export const routes = [
   { path: '/payroll/components', element: React.createElement(ComponentsScreen) },
   { path: '/payroll/prior-payroll', element: React.createElement(PriorPayrollPage) },
   { path: '/payroll/claims', element: React.createElement(ClaimList) },
-  { path: '/payroll/claims/:id', element: React.createElement(ClaimDetail) },
+  {
+    path: '/payroll/claims/:id',
+    mountWith: '/approvals',
+    element: React.createElement(ClaimDetail),
+  },
   { path: '/payroll/deductions', element: React.createElement(DeductionList) },
   // D-152: the verification queue and chase list, the payroll.proofs menu item (W-47.3c).
   { path: '/payroll/proof-of-investment', element: React.createElement(ProofQueuePage) },

@@ -117,7 +117,16 @@ public class DocumentController {
         if (permissionService == null
                 || permissionService.holds("core.document.upload")
                 || permissionService.holds("payroll.run.execute")) {
-            return requestedEmployeeId;
+            if (requestedEmployeeId != null) {
+                return requestedEmployeeId;
+            }
+            if (kind == DocumentKind.REIMBURSEMENT_RECEIPT
+                    || kind == DocumentKind.LEAVE_ATTACHMENT
+                    || kind == DocumentKind.INVESTMENT_PROOF
+                    || kind == DocumentKind.EMPLOYEE_DOCUMENT) {
+                return ownerResolver != null ? ownerResolver.currentEmployeeId().orElse(null) : null;
+            }
+            return null;
         }
 
         Optional<UUID> callerEmployee = ownerResolver != null ? ownerResolver.currentEmployeeId() : Optional.empty();
