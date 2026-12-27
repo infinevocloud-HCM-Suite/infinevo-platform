@@ -203,6 +203,26 @@
         },
         "refuses": {}
       }
+    },
+    {
+      "id": "role-13",
+      "role": "payroll-officer",
+      "messages": [
+        "Summarise this month's pay run and tell me the next step."
+      ],
+      "expect": {
+        "toolsCalled": {
+          "required": [
+            "payroll.payrun_summary"
+          ]
+        },
+        "toolNotOffered": {
+          "tools": [
+            "core.propose_holiday",
+            "core.my_pending_approvals"
+          ]
+        }
+      }
     }
   ]
 }

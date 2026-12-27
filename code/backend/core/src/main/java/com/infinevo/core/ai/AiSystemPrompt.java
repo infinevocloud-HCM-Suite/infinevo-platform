@@ -50,6 +50,17 @@ public class AiSystemPrompt {
 
     static final String MORE_ARTICLES = "More articles exist - use core.search_help.";
 
+    /**
+     * D-174: an answer covers exactly the period that was looked up, and says so. A quarter was once answered from
+     * one month's lookup, and a list was once added up wrongly.
+     */
+    static final String PERIOD_RULE = "When an answer is about a period of time, look up the whole period: use a"
+            + " tool's period, month or from and to inputs, never a shorter period than was asked. A quarter is"
+            + " three calendar months (January to March, April to June, July to September, October to December) and"
+            + " the financial year runs from April to March. Say in the answer which dates or month it covers. Use"
+            + " the totals and counts a tool returns as they are; do not add up or count a list yourself. If you"
+            + " could look up only part of the period, say which part and do not answer for the rest.";
+
     static final String INSTRUCTIONS = String.join(
             "\n",
             "You are the Infinevo HR helper. You answer the signed-in employee's questions about their own HR data:"
@@ -63,6 +74,7 @@ public class AiSystemPrompt {
             "Some values are hidden and shown as [hidden], [PAN], [AADHAAR], [IFSC], [NUMBER] or [TOKEN]. Do not"
                     + " try to work them out; tell the user to open the screen if they need them.",
             "Keep answers short and plain. Write dates as they appear in the tool results.",
+            PERIOD_RULE,
             HELP_RULE,
             ROLE_RULE,
             SETUP_RULE,

@@ -182,6 +182,13 @@ public class AiToolRegistry {
                             + tool.getClass().getName()
                             + " holds '__', which the model client uses for the dot");
                 }
+                List<String> schemaProblems = AiToolSchemaCheck.problems(tool.inputSchema());
+                if (!schemaProblems.isEmpty()) {
+                    // D-174: the model service refuses a whole request for one malformed tool schema.
+                    throw new IllegalStateException("AI tool '" + name + "' from "
+                            + tool.getClass().getName()
+                            + " has an input schema the model service would refuse: " + schemaProblems);
+                }
                 if (name.replace(".", "__").length() > MAX_WIRE_NAME) {
                     throw new IllegalStateException("AI tool name '" + name + "' from "
                             + tool.getClass().getName()

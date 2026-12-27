@@ -259,6 +259,54 @@ class TeamAiToolProviderTest {
     }
 
     @Test
+    @DisplayName("D-174: this quarter is one call over three months, with the count per department from the query")
+    void joinersThisQuarter_countsByDepartment() throws Exception {
+        LocalDate from = LocalDate.of(2026, 10, 1);
+        LocalDate to = LocalDate.of(2026, 12, 31);
+        List<Employee> people = List.of(person(UUID.randomUUID(), "Omar", "E-1"));
+        when(query.joinedBetween(from, to)).thenReturn(new PageImpl<>(people, PageRequest.of(0, 1), 21));
+        EmployeeRepository.GroupCount engineering = group("Engineering", 9);
+        EmployeeRepository.GroupCount hr = group("Human Resources", 5);
+        EmployeeRepository.GroupCount none = group(null, 7);
+        when(query.joinedByDepartment(from, to)).thenReturn(List.of(engineering, hr, none));
+
+        AiToolResult result = run(TeamAiToolProvider.JOINERS, "{\"period\":\"THIS_QUARTER\"}");
+
+        assertThat(result.data().path("from").asText()).isEqualTo("2026-10-01");
+        assertThat(result.data().path("to").asText()).isEqualTo("2026-12-31");
+        assertThat(result.data().has("month")).isFalse();
+        assertThat(result.data().path("total").asLong()).isEqualTo(21);
+        assertThat(result.data().path("byDepartment")).hasSize(3);
+        assertThat(result.data().path("byDepartment").get(0).path("department").asText())
+                .isEqualTo("Engineering");
+        assertThat(result.data().path("byDepartment").get(0).path("count").asLong())
+                .isEqualTo(9);
+        assertThat(result.data().path("byDepartment").get(2).path("department").asText())
+                .isEqualTo("(none)");
+        assertClean(result.data());
+    }
+
+    @Test
+    @DisplayName("D-174: one month still says its month; leavers take from and to; a bad period is refused")
+    void periodsOnJoinersAndLeavers() throws Exception {
+        when(query.joinedBetween(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 50), 0));
+        AiToolResult october = run(TeamAiToolProvider.JOINERS, "{\"month\":\"2026-10\"}");
+        assertThat(october.data().path("month").asText()).isEqualTo("2026-10");
+        assertThat(october.data().path("byDepartment")).isEmpty();
+
+        when(query.leftBetween(LocalDate.of(2026, 4, 1), LocalDate.of(2026, 9, 30)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 50), 0));
+        AiToolResult leavers = run(TeamAiToolProvider.LEAVERS, "{\"from\":\"2026-04-01\",\"to\":\"2026-09-30\"}");
+        assertThat(leavers.data().path("from").asText()).isEqualTo("2026-04-01");
+        assertThat(leavers.data().path("total").asLong()).isZero();
+
+        assertThat(run(TeamAiToolProvider.JOINERS, "{\"period\":\"THIS_DECADE\"}")
+                        .ok())
+                .isFalse();
+    }
+
+    @Test
     @DisplayName("a 60-day range is refused; nothing is searched")
     void longRange_refused() throws Exception {
         when(permissions.holds("core.leave.read")).thenReturn(true);

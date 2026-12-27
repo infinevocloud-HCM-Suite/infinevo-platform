@@ -166,6 +166,28 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
             """)
     List<GroupCount> countByWorkLocation(@Param("tenantId") UUID tenantId, @Param("status") EmploymentStatus status);
 
+    /** D-174: the employees {@link #findJoinedBetween} lists, all of them, counted per department. */
+    @Query(
+            """
+            SELECT d.name AS name, COUNT(e) AS count FROM Employee e LEFT JOIN e.department d
+            WHERE e.tenantId = :tenantId AND e.deleted = false
+              AND e.dateOfJoining >= :start AND e.dateOfJoining <= :end
+            GROUP BY d.name ORDER BY d.name
+            """)
+    List<GroupCount> countJoinedBetweenByDepartment(
+            @Param("tenantId") UUID tenantId, @Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    /** D-174: the employees {@link #findLeftBetween} lists, all of them, counted per department. */
+    @Query(
+            """
+            SELECT d.name AS name, COUNT(e) AS count FROM Employee e LEFT JOIN e.department d
+            WHERE e.tenantId = :tenantId AND e.deleted = false
+              AND e.terminationDate >= :start AND e.terminationDate <= :end
+            GROUP BY d.name ORDER BY d.name
+            """)
+    List<GroupCount> countLeftBetweenByDepartment(
+            @Param("tenantId") UUID tenantId, @Param("start") LocalDate start, @Param("end") LocalDate end);
+
     /** Live, non-terminated employee IDs linked to any of {@code userAccountIds} (W-126.4). */
     @Query(
             """

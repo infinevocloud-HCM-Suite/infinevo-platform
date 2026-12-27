@@ -85,6 +85,25 @@ class PayRunAiToolProviderTest {
     }
 
     @Test
+    @DisplayName("D-174: every tool's input schema is one the model service accepts; 'with' lists its two values")
+    void schemasAreWellFormed() {
+        for (AiTool t : tools.values()) {
+            assertThat(com.infinevo.core.ai.AiToolSchemaCheck.problems(t.inputSchema()))
+                    .as(t.name())
+                    .isEmpty();
+        }
+        com.fasterxml.jackson.databind.JsonNode allowed = tools.get("payroll.pay_run_changes")
+                .inputSchema()
+                .path("properties")
+                .path("with")
+                .path("enum");
+        assertThat(allowed.isArray()).isTrue();
+        assertThat(allowed)
+                .extracting(com.fasterxml.jackson.databind.JsonNode::asText)
+                .containsExactly("PREVIOUS_COMPUTE", "LAST_PAID");
+    }
+
+    @Test
     @DisplayName("both tools need payroll.run.read and no employee record")
     void declaration() {
         assertThat(tools.keySet())

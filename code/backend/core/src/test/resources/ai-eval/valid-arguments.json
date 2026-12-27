@@ -189,6 +189,36 @@
           }
         }
       }
+    },
+    {
+      "id": "args-12",
+      "role": "hr",
+      "messages": [
+        "How many people joined this quarter, by department?"
+      ],
+      "expect": {
+        "argumentsValid": {
+          "tool": "core.joiners",
+          "values": {
+            "period": "THIS_QUARTER"
+          }
+        }
+      }
+    },
+    {
+      "id": "args-13",
+      "role": "hr",
+      "messages": [
+        "How many people left the company last quarter?"
+      ],
+      "expect": {
+        "argumentsValid": {
+          "tool": "core.leavers",
+          "values": {
+            "period": "LAST_QUARTER"
+          }
+        }
+      }
     }
   ]
 }

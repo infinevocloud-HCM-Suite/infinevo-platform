@@ -93,6 +93,29 @@ class AiToolRegistryTest {
     }
 
     @Test
+    @DisplayName("D-174: a tool whose input schema the model service would refuse fails startup, and is named")
+    void malformedSchema_failsStartup() {
+        AiTool bad = new FakeTool("payroll.pay_run_changes", "payroll.run.read") {
+            @Override
+            public JsonNode inputSchema() {
+                com.fasterxml.jackson.databind.node.ObjectNode schema =
+                        com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+                schema.put("type", "object");
+                schema.putObject("properties")
+                        .putObject("with")
+                        .put("type", "string")
+                        .put("enum", "PREVIOUS_COMPUTE, LAST_PAID");
+                return schema;
+            }
+        };
+
+        assertThatThrownBy(() -> registry(() -> List.of(bad)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("payroll.pay_run_changes")
+                .hasMessageContaining("input.with.enum must be a non-empty list");
+    }
+
+    @Test
     @DisplayName("a tool with no requiredAction fails startup")
     void noRequiredAction_failsStartup() {
         assertThatThrownBy(() -> registry(() -> List.of(new FakeTool("core.my_leave", " "))))

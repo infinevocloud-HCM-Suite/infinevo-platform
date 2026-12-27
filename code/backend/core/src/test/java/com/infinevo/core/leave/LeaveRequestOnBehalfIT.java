@@ -123,13 +123,18 @@ class LeaveRequestOnBehalfIT extends AbstractIntegrationTest {
         policy.setExceedBalanceMode(ExceedBalanceMode.NO_LIMIT);
         policy = leavePolicyRepository.save(policy);
 
+        // The allocation is for the tenant's own leave year (April to March by default) around the dates the tests
+        // book. A calendar-year one overlapped the allocation the app makes itself once those dates fell in
+        // January, so the test failed in the last week of every December.
+        LocalDate booked = LocalDate.now().plusDays(5);
+        int startYear = booked.getMonthValue() >= 4 ? booked.getYear() : booked.getYear() - 1;
         LeaveAllocation alloc = new LeaveAllocation(
                 tenantId,
                 targetEmpId,
                 leaveTypeId,
-                String.valueOf(LocalDate.now().getYear()),
-                LocalDate.of(LocalDate.now().getYear(), 1, 1),
-                LocalDate.of(LocalDate.now().getYear(), 12, 31),
+                startYear + "-" + (startYear + 1),
+                LocalDate.of(startYear, 4, 1),
+                LocalDate.of(startYear + 1, 3, 31),
                 new BigDecimal("20.00"),
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,

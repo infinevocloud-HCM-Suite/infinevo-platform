@@ -170,7 +170,7 @@ public class AzureOpenAiModelClient implements AiModelClient {
             return AiModelResponse.filtered();
         }
         if (status < 200 || status > 299) {
-            throw new AiModelException("The model answered HTTP " + status, String.valueOf(status));
+            throw new AiModelException("The model answered HTTP " + status + errorIds(root), String.valueOf(status));
         }
         if (root == null) {
             throw new AiModelException("The model's answer was not JSON");
@@ -243,6 +243,34 @@ public class AzureOpenAiModelClient implements AiModelClient {
         } catch (JsonProcessingException e) {
             return null;
         }
+    }
+
+    /**
+     * D-174: the identifiers of a refusal - {@code error.code}, {@code error.type} and {@code error.param} (for a
+     * malformed tool, which one) - so the log says what was refused. Never {@code error.message}: it can quote what
+     * was sent. Each is cut to plain identifier characters.
+     */
+    static String errorIds(JsonNode root) {
+        if (root == null) {
+            return "";
+        }
+        JsonNode error = root.path("error");
+        StringBuilder out = new StringBuilder();
+        for (String field : new String[] {"code", "type", "param"}) {
+            JsonNode value = error.get(field);
+            if (value == null || !value.isValueNode() || value.isNull()) {
+                continue;
+            }
+            String id = value.asText().replaceAll("[^A-Za-z0-9_.\\[\\]-]", "");
+            if (id.isEmpty()) {
+                continue;
+            }
+            out.append(out.length() == 0 ? " (" : ", ")
+                    .append(field)
+                    .append(' ')
+                    .append(id.length() > 80 ? id.substring(0, 80) : id);
+        }
+        return out.length() == 0 ? "" : out.append(')').toString();
     }
 
     /** Azure's prompt-filter refusal: {@code error.code} {@code content_filter}, or its inner policy code. */

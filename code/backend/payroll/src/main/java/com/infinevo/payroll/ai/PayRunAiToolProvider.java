@@ -1,5 +1,6 @@
 package com.infinevo.payroll.ai;
 
+import static com.infinevo.core.ai.AiToolInputs.enumProperty;
 import static com.infinevo.core.ai.AiToolInputs.rejectUnknown;
 import static com.infinevo.core.ai.AiToolInputs.schema;
 import static com.infinevo.core.ai.AiToolInputs.text;
@@ -159,10 +160,9 @@ public class PayRunAiToolProvider implements AiToolProvider {
                         .put("pattern", "^[0-9]{4}-[0-9]{2}$")
                         .put("description", "The month, YYYY-MM."),
                 "with",
-                NODES.objectNode()
-                        .put("type", "string")
-                        .put("enum", "PREVIOUS_COMPUTE, LAST_PAID")
-                        .put("description", "Compare against PREVIOUS_COMPUTE (default) or LAST_PAID.")));
+                enumProperty(
+                        "Compare against PREVIOUS_COMPUTE (default) or LAST_PAID.",
+                        List.of("PREVIOUS_COMPUTE", "LAST_PAID"))));
         this.tools = List.of(
                 new Tool(
                         SUMMARY,

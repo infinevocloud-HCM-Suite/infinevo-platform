@@ -158,6 +158,18 @@ public class EmployeeQueryService {
         return repository.findLeftBetween(TenantContext.require(), start, end, PageRequest.of(0, MAX_DATED_ROWS));
     }
 
+    /** D-174: everyone {@link #joinedBetween} covers (not only its first 50), counted per department. */
+    @Transactional(readOnly = true)
+    public List<EmployeeRepository.GroupCount> joinedByDepartment(LocalDate start, LocalDate end) {
+        return repository.countJoinedBetweenByDepartment(TenantContext.require(), start, end);
+    }
+
+    /** D-174: everyone {@link #leftBetween} covers (not only its first 50), counted per department. */
+    @Transactional(readOnly = true)
+    public List<EmployeeRepository.GroupCount> leftByDepartment(LocalDate start, LocalDate end) {
+        return repository.countLeftBetweenByDepartment(TenantContext.require(), start, end);
+    }
+
     /** W-114.19: the employees the limit guard counts - live and not terminated. */
     @Transactional(readOnly = true)
     public long headcount() {

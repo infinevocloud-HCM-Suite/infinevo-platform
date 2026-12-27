@@ -25,7 +25,6 @@ import com.infinevo.core.tenant.TenantClock;
 import com.infinevo.shared.authz.PermissionService;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -148,19 +147,25 @@ public class TeamAiToolProvider implements AiToolProvider {
                         this::onLeave),
                 new Tool(
                         JOINERS,
-                        "Lists employees who joined in a month (default this month): name, employee number,"
-                                + " department, designation and date of joining.",
+                        "Counts and lists employees who joined in a period (default this month): the total, the"
+                                + " count per department, and each one's name, employee number, department,"
+                                + " designation and date of joining. One call covers a whole month, quarter or"
+                                + " year - give period, month, or from and to. Quote the counts as returned; do"
+                                + " not count the list yourself.",
                         EMPLOYEE_READ,
                         List.of(),
-                        monthSchema(),
+                        periodSchema(),
                         (ctx, args) -> joiners(args)),
                 new Tool(
                         LEAVERS,
-                        "Lists employees whose last working day is in a month (default this month): name, employee"
-                                + " number, department and last working date.",
+                        "Counts and lists employees whose last working day is in a period (default this month):"
+                                + " the total, the count per department, and each one's name, employee number,"
+                                + " department and last working date. One call covers a whole month, quarter or"
+                                + " year - give period, month, or from and to. Quote the counts as returned; do"
+                                + " not count the list yourself.",
                         EMPLOYEE_READ,
                         List.of(),
-                        monthSchema(),
+                        periodSchema(),
                         (ctx, args) -> leavers(args)),
                 new Tool(
                         HEADCOUNT,
@@ -329,10 +334,10 @@ public class TeamAiToolProvider implements AiToolProvider {
     // ---- core.joiners / core.leavers ----
 
     private ObjectNode joiners(JsonNode args) {
-        YearMonth month = month(args);
-        Page<Employee> page = employeeQueryService.joinedBetween(month.atDay(1), month.atEndOfMonth());
-        ObjectNode out = NODES.objectNode();
-        out.put("month", month.toString());
+        AiPeriods.Range range = AiPeriods.resolve(args, tenantClock.today());
+        Page<Employee> page = employeeQueryService.joinedBetween(range.from(), range.to());
+        ObjectNode out = period(range);
+        byDepartment(out, employeeQueryService.joinedByDepartment(range.from(), range.to()));
         ArrayNode rows = out.putArray("joiners");
         for (Employee e : page.getContent()) {
             ObjectNode row = rows.addObject();
@@ -347,10 +352,10 @@ public class TeamAiToolProvider implements AiToolProvider {
     }
 
     private ObjectNode leavers(JsonNode args) {
-        YearMonth month = month(args);
-        Page<Employee> page = employeeQueryService.leftBetween(month.atDay(1), month.atEndOfMonth());
-        ObjectNode out = NODES.objectNode();
-        out.put("month", month.toString());
+        AiPeriods.Range range = AiPeriods.resolve(args, tenantClock.today());
+        Page<Employee> page = employeeQueryService.leftBetween(range.from(), range.to());
+        ObjectNode out = period(range);
+        byDepartment(out, employeeQueryService.leftByDepartment(range.from(), range.to()));
         ArrayNode rows = out.putArray("leavers");
         for (Employee e : page.getContent()) {
             ObjectNode row = rows.addObject();
@@ -389,25 +394,30 @@ public class TeamAiToolProvider implements AiToolProvider {
 
     // ---- helpers ----
 
-    private YearMonth month(JsonNode args) {
-        String value = text(args, "month");
-        if (value == null) {
-            return YearMonth.from(tenantClock.today());
+    /** The period a result covers, so the answer can say it: both dates, and the month when it is exactly one. */
+    private static ObjectNode period(AiPeriods.Range range) {
+        ObjectNode out = NODES.objectNode();
+        out.put("from", range.from().toString());
+        out.put("to", range.to().toString());
+        YearMonth month = range.singleMonth();
+        if (month != null) {
+            out.put("month", month.toString());
         }
-        try {
-            return YearMonth.parse(value.trim());
-        } catch (DateTimeParseException e) {
-            throw new BadInput("month must be YYYY-MM");
+        return out;
+    }
+
+    /** D-174: the count per department, worked out by the database over the whole period, not by the model. */
+    private static void byDepartment(ObjectNode out, List<EmployeeRepository.GroupCount> groups) {
+        ArrayNode rows = out.putArray("byDepartment");
+        for (EmployeeRepository.GroupCount g : groups) {
+            ObjectNode row = rows.addObject();
+            row.put("department", label(g.getName()));
+            row.put("count", g.getCount());
         }
     }
 
-    private static ObjectNode monthSchema() {
-        return schema(Map.of(
-                "month",
-                NODES.objectNode()
-                        .put("type", "string")
-                        .put("pattern", "^[0-9]{4}-[0-9]{2}$")
-                        .put("description", "The month, YYYY-MM. Default this month.")));
+    private static ObjectNode periodSchema() {
+        return schema(AiPeriods.properties());
     }
 
     private static void more(ObjectNode out, long total, int shown) {

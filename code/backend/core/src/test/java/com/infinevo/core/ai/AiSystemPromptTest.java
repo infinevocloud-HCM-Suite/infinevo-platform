@@ -30,6 +30,9 @@ class AiSystemPromptTest {
         assertThat(prompt).doesNotContain("Click Apply for Leave");
         assertThat(prompt).contains(AiSystemPrompt.HELP_RULE);
         assertThat(prompt).contains(AiSystemPrompt.ROLE_RULE);
+        // D-174: every prompt carries the period rule.
+        assertThat(prompt).contains(AiSystemPrompt.PERIOD_RULE);
+        assertThat(AiSystemPrompt.PERIOD_RULE).contains("three calendar months").contains("April to March");
     }
 
     @Test

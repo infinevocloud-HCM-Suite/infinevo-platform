@@ -296,6 +296,26 @@ class AzureOpenAiModelClientTest {
     }
 
     @Test
+    @DisplayName("D-174: a refusal's code, type and param are in the message; its text never is")
+    void refusalIdentifiers() {
+        status = 400;
+        reply = "{\"error\":{\"message\":\"Invalid schema: secret words from the request\","
+                + "\"type\":\"invalid_request_error\",\"param\":\"tools[58].function.parameters\","
+                + "\"code\":\"invalid_function_parameters\"}}";
+
+        assertThatThrownBy(() -> client.send(request(List.of())))
+                .isInstanceOf(AiModelException.class)
+                .hasMessage("The model answered HTTP 400 (code invalid_function_parameters,"
+                        + " type invalid_request_error, param tools[58].function.parameters)")
+                .satisfies(e -> assertThat(((AiModelException) e).errorKind()).isEqualTo("400"));
+
+        reply = "not json";
+        assertThatThrownBy(() -> client.send(request(List.of())))
+                .isInstanceOf(AiModelException.class)
+                .hasMessage("The model answered HTTP 400");
+    }
+
+    @Test
     @DisplayName("HTTP 429, 500 and another 400 are AiModelException")
     void httpErrors() {
         for (int code : new int[] {429, 500, 400}) {
