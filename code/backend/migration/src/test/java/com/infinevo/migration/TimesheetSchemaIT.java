@@ -144,14 +144,14 @@ class TimesheetSchemaIT {
     }
 
     @Test
-    @DisplayName("hours of 0, below 0 and above 24 are refused; 24 and 0.01 are accepted; a date is once per task")
+    @DisplayName("hours below 0 and above 24 are refused; 0, 24 and 0.01 are accepted; a date is once per task")
     void hoursChecksAndDateUniqueness() throws SQLException {
         try (Connection conn = connection()) {
             Fixture f = Fixture.create(conn);
             UUID sheet = f.insertTimesheet("2026-10-05", "2026-10-11", "DRAFT");
             UUID task = f.insertTaskEntry(f.insertProjectEntry(sheet));
 
-            for (String bad : new String[] {"0", "-1", "24.01"}) {
+            for (String bad : new String[] {"-1", "24.01"}) {
                 assertThatThrownBy(() -> f.insertDay(task, "2026-10-05", bad))
                         .as("hours %s", bad)
                         .isInstanceOf(PSQLException.class)
@@ -160,6 +160,7 @@ class TimesheetSchemaIT {
             }
             f.insertDay(task, "2026-10-05", "24");
             f.insertDay(task, "2026-10-06", "0.01");
+            f.insertDay(task, "2026-10-07", "0");
             assertThatThrownBy(() -> f.insertDay(task, "2026-10-05", "1"))
                     .isInstanceOf(PSQLException.class)
                     .extracting(e -> ((PSQLException) e).getSQLState())
