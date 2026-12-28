@@ -157,6 +157,37 @@ describe('weekGrid (W-48.2 §7)', () => {
     expect(body.projects[0].tasks[0].days).toEqual([{ date: '2026-09-29', hours: 2.5, description: null }]);
   });
 
+  it('allows 0 hours when description mentions leave or holiday, and rejects 0 hours with other descriptions', () => {
+    const leaveWeek = [
+      row(P1, T1, {
+        '2026-09-28': { hours: '0', description: 'Annual leave' },
+        '2026-09-29': { hours: '', description: 'Public holiday' },
+      }),
+    ];
+    expect(validate(WEEK, leaveWeek).ok).toBe(true);
+    expect(toRequestBody(WEEK, leaveWeek).projects[0].tasks[0].days).toEqual([
+      { date: '2026-09-28', hours: 0, description: 'Annual leave' },
+      { date: '2026-09-29', hours: 0, description: 'Public holiday' },
+    ]);
+
+    const mixedWeek = [
+      row(P1, T1, {
+        '2026-09-28': { hours: '0', description: 'On leave' },
+        '2026-09-29': { hours: '8', description: 'Feature work' },
+      }),
+    ];
+    expect(validate(WEEK, mixedWeek).ok).toBe(true);
+
+    const nonLeaveZero = [
+      row(P1, T1, {
+        '2026-09-28': { hours: '0', description: 'Working on task' },
+      }),
+    ];
+    const invalid = validate(WEEK, nonLeaveZero);
+    expect(invalid.ok).toBe(false);
+    expect(invalid.cellErrors[`${P1}:${T1}|2026-09-28`]).toMatch(/holiday|leave/i);
+  });
+
   it('keeps only the given projects for a resubmit', () => {
     const body = toRequestBody(WEEK, rowsFromResponse(response), { onlyProjects: [P2] });
     expect(body.projects.map((p) => p.project_id)).toEqual([P2]);

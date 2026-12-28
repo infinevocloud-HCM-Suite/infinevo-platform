@@ -109,7 +109,10 @@ function LockedTimesheetView({ rows, dates, projectName, taskName, statuses, for
         const tableData = dates.map((date) => {
           const cell = row.cells[date] || { hours: '', description: '' };
           const isWeekend = dayjs(date).day() === 0 || dayjs(date).day() === 6;
-          const hoursVal = cell.hours !== '' && cell.hours != null ? formatHours(cell.hours) : '-';
+          const hoursVal =
+            cell.hours !== '' && cell.hours != null
+              ? formatHours(cell.hours, { keepZero: Boolean(cell.description) })
+              : '-';
           return {
             key: date,
             day: dayjs(date).format('dddd'),

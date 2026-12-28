@@ -188,6 +188,25 @@ class TimesheetValidationTest {
     }
 
     @Test
+    @DisplayName("0 hours is allowed when description mentions leave or holiday, and refused otherwise")
+    void zeroHoursAllowedForLeaveOrHoliday() {
+        String key = "projects[0].tasks[0].days[0].hours";
+        assertThat(errors(of(WEEK, new DayLine(WEEK, BigDecimal.ZERO, "Public holiday"))))
+                .isEmpty();
+        assertThat(errors(of(WEEK, new DayLine(WEEK, BigDecimal.ZERO, "On annual leave"))))
+                .isEmpty();
+        assertThat(errors(of(WEEK, new DayLine(WEEK, BigDecimal.ZERO, "Sick PTO"))))
+                .isEmpty();
+        assertThat(errors(of(WEEK, new DayLine(WEEK, BigDecimal.ZERO, "Regular work"))))
+                .containsKey(key);
+        assertThat(errors(of(
+                        WEEK,
+                        new DayLine(WEEK, BigDecimal.ZERO, "On leave"),
+                        new DayLine(WEEK.plusDays(1), new BigDecimal("8.00"), "Feature work"))))
+                .isEmpty();
+    }
+
+    @Test
     @DisplayName("mondayOf finds the Monday of any day in the week, and a Monday is its own")
     void mondayOf() {
         for (int i = 0; i < 7; i++) {

@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * The shape rules for a timesheet request (W-42.1 §4, "Validation"): everything that can be decided from the body
@@ -26,8 +27,17 @@ public final class TimesheetRules {
 
     static final BigDecimal MAX_HOURS = BigDecimal.valueOf(24);
     static final int MAX_DESCRIPTION = 500;
+    private static final Pattern LEAVE_OR_HOLIDAY_PATTERN = Pattern.compile(
+            "\\b(holiday|holidays|leave|leaves|pto|vacation|sick|absent|week\\s*off|day\\s*off|comp\\s*off)\\b",
+            Pattern.CASE_INSENSITIVE);
 
     private TimesheetRules() {}
+
+    /** True when the description mentions leave, holiday, or time off, allowing 0-hour day entries. */
+    static boolean isLeaveOrHolidayDescription(String description) {
+        return description != null
+                && LEAVE_OR_HOLIDAY_PATTERN.matcher(description).find();
+    }
 
     /** The Monday of the week that contains {@code date}. */
     public static LocalDate mondayOf(LocalDate date) {
@@ -165,8 +175,10 @@ public final class TimesheetRules {
             BigDecimal hours = day.hours();
             if (hours == null) {
                 errors.put(dk + ".hours", "hours is required");
-            } else if (hours.signum() <= 0) {
-                errors.put(dk + ".hours", "hours must be greater than 0");
+            } else if (hours.signum() < 0) {
+                errors.put(dk + ".hours", "hours must be 0 or greater");
+            } else if (hours.signum() == 0 && !isLeaveOrHolidayDescription(day.description())) {
+                errors.put(dk + ".hours", "hours must be greater than 0 unless description indicates leave or holiday");
             } else if (hours.compareTo(MAX_HOURS) > 0) {
                 errors.put(dk + ".hours", "hours must be at most 24");
             } else if (hours.stripTrailingZeros().scale() > 2) {

@@ -79,11 +79,19 @@ export function formatHundredths(hundredths) {
   return `${Math.floor(n / 100)}.${cents}`;
 }
 
-/** Hours as the grid shows them: two decimals, or empty for none. */
-export function formatHours(value) {
+const LEAVE_OR_HOLIDAY_RE =
+  /\b(holiday|holidays|leave|leaves|pto|vacation|sick|absent|week\s*off|day\s*off|comp\s*off)\b/i;
+
+/** True when the description mentions leave, holiday, or time off, allowing 0-hour day entries. */
+export function isLeaveOrHolidayDescription(description) {
+  return typeof description === 'string' && LEAVE_OR_HOLIDAY_RE.test(description);
+}
+
+/** Hours as the grid shows them: two decimals, or empty for none (unless keepZero is true). */
+export function formatHours(value, { keepZero = false } = {}) {
   const h = toHundredths(value);
   if (h === null) return String(value);
-  return h === 0 ? '' : formatHundredths(h);
+  return h === 0 ? (keepZero ? '0.00' : '') : formatHundredths(h);
 }
 
 /** A row's key. A task may sit on more than one row of a project (V185), so a repeat gets `#n`. */
@@ -107,7 +115,7 @@ export function rowsFromResponse(timesheet) {
       const row = emptyRow(project.project_id, task.task_id, rows);
       for (const day of task.days || []) {
         row.cells[day.date] = {
-          hours: formatHours(day.hours),
+          hours: formatHours(day.hours, { keepZero: Boolean(day.description) }),
           description: day.description || '',
         };
       }
@@ -130,8 +138,9 @@ export function projectStatuses(timesheet) {
 }
 
 /**
- * The request body for these rows. Cells of 0 or empty hours are dropped, then tasks with no day and projects
- * with no task. `onlyProjects`, when given, keeps those projects alone: a resubmit sends the rejected ones only.
+ * The request body for these rows. Cells of 0 or empty hours are dropped unless their description indicates
+ * leave or holiday, then tasks with no day and projects with no task. `onlyProjects`, when given, keeps those
+ * projects alone: a resubmit sends the rejected ones only.
  */
 export function toRequestBody(weekStart, rows, { onlyProjects } = {}) {
   const keep = onlyProjects ? new Set(onlyProjects) : null;
@@ -144,7 +153,9 @@ export function toRequestBody(weekStart, rows, { onlyProjects } = {}) {
       .map((date) => ({ date, cell: row.cells[date] }))
       .filter(({ cell }) => {
         const h = toHundredths(cell.hours);
-        return h !== null && h > 0;
+        if (h === null) return false;
+        if (h > 0) return true;
+        return isLeaveOrHolidayDescription(cell.description);
       })
       .map(({ date, cell }) => ({
         date,
@@ -217,6 +228,7 @@ export function validate(weekStart, rows, { assignedProjectIds } = {}) {
   for (const row of rows) {
     for (const [date, cell] of Object.entries(row.cells)) {
       const h = toHundredths(cell.hours);
+      const hasDesc = Boolean(cell.description && cell.description.trim());
       if (h === null || h > DAY_LIMIT_HUNDREDTHS) {
         cellErrors[`${row.key}|${date}`] = 'Hours are above 0 and at most 24, with two decimals.';
       } else if (h > 0) {
@@ -224,20 +236,23 @@ export function validate(weekStart, rows, { assignedProjectIds } = {}) {
         if (dates.length > 0 && !dates.includes(date)) {
           cellErrors[`${row.key}|${date}`] = 'The date is outside the week.';
         }
-        if (!cell.description || !cell.description.trim()) {
+        if (!hasDesc) {
           cellErrors[`${row.key}|${date}|desc`] = 'Description is required when hours are entered.';
+        }
+      } else if (hasDesc) {
+        if (isLeaveOrHolidayDescription(cell.description)) {
+          entries += 1;
+          if (dates.length > 0 && !dates.includes(date)) {
+            cellErrors[`${row.key}|${date}`] = 'The date is outside the week.';
+          }
+        } else {
+          cellErrors[`${row.key}|${date}`] =
+            "Enter hours above 0, or mention 'holiday' or 'leave' in the description for 0 hours.";
         }
       }
     }
   }
-  const hasHoursErrors = Object.keys(cellErrors).some((k) => !k.endsWith('|desc'));
-  const hasDescErrors = Object.keys(cellErrors).some((k) => k.endsWith('|desc'));
-  if (hasHoursErrors) {
-    errors.push('Hours are above 0 and at most 24, with two decimals.');
-  }
-  if (hasDescErrors) {
-    errors.push('Description is required when hours are entered.');
-  }
+  errors.push(...new Set(Object.values(cellErrors)));
 
   const totals = dayTotals(rows, dates);
   for (const date of dates) {
