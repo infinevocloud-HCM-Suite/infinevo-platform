@@ -6,6 +6,12 @@
 > `W-11.1`, `W-11.2`, `W-13.2`, `W-14.1` and now `W-13.3` are merged; `W-14.2` is in too.
 > Tracked, not gitignored — it is how everyone sees where the project stands.
 
+## 2026-12-29 — W-128 TDS recalculation fix on `main` (`175e1491`)
+
+- Tax projection counts paid months as paid, bonus payouts and scheduled earnings in future months, off-cycle pay as extras (.1). New `TAXABLE_PAY_CHANGED` trigger from bonus edit, scheduled earning changes, off-cycle compute and approve; Flyway V321 (.2). Pay run checks card flags "TDS figure has a newer suggestion"; amounts masked for blind callers (.3).
+- Why: Antoday and Nidhi got a bonus and TDS did not move; officer figures from June froze the number and no recalculation ran since migration.
+- Open: a bonus edited while that month's regular run is COMPUTED is picked up only after approval (spec gap). Founder may raise the two annual tax figures by hand for December, already approved. Next free Flyway V322.
+
 ## 2026-12-22 — W-130 Earned Leave by continuous worked days on `main` (`9779c7f5`)
 
 - From 2027 allocations: +1 EL per N continuous worked days (attendance, approved timesheet, or working days minus leave). Policy fields under Monthly Accrual; Flyway V320.
