@@ -16,13 +16,25 @@ import java.util.UUID;
  * @param version the salary structure version the projection used for this month, nullable. Downstream
  *     month-by-month figures (HRA Basic/HRA, structure EPF, professional tax) must read this rather than
  *     re-resolving a version, so they can never use a different version from the salary they sit beside
+ * @param source whether the salary is what the month's pay runs paid or a projection (W-128.1)
  */
 public record MonthProjection(
-        YearMonth month, Money taxableSalary, UUID salaryVersionId, String notes, SalaryVersionResponse version) {
+        YearMonth month,
+        Money taxableSalary,
+        UUID salaryVersionId,
+        String notes,
+        SalaryVersionResponse version,
+        MonthSource source) {
 
     public MonthProjection {
         Objects.requireNonNull(month, "month must not be null");
         Objects.requireNonNull(taxableSalary, "taxableSalary must not be null");
+        source = source == null ? MonthSource.PROJECTED : source;
+    }
+
+    public MonthProjection(
+            YearMonth month, Money taxableSalary, UUID salaryVersionId, String notes, SalaryVersionResponse version) {
+        this(month, taxableSalary, salaryVersionId, notes, version, MonthSource.PROJECTED);
     }
 
     public MonthProjection(YearMonth month, Money taxableSalary, UUID salaryVersionId, String notes) {

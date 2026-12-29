@@ -9,6 +9,7 @@ import com.infinevo.payroll.taxcalc.TaxInputAssembler;
 import com.infinevo.payroll.taxcalc.TaxRegime;
 import com.infinevo.payroll.taxcalc.engine.HraExemption.HraMonthSalary;
 import com.infinevo.payroll.taxcalc.model.MonthProjection;
+import com.infinevo.payroll.taxcalc.model.MonthSource;
 import com.infinevo.payroll.taxcalc.model.SalaryProjectionResult;
 import com.infinevo.payroll.taxcalc.model.TaxComputation;
 import com.infinevo.payroll.taxcalc.model.TaxInput;
@@ -185,13 +186,17 @@ public class SettlementTaxCalculator {
                 }
             } else if (month.month().equals(exitMonth)) {
                 // The exit month to the last working day: days from the 1st, over the days in the month.
-                exitMonthSalary = toLastDay(month.taxableSalary().raw(), dayOfExit, daysInExitMonth);
+                // W-128.1: a month already run carries what it paid, which the run cut to the last day itself.
+                exitMonthSalary = month.source() == MonthSource.PAID
+                        ? money(month.taxableSalary().raw())
+                        : toLastDay(month.taxableSalary().raw(), dayOfExit, daysInExitMonth);
                 months.add(new MonthProjection(
                         month.month(),
                         Money.of(exitMonthSalary),
                         month.salaryVersionId(),
                         month.notes(),
-                        month.version()));
+                        month.version(),
+                        month.source()));
                 if (salaried) {
                     employedMonths = employedMonths.add(dayOfExit.divide(daysInExitMonth, 10, RoundingMode.HALF_UP));
                 }
@@ -207,6 +212,8 @@ public class SettlementTaxCalculator {
             if (month.month().isBefore(exitMonth)) {
                 hraSalaries.add(month);
             } else if (month.month().equals(exitMonth)) {
+                // Cut even when the month is already run: basic and HRA are the salary version's full month
+                // (TaxInputAssembler), never the paid lines.
                 hraSalaries.add(new HraMonthSalary(
                         month.month(),
                         Money.of(toLastDay(month.basic().raw(), dayOfExit, daysInExitMonth)),

@@ -14,6 +14,7 @@ import com.infinevo.payroll.component.EarningRepository;
 import com.infinevo.payroll.payrun.PayRunRepository;
 import com.infinevo.payroll.payrun.PayRunStatus;
 import com.infinevo.payroll.payrun.PayRunType;
+import com.infinevo.payroll.taxcalc.recalc.event.TaxablePayChangedEvent;
 import com.infinevo.shared.money.Money;
 import com.infinevo.shared.tenant.TenantContext;
 import java.math.BigDecimal;
@@ -31,6 +32,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -82,6 +84,17 @@ public class ScheduledEarningServiceImpl implements ScheduledEarningService {
 
     /** The candidate read: the tenant binding is transaction-local, so even a read needs one. */
     private final TransactionTemplate readOnly;
+
+    /**
+     * W-128.2: asks for a tax recalculation when a schedule changes. Setter-injected and optional, as
+     * {@code PayRunServiceImpl.setEventPublisher}; {@code null} (a hand-built unit test) publishes nothing.
+     */
+    private ApplicationEventPublisher eventPublisher;
+
+    @Autowired(required = false)
+    void setEventPublisher(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
 
     @Autowired
     public ScheduledEarningServiceImpl(
@@ -244,6 +257,7 @@ public class ScheduledEarningServiceImpl implements ScheduledEarningService {
                 saved.getAmount(),
                 firstPeriod,
                 instalments);
+        publishTaxablePayChanged(saved, firstPeriod, component.getName(), "created");
         return ScheduledEarningResponse.from(saved, component.getCode(), component.getName(), List.of());
     }
 
@@ -256,7 +270,9 @@ public class ScheduledEarningServiceImpl implements ScheduledEarningService {
             throw new IllegalTransitionException(id, row.getStatus(), "paused");
         }
         row.pause(clip(trimToNull(reason)), currentActor());
-        return single(tenantId, schedules.save(row));
+        ScheduledEarning saved = schedules.save(row);
+        publishTaxablePayChanged(saved, saved.nextPeriod(), componentName(saved), "paused");
+        return single(tenantId, saved);
     }
 
     @Override
@@ -268,7 +284,9 @@ public class ScheduledEarningServiceImpl implements ScheduledEarningService {
             throw new IllegalTransitionException(id, row.getStatus(), "resumed");
         }
         row.resume(currentActor());
-        return single(tenantId, schedules.save(row));
+        ScheduledEarning saved = schedules.save(row);
+        publishTaxablePayChanged(saved, saved.nextPeriod(), componentName(saved), "resumed");
+        return single(tenantId, saved);
     }
 
     @Override
@@ -280,7 +298,9 @@ public class ScheduledEarningServiceImpl implements ScheduledEarningService {
             throw new IllegalTransitionException(id, row.getStatus(), "cancelled");
         }
         row.cancel(clip(trimToNull(reason)), currentActor());
-        return single(tenantId, schedules.save(row));
+        ScheduledEarning saved = schedules.save(row);
+        publishTaxablePayChanged(saved, saved.nextPeriod(), componentName(saved), "cancelled");
+        return single(tenantId, saved);
     }
 
     /** The month's inputs are locked, or its regular run is approved or paid (W-73.6 follow-up). */
@@ -406,6 +426,22 @@ public class ScheduledEarningServiceImpl implements ScheduledEarningService {
                     open.size());
         }
         return open.size();
+    }
+
+    /** Called inside the transaction that changed the row; the listener recalculates after it commits (W-128.2). */
+    private void publishTaxablePayChanged(ScheduledEarning row, YearMonth from, String name, String change) {
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new TaxablePayChangedEvent(
+                    row.getTenantId(), row.getEmployeeId(), from.atDay(1), "Scheduled earning " + name + " " + change));
+        }
+    }
+
+    /** The component's name, deleted or not; the row's id when it cannot be read. */
+    private String componentName(ScheduledEarning row) {
+        return earnings.findById(row.getEarningId())
+                .filter(e -> row.getTenantId().equals(e.getTenantId()))
+                .map(Earning::getName)
+                .orElseGet(() -> String.valueOf(row.getId()));
     }
 
     private ScheduledEarning require(UUID tenantId, UUID id) {

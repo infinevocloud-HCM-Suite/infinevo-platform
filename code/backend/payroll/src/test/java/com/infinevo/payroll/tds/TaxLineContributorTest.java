@@ -212,6 +212,35 @@ class TaxLineContributorTest {
     }
 
     @Test
+    @DisplayName("W-128.3: a pending suggestion is said on the row, unless the W-90 final settlement settled the tax")
+    void pendingSuggestionIsNoted() {
+        YearMonth period = YearMonth.of(2026, 12);
+        EmployeeTds record = record("2026-2027", new BigDecimal("2193600.7500"), "2026-12");
+        record.suggest(
+                TaxRegime.NEW,
+                null,
+                new BigDecimal("8887000.0000"),
+                new BigDecimal("8812000.0000"),
+                new BigDecimal("2224800.0000"),
+                "TAXABLE_PAY_CHANGED",
+                Instant.parse("2026-12-29T10:00:00Z"),
+                "system");
+        when(tdsService.active(EMPLOYEE_ID, "2026-2027")).thenReturn(Optional.of(record));
+
+        String note = contributor.note(context(period));
+        assertThat(note)
+                .isEqualTo("TDS suggestion pending: annual tax 2224800.00 suggested on 2026-12-29;"
+                        + " the officer's figure is used until it is applied");
+        assertThat(TaxLineContributor.maskSuggestionNote(note)).doesNotContain("2224800");
+
+        // Settled: the officer's figure is not used in this run, so the settled note is the true one.
+        contributor.setFinalTaxSettled(List.of((tenant, employee, month) -> Optional.of(new BigDecimal("0.00"))));
+        assertThat(contributor.note(context(period)))
+                .isEqualTo("Final tax was settled in the full and final settlement");
+        assertThat(contributor.contribute(context(period))).isEmpty();
+    }
+
+    @Test
     @DisplayName("W-90: final tax settled and nothing deducted before: no TDS line, and the row says why")
     void finalTaxSettledDeductsNothing() {
         YearMonth period = YearMonth.of(2026, 10);

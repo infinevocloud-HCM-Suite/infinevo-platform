@@ -11,15 +11,22 @@ import com.infinevo.core.org.WorkLocationResponse;
 import com.infinevo.core.org.WorkLocationService;
 import com.infinevo.payroll.component.Earning;
 import com.infinevo.payroll.component.EarningRepository;
+import com.infinevo.payroll.payrun.EmployeePayRunLineRepository;
+import com.infinevo.payroll.payrun.PayRunType;
+import com.infinevo.payroll.payrun.TaxableEarningsRow;
 import com.infinevo.payroll.salary.EmployeeSalaryService;
+import com.infinevo.payroll.salary.PayoutMonth;
 import com.infinevo.payroll.salary.SalaryComponentItemResponse;
 import com.infinevo.payroll.salary.SalaryNotFoundException;
 import com.infinevo.payroll.salary.SalaryVersionResponse;
+import com.infinevo.payroll.scheduled.ScheduledEarning;
+import com.infinevo.payroll.scheduled.ScheduledEarningRepository;
 import com.infinevo.payroll.statutory.lines.ContributionShare;
 import com.infinevo.payroll.statutory.lines.CtcEpfComponentRepository;
 import com.infinevo.payroll.statutory.lines.SalaryStatutoryItemResponse;
 import com.infinevo.payroll.statutory.pt.ProfessionalTaxService;
 import com.infinevo.payroll.taxcalc.engine.HraExemption.HraMonthSalary;
+import com.infinevo.payroll.taxcalc.model.MonthSource;
 import com.infinevo.payroll.taxcalc.model.TaxInput;
 import com.infinevo.payroll.taxdeclaration.EmployeeInvestmentDeclaration;
 import com.infinevo.payroll.taxdeclaration.FinancialYear;
@@ -114,6 +121,12 @@ class TaxInputAssemblerTest {
 
     @Mock
     WorkLocationService workLocationService;
+
+    @Mock
+    EmployeePayRunLineRepository payRunLineRepository;
+
+    @Mock
+    ScheduledEarningRepository scheduledEarningRepository;
 
     private TaxInputAssembler assembler;
 
@@ -634,5 +647,210 @@ class TaxInputAssemblerTest {
         assertThat(input.isStayingInRentedHouse()).isFalse();
         assertThat(input.isRepayingSelfOccupiedLoan()).isFalse();
         assertThat(input.hasLetOutProperty()).isFalse();
+    }
+
+    // W-128.1: paid months, bonus payouts and scheduled earnings
+
+    private static final UUID BONUS_COMP = UUID.randomUUID();
+    private static final UUID JOINING_BONUS_COMP = UUID.randomUUID();
+
+    @Test
+    @DisplayName("W-128.1: a 1,00,000 bonus payout in January raises the annual taxable by exactly 1,00,000")
+    void bonusPayoutRaisesAnnualTaxable() {
+        stubForPay(version(LocalDate.of(2025, 4, 1)));
+        Money baseline = annualTaxable();
+
+        stubForPay(versionWithBonusPayout());
+
+        assertThat(annualTaxable()).isEqualTo(baseline.add(Money.of("100000")));
+    }
+
+    @Test
+    @DisplayName("W-128.1: a month already run counts the repository sum, off-cycle included, and is marked PAID")
+    void paidMonthUsesRunFigures() {
+        stubForPay(versionWithBonusPayout());
+        stubPaid(
+                new TaxableEarningsRow("2025-04", PayRunType.REGULAR, new BigDecimal("47000.0000")),
+                new TaxableEarningsRow("2025-04", PayRunType.OFF_CYCLE, new BigDecimal("3000.5000")),
+                new TaxableEarningsRow("2026-01", PayRunType.REGULAR, new BigDecimal("125000.0000")));
+
+        TaxInput input = assemblerWithPay().assemble(TENANT_ID, EMPLOYEE_ID, FY);
+
+        assertThat(input.salary().months().get(0).taxableSalary()).isEqualTo(Money.of("50000.50"));
+        assertThat(input.salary().months().get(0).source()).isEqualTo(MonthSource.PAID);
+        // January's planned payout is not added to what January's run paid.
+        assertThat(input.salary().months().get(9).taxableSalary()).isEqualTo(Money.of("125000"));
+        // 50,000.50 + 1,25,000 + 10 x 50,000
+        assertThat(input.salary().annualTaxableSalary()).isEqualTo(Money.of("675000.50"));
+        // HRA figures still follow the structure's Basic in a paid month.
+        assertThat(input.hraSalaries().get(0).basic()).isEqualTo(Money.of("50000"));
+    }
+
+    @Test
+    @DisplayName("W-128.1: an off-cycle run in a month with no regular run comes on top of the salary")
+    void offCycleOnlyMonthKeepsSalary() {
+        stubForPay(version(LocalDate.of(2025, 4, 1)));
+        stubPaid(
+                new TaxableEarningsRow("2025-06", PayRunType.OFF_CYCLE, new BigDecimal("20000")),
+                // Added by the settlement's own tax figure, never here.
+                new TaxableEarningsRow("2025-07", PayRunType.FINAL_SETTLEMENT, new BigDecimal("70000")));
+
+        TaxInput input = assemblerWithPay().assemble(TENANT_ID, EMPLOYEE_ID, FY);
+
+        assertThat(input.salary().months().get(2).taxableSalary()).isEqualTo(Money.of("70000"));
+        assertThat(input.salary().months().get(2).notes()).isEqualTo("Structure + Off-cycle run 20000.00");
+        assertThat(input.salary().annualTaxableSalary()).isEqualTo(Money.of("620000"));
+    }
+
+    @Test
+    @DisplayName("W-128.1: scheduled instalments still due count in their months, only those inside the year")
+    void scheduledInstalmentsCountInTheirMonths() {
+        stubForPay(version(LocalDate.of(2025, 4, 1)));
+        stubSchedules(schedule(JOINING_BONUS_COMP, "10000", YearMonth.of(2026, 2), 3));
+
+        TaxInput input = assemblerWithPay().assemble(TENANT_ID, EMPLOYEE_ID, FY);
+
+        // February and March; the third instalment falls in the next year.
+        assertThat(input.salary().months().get(10).taxableSalary()).isEqualTo(Money.of("53333.33"));
+        assertThat(input.salary().months().get(11).notes())
+                .isEqualTo("Structure + Scheduled earning Joining bonus 2 of 3");
+        assertThat(input.salary().annualTaxableSalary()).isEqualTo(Money.of("606666.66"));
+    }
+
+    @Test
+    @DisplayName("W-128.1: an instalment already in a computed run is not counted twice; the rest are")
+    void paidInstalmentCountedOnce() {
+        stubForPay(version(LocalDate.of(2025, 4, 1)));
+        ScheduledEarning row = schedule(JOINING_BONUS_COMP, "9000", YearMonth.of(2025, 4), 3);
+        row.markInstalmentPaid(YearMonth.of(2025, 4), "test");
+        stubSchedules(row);
+
+        // The run exists but is not computed: April's instalment is counted from the schedule.
+        assertThat(annualTaxable()).isEqualTo(Money.of("609000"));
+
+        // Computed: April's own figure carries it.
+        stubPaid(new TaxableEarningsRow("2025-04", PayRunType.REGULAR, new BigDecimal("53000")));
+        assertThat(annualTaxable()).isEqualTo(Money.of("609000"));
+    }
+
+    @Test
+    @DisplayName("W-128.1: an overdue instalment moves to the month after the last run")
+    void overdueInstalmentMovesPastTheLastRun() {
+        stubForPay(version(LocalDate.of(2025, 4, 1)));
+        stubPaid(new TaxableEarningsRow("2025-04", PayRunType.REGULAR, new BigDecimal("50000")));
+        stubSchedules(schedule(JOINING_BONUS_COMP, "8000", YearMonth.of(2025, 4), 1));
+
+        TaxInput input = assemblerWithPay().assemble(TENANT_ID, EMPLOYEE_ID, FY);
+
+        assertThat(input.salary().months().get(0).taxableSalary()).isEqualTo(Money.of("50000"));
+        assertThat(input.salary().months().get(1).taxableSalary()).isEqualTo(Money.of("58000"));
+    }
+
+    @Test
+    @DisplayName("W-128.1: a cancelled, paused or non-taxable scheduled earning adds nothing")
+    void inactiveOrExemptSchedulesIgnored() {
+        stubForPay(version(LocalDate.of(2025, 4, 1)));
+        ScheduledEarning cancelled = schedule(JOINING_BONUS_COMP, "10000", YearMonth.of(2025, 12), 1);
+        cancelled.cancel("no longer due", "test");
+        ScheduledEarning paused = schedule(JOINING_BONUS_COMP, "10000", YearMonth.of(2025, 12), 1);
+        paused.pause("on hold", "test");
+        stubSchedules(cancelled, paused, schedule(HRA_COMP, "10000", YearMonth.of(2025, 12), 1));
+
+        assertThat(annualTaxable()).isEqualTo(Money.of("600000"));
+    }
+
+    private Money annualTaxable() {
+        return assemblerWithPay().assemble(TENANT_ID, EMPLOYEE_ID, FY).salary().annualTaxableSalary();
+    }
+
+    private void stubForPay(SalaryVersionResponse version) {
+        stubCommon(LocalDate.of(2025, 4, 1));
+        given(salaryService.versionInForce(eq(TENANT_ID), eq(EMPLOYEE_ID), any(LocalDate.class)))
+                .willReturn(version);
+        Earning joiningBonus = earning(JOINING_BONUS_COMP, "JOINING_BONUS", "BONUS", true);
+        joiningBonus.setName("Joining bonus");
+        given(earningRepository.findAllByTenantIdAndDeletedFalse(TENANT_ID))
+                .willReturn(List.of(
+                        earning(BASIC_COMP, "BASIC", "BASIC", true),
+                        earning(HRA_COMP, "HRA", "HRA", false),
+                        earning(BONUS_COMP, "BONUS", "BONUS", true),
+                        joiningBonus));
+    }
+
+    private void stubPaid(TaxableEarningsRow... rows) {
+        given(payRunLineRepository.taxableEarningsByPeriod(TENANT_ID, EMPLOYEE_ID, "2025-04", "2026-03"))
+                .willReturn(List.of(rows));
+    }
+
+    private void stubSchedules(ScheduledEarning... rows) {
+        given(scheduledEarningRepository.findByTenantIdAndEmployeeIdOrderByFirstPeriodDescCreatedAtDesc(
+                        TENANT_ID, EMPLOYEE_ID))
+                .willReturn(List.of(rows));
+    }
+
+    private static ScheduledEarning schedule(UUID earningId, String amount, YearMonth first, int instalments) {
+        return new ScheduledEarning(
+                TENANT_ID, EMPLOYEE_ID, earningId, new BigDecimal(amount), first, instalments, "test", "test");
+    }
+
+    /** BASIC 50,000 a month plus a BONUS of 1,00,000 paid in January. */
+    private SalaryVersionResponse versionWithBonusPayout() {
+        SalaryComponentItemResponse bonus = new SalaryComponentItemResponse(
+                UUID.randomUUID(),
+                BONUS_COMP,
+                "BONUS",
+                "Bonus",
+                null,
+                null,
+                null,
+                new BigDecimal("8333.3333"),
+                new BigDecimal("100000"),
+                true,
+                true,
+                "YEARLY",
+                null,
+                false,
+                null,
+                null,
+                List.of(new PayoutMonth(1, new BigDecimal("100000"))),
+                null);
+        return new SalaryVersionResponse(
+                UUID.randomUUID(),
+                EMPLOYEE_ID,
+                LocalDate.of(2025, 4, 1),
+                BigDecimal.valueOf(700000),
+                new BigDecimal("58333.3333"),
+                false,
+                null,
+                "test-version-with-bonus",
+                BigDecimal.ZERO,
+                List.of(item(BASIC_COMP, "BASIC", BigDecimal.valueOf(50000)), bonus),
+                List.of(),
+                List.of(),
+                List.of(),
+                null);
+    }
+
+    private TaxInputAssembler assemblerWithPay() {
+        return new TaxInputAssembler(
+                declarationService,
+                employeeService,
+                personalService,
+                salaryService,
+                earningRepository,
+                prevEmploymentRepository,
+                houseRentRepository,
+                homeLoanRepository,
+                letOutPropertyRepository,
+                section6ARepository,
+                preTaxDeductionRepository,
+                otherIncomeRepository,
+                section6AItemReader,
+                (ProfessionalTaxService) null,
+                null,
+                ctcEpfComponentRepository,
+                null,
+                payRunLineRepository,
+                scheduledEarningRepository);
     }
 }

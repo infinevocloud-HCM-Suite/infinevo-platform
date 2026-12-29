@@ -33,6 +33,7 @@ import java.util.UUID;
 import org.hibernate.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -103,6 +104,14 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
     private List<SettledExit> settledExits = List.of();
 
     private PayRunLineSnapshotRepository snapshots;
+
+    /** W-128.2: setter-injected and optional, as {@link #setSnapshots}; {@code null} publishes nothing. */
+    private ApplicationEventPublisher eventPublisher;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEventPublisher(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setSettledExits(List<SettledExit> settledExits) {
@@ -557,6 +566,13 @@ public class PayRunComputationServiceImpl implements PayRunComputationService {
                         now());
             }
             PayRun saved = payRuns.saveAndFlush(run);
+            // W-128.2: an off-cycle run's pay is new taxable income once it is computed. A regular run only
+            // replaces a month already projected, so it waits for approval (PayRunServiceImpl.approve).
+            if (eventPublisher != null
+                    && saved.getRunType() == PayRunType.OFF_CYCLE
+                    && saved.getStatus() == PayRunStatus.COMPUTED) {
+                PayRunTaxEvents.publish(eventPublisher, saved, rows, "computed");
+            }
             log.info(
                     "Computed pay run {} for {} in tenant {}, attempt {}: status {}, net {}",
                     saved.getId(),

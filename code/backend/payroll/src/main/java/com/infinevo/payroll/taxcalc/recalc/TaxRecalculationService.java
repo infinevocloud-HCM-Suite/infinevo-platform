@@ -21,6 +21,13 @@ public interface TaxRecalculationService {
     TaxComputationRecord recalculate(UUID employeeId, String financialYear, TaxTrigger trigger, UUID computedBy);
 
     /**
+     * As {@link #recalculate(UUID, String, TaxTrigger, UUID)}, with what changed in words (W-128.2). A reason that
+     * is not blank is added to the note on the TDS record, cut to fit the column.
+     */
+    TaxComputationRecord recalculate(
+            UUID employeeId, String financialYear, TaxTrigger trigger, UUID computedBy, String reason);
+
+    /**
      * Queries computation history for an employee in a financial year, newest first.
      */
     List<TaxComputationRecordResponse> history(UUID employeeId, String financialYear);

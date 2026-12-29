@@ -130,6 +130,42 @@ class PayRunMaskingTest {
     }
 
     @Test
+    @DisplayName("W-128.3: PayRunService.mask takes the suggested annual tax out of the row note, wherever it sits")
+    void maskDropsSuggestedTaxFromNote() {
+        assertThat(maskedNote("TDS suggestion pending: annual tax 2224800.00 suggested on 2026-12-29;"
+                        + " the officer's figure is used until it is applied"))
+                .isEqualTo("TDS suggestion pending: annual tax suggested on 2026-12-29;"
+                        + " the officer's figure is used until it is applied");
+        assertThat(maskedNote("Prorated; TDS suggestion pending: annual tax 2224800.00 suggested on 2026-12-29"))
+                .isEqualTo("Prorated; TDS suggestion pending: annual tax suggested on 2026-12-29");
+        assertThat(maskedNote(null)).isNull();
+    }
+
+    private static String maskedNote(String note) {
+        return PayRunService.mask(new EmployeePayRunResponse(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "EMP-101",
+                        "Priya Patel",
+                        InclusionStatus.INCLUDED,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        0,
+                        null,
+                        null,
+                        note))
+                .computationNote();
+    }
+
+    @Test
     @DisplayName("PayrollDashboardService.mask clears yearTotals, statutory, and all run/month money fields")
     void maskDashboardResponse() {
         UUID runId = UUID.randomUUID();

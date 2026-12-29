@@ -307,17 +307,20 @@ public final class AiEvalSeed {
                             + " VALUES (?, 'WFH', 'Work from home', 24.00, 4.00, 1, 3, ?) RETURNING id",
                     tenant,
                     LocalDate.of(year - 2, 1, 1));
+            // This year and next, so a "next Tuesday" case still has a quota in the last week of December.
             for (UUID employee : employees.values()) {
-                execute(
-                        conn,
-                        "INSERT INTO core.wfh_allocation (tenant_id, employee_id, policy_id, wfh_year,"
-                                + " year_start_date, year_end_date, entitlement_days) VALUES (?, ?, ?, ?, ?, ?, 24.00)",
-                        tenant,
-                        employee,
-                        wfhPolicy,
-                        String.valueOf(year),
-                        yearStart,
-                        yearEnd);
+                for (int y = year; y <= year + 1; y++) {
+                    execute(
+                            conn,
+                            "INSERT INTO core.wfh_allocation (tenant_id, employee_id, policy_id, wfh_year,"
+                                    + " year_start_date, year_end_date, entitlement_days) VALUES (?, ?, ?, ?, ?, ?, 24.00)",
+                            tenant,
+                            employee,
+                            wfhPolicy,
+                            String.valueOf(y),
+                            LocalDate.of(y, 1, 1),
+                            LocalDate.of(y, 12, 31));
+                }
             }
             execute(
                     conn,

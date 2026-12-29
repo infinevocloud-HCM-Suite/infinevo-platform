@@ -180,4 +180,35 @@ public interface EmployeePayRunLineRepository extends JpaRepository<EmployeePayR
             @Param("componentCode") String componentCode,
             @Param("periodFrom") String periodFrom,
             @Param("periodTo") String periodTo);
+
+    /**
+     * W-128.1: the taxable earnings one employee was paid, per month and run type, in computed, approved
+     * or paid runs between two periods ("2026-04" to "2027-03"). A period with no such line has no row.
+     */
+    @Query(
+            """
+            SELECT new com.infinevo.payroll.payrun.TaxableEarningsRow(pr.period, pr.runType, SUM(l.amount))
+            FROM EmployeePayRunLine l
+            JOIN EmployeePayRun epr ON l.employeePayrunId = epr.id
+            JOIN PayRun pr ON l.payrunId = pr.id
+            WHERE l.tenantId = :tenantId
+              AND epr.tenantId = :tenantId
+              AND pr.tenantId = :tenantId
+              AND epr.employeeId = :employeeId
+              AND l.lineKind = com.infinevo.payroll.payrun.LineKind.EARNING
+              AND l.taxable = true
+              AND pr.status IN (
+                  com.infinevo.payroll.payrun.PayRunStatus.COMPUTED,
+                  com.infinevo.payroll.payrun.PayRunStatus.APPROVED,
+                  com.infinevo.payroll.payrun.PayRunStatus.PAID
+              )
+              AND pr.period >= :periodFrom
+              AND pr.period <= :periodTo
+            GROUP BY pr.period, pr.runType
+            """)
+    List<TaxableEarningsRow> taxableEarningsByPeriod(
+            @Param("tenantId") UUID tenantId,
+            @Param("employeeId") UUID employeeId,
+            @Param("periodFrom") String periodFrom,
+            @Param("periodTo") String periodTo);
 }

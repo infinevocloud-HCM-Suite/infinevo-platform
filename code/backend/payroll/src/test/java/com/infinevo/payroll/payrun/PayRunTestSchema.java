@@ -120,6 +120,9 @@ public final class PayRunTestSchema {
             if (!PayrollTestSchema.tableExists(conn, "payroll", "tax_recalc_failure")) {
                 PayrollTestSchema.executeResource(conn, "db/migration/payroll/V222__tax_recalc_failure.sql");
             }
+            // W-128.2: TAXABLE_PAY_CHANGED on both trigger CHECKs. Every time, as V104 above is; it drops and
+            // re-adds the same two names, so running it again is harmless.
+            PayrollTestSchema.executeResource(conn, "db/migration/payroll/V321__tax_trigger_taxable_pay_changed.sql");
             // D-151: the officer TDS suggestion columns, and the policy that lets a cancelled approved run's
             // CLOSED month be reopened. Needs employee_tds (V102) and the V220 lock policies, both applied above.
             if (!PayrollTestSchema.columnExists(conn, "payroll", "employee_tds", "suggested_at")) {

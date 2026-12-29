@@ -440,4 +440,19 @@ class TaxRecalculationRulesTest {
                 .isInstanceOf(NoEmployeeRecordException.class)
                 .hasMessageContaining("No employee record is linked");
     }
+
+    @Test
+    @DisplayName("W-128.2: the TDS note carries the reason after the record id, cut to the column's 255 characters")
+    void noteCarriesTheReason() {
+        UUID id = UUID.randomUUID();
+        TaxTrigger trigger = TaxTrigger.TAXABLE_PAY_CHANGED;
+
+        assertThat(TaxRecalculationServiceImpl.note(trigger, id, null)).isEqualTo("TAXABLE_PAY_CHANGED " + id);
+        assertThat(TaxRecalculationServiceImpl.note(trigger, id, " ")).isEqualTo("TAXABLE_PAY_CHANGED " + id);
+        assertThat(TaxRecalculationServiceImpl.note(trigger, id, "Bonus payout Bonus 2027-01 changed"))
+                .isEqualTo("TAXABLE_PAY_CHANGED " + id + " Bonus payout Bonus 2027-01 changed");
+        assertThat(TaxRecalculationServiceImpl.note(trigger, id, "x".repeat(300)))
+                .hasSize(255)
+                .startsWith("TAXABLE_PAY_CHANGED " + id + " xxx");
+    }
 }

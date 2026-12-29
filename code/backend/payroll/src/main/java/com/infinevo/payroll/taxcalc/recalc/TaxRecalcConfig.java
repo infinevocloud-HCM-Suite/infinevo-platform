@@ -21,6 +21,10 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
  * waiting up to {@link #REJECTION_WAIT_SECONDS}; only if the queue is still full then is it dropped, with
  * an error in the log. Nothing is thrown: the caller is an after-commit callback, and an exception there
  * would reach the employee whose submit has already committed.
+ *
+ * <p>W-128.2: approving a pay run queues one recalculation per included employee at once, so the queue holds
+ * {@link #QUEUE_CAPACITY}, not the 100 it had. The live tenant has under 200 employees, so its largest run fits
+ * several times over and the wait above stays the exception.
  */
 @Configuration
 @EnableAsync
@@ -28,12 +32,14 @@ public class TaxRecalcConfig {
 
     static final long REJECTION_WAIT_SECONDS = 30;
 
+    static final int QUEUE_CAPACITY = 1000;
+
     @Bean("taxRecalc")
     public Executor taxRecalcExecutor() {
         ThreadPoolTaskExecutor ex = new ThreadPoolTaskExecutor();
         ex.setCorePoolSize(2);
         ex.setMaxPoolSize(4);
-        ex.setQueueCapacity(100);
+        ex.setQueueCapacity(QUEUE_CAPACITY);
         ex.setThreadNamePrefix("tax-recalc-");
         ex.setRejectedExecutionHandler(new RetryingRejection(REJECTION_WAIT_SECONDS, TimeUnit.SECONDS));
         ex.initialize();

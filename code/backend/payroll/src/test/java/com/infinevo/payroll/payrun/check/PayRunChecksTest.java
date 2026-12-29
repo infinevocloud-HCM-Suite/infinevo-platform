@@ -299,16 +299,100 @@ class PayRunChecksTest {
                                 1,
                                 null,
                                 List.of(new PayRunCheckItem("E3", "Priya N", "Joined 2026-11-03")),
-                                "/x")));
+                                "/x"),
+                        new PayRunCheck(
+                                TdsSuggestionPendingCheck.CODE,
+                                PayRunCheck.BEFORE_COMPUTE,
+                                1,
+                                null,
+                                List.of(new PayRunCheckItem(
+                                        "E4", "Nidhi K", "Officer 100.00, suggested 200.00 on 2026-12-29")),
+                                TdsSuggestionPendingCheck.LINK)));
 
         PayRunChecksResponse masked = PayRunCheckService.mask(full);
 
-        assertThat(masked.checks()).extracting(PayRunCheck::count).containsExactly(1, 1, 1);
+        assertThat(masked.checks()).extracting(PayRunCheck::count).containsExactly(1, 1, 1, 1);
         assertThat(masked.checks()).allSatisfy(c -> assertThat(c.amount()).isNull());
         assertThat(masked.checks().get(0).items().get(0).detail()).isNull();
         assertThat(masked.checks().get(0).items().get(0).employeeName()).isEqualTo("Aman K");
         assertThat(masked.checks().get(1).items().get(0).detail()).isNull();
         assertThat(masked.checks().get(2).items().get(0).detail()).isEqualTo("Joined 2026-11-03");
+        assertThat(masked.checks().get(3).items().get(0).detail()).isNull();
+        assertThat(masked.checks().get(3).items().get(0).employeeName()).isEqualTo("Nidhi K");
+    }
+
+    @Test
+    void tdsSuggestionPendingListsIncludedEmployeesWithASuggestionOnRegularRunsOnly() {
+        UUID withSuggestion = UUID.randomUUID();
+        UUID without = UUID.randomUUID();
+        UUID skipped = UUID.randomUUID();
+        Map<UUID, EmployeeResponse> emps = Map.of(
+                withSuggestion,
+                        emp(
+                                withSuggestion,
+                                "E1",
+                                "Antoday",
+                                "Sinha",
+                                LocalDate.of(2020, 7, 1),
+                                null,
+                                EmploymentStatus.ACTIVE),
+                without, emp(without, "E2", "Nidhi", "Kumari", LocalDate.of(2019, 2, 4), null, EmploymentStatus.ACTIVE),
+                skipped, emp(skipped, "E3", "Riya", "S", LocalDate.of(2019, 2, 4), null, EmploymentStatus.ACTIVE));
+        List<EmployeePayRun> rows = List.of(
+                row(withSuggestion, InclusionStatus.INCLUDED, null, BigDecimal.TEN),
+                row(without, InclusionStatus.INCLUDED, null, BigDecimal.TEN),
+                row(skipped, InclusionStatus.SKIPPED, SkipReason.NO_BANK_DETAILS, null));
+
+        com.infinevo.payroll.tds.EmployeeTds suggested = mock(com.infinevo.payroll.tds.EmployeeTds.class);
+        when(suggested.hasSuggestion()).thenReturn(true);
+        when(suggested.getAnnualTax()).thenReturn(new BigDecimal("2193600.7500"));
+        when(suggested.getSuggestedAnnualTax()).thenReturn(new BigDecimal("2224800.0000"));
+        when(suggested.getSuggestedAt()).thenReturn(Instant.parse("2026-12-29T10:00:00Z"));
+        com.infinevo.payroll.tds.EmployeeTds plain = mock(com.infinevo.payroll.tds.EmployeeTds.class);
+        when(plain.hasSuggestion()).thenReturn(false);
+        com.infinevo.payroll.tds.EmployeeTdsRepository repo =
+                mock(com.infinevo.payroll.tds.EmployeeTdsRepository.class);
+        when(repo.findActive(TENANT_ID, withSuggestion, "2026-2027")).thenReturn(Optional.of(suggested));
+        when(repo.findActive(TENANT_ID, without, "2026-2027")).thenReturn(Optional.of(plain));
+
+        PayRunCheckContext ctx = context(PayRunStatus.DRAFT, rows, Optional.empty(), List.of(), emps);
+        when(ctx.payRun().getRunType()).thenReturn(PayRunType.REGULAR);
+
+        Optional<PayRunCheck> check = new TdsSuggestionPendingCheck(repo).evaluate(ctx);
+
+        assertThat(check).isPresent();
+        assertThat(check.get().code()).isEqualTo(TdsSuggestionPendingCheck.CODE);
+        assertThat(check.get().when()).isEqualTo(PayRunCheck.BEFORE_COMPUTE);
+        assertThat(check.get().count()).isEqualTo(1);
+        assertThat(check.get().items()).hasSize(1);
+        assertThat(check.get().items().get(0).employeeName()).isEqualTo("Antoday Sinha");
+        assertThat(check.get().items().get(0).detail())
+                .isEqualTo("Officer 2193600.75, suggested 2224800.00 on 2026-12-29");
+        assertThat(check.get().link()).isEqualTo("/employees");
+        // The skipped row is never looked up.
+        org.mockito.Mockito.verify(repo, org.mockito.Mockito.never()).findActive(TENANT_ID, skipped, "2026-2027");
+
+        // An off-cycle run has no monthly TDS line, so nothing to flag.
+        PayRunCheckContext offCycle = context(PayRunStatus.DRAFT, rows, Optional.empty(), List.of(), emps);
+        when(offCycle.payRun().getRunType()).thenReturn(PayRunType.OFF_CYCLE);
+        assertThat(new TdsSuggestionPendingCheck(repo).evaluate(offCycle)).isEmpty();
+    }
+
+    @Test
+    void tdsSuggestionPendingIsEmptyWhenNoIncludedEmployeeHasOne() {
+        UUID id = UUID.randomUUID();
+        com.infinevo.payroll.tds.EmployeeTdsRepository repo =
+                mock(com.infinevo.payroll.tds.EmployeeTdsRepository.class);
+        when(repo.findActive(any(), any(), any())).thenReturn(Optional.empty());
+        PayRunCheckContext ctx = context(
+                PayRunStatus.DRAFT,
+                List.of(row(id, InclusionStatus.INCLUDED, null, BigDecimal.TEN)),
+                Optional.empty(),
+                List.of(),
+                Map.of(id, emp(id, "E1", "A", "B", LocalDate.of(2020, 1, 1), null, EmploymentStatus.ACTIVE)));
+        when(ctx.payRun().getRunType()).thenReturn(PayRunType.REGULAR);
+
+        assertThat(new TdsSuggestionPendingCheck(repo).evaluate(ctx)).isEmpty();
     }
 
     private static PayRunCheckContext context(

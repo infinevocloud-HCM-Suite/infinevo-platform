@@ -17,6 +17,7 @@ import com.infinevo.payroll.payrun.ScheduledEarningsRefreshRefusedException;
 import com.infinevo.payroll.schedule.PayDayRule;
 import com.infinevo.payroll.schedule.PayScheduleRequest;
 import com.infinevo.payroll.schedule.PayScheduleService;
+import com.infinevo.payroll.taxcalc.recalc.event.TaxablePayChangedEvent;
 import com.infinevo.shared.tenant.TenantContext;
 import com.infinevo.shared.test.AbstractIntegrationTest;
 import java.math.BigDecimal;
@@ -37,6 +38,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -46,6 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@code PAID}; terminating the employee cancels what is left.
  */
 @SpringBootTest(classes = PayrollTestApp.class)
+@RecordApplicationEvents
 class ScheduledEarningMaterialiseIT extends AbstractIntegrationTest {
 
     /** The first period a schedule may name is this month; the run is for next month. */
@@ -64,6 +68,9 @@ class ScheduledEarningMaterialiseIT extends AbstractIntegrationTest {
 
     @Autowired
     private ApplicationEventPublisher publisher;
+
+    @Autowired
+    private ApplicationEvents events;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -131,6 +138,29 @@ class ScheduledEarningMaterialiseIT extends AbstractIntegrationTest {
         assertThat(after.paidInstalments()).isEqualTo(1);
         assertThat(after.payInputIds()).containsExactly(input.id());
         assertThat(after.nextPeriod()).isNull();
+    }
+
+    @Test
+    @DisplayName("W-128.2: create, pause, resume and cancel each ask for a tax recalculation from the next month due")
+    void everyChangeAsksForATaxRecalculation() {
+        UUID id = scheduledEarnings
+                .create(
+                        employee,
+                        new ScheduledEarningRequest(bonus, new BigDecimal("10000"), NEXT_MONTH.toString(), 3, null))
+                .id();
+        assertThat(scheduledEarnings.materialise(NEXT_MONTH)).isEqualTo(1);
+        scheduledEarnings.pause(id, "hold");
+        scheduledEarnings.resume(id);
+        scheduledEarnings.cancel(id, "withdrawn");
+
+        LocalDate first = NEXT_MONTH.atDay(1);
+        LocalDate next = first.plusMonths(1);
+        assertThat(events.stream(TaxablePayChangedEvent.class))
+                .containsExactly(
+                        new TaxablePayChangedEvent(TENANT_A, employee, first, "Scheduled earning Bonus created"),
+                        new TaxablePayChangedEvent(TENANT_A, employee, next, "Scheduled earning Bonus paused"),
+                        new TaxablePayChangedEvent(TENANT_A, employee, next, "Scheduled earning Bonus resumed"),
+                        new TaxablePayChangedEvent(TENANT_A, employee, next, "Scheduled earning Bonus cancelled"));
     }
 
     @Test

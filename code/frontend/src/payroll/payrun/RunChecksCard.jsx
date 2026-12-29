@@ -15,6 +15,7 @@ const CHECK_LABELS = {
   JOINER_NO_BANK: 'New joiners with no bank details',
   LARGE_CHANGE: 'Large net-pay changes',
   NEGATIVE_NET: 'Negative net pay',
+  TDS_SUGGESTION_PENDING: 'TDS figure has a newer suggestion',
 };
 
 const LINK_LABELS = {

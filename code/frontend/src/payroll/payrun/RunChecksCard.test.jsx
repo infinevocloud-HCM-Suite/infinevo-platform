@@ -60,4 +60,32 @@ describe('RunChecksCard', () => {
     fireEvent.click(screen.getByText('View lines below'));
     expect(onOpenLines).toHaveBeenCalled();
   });
+
+  it('labels the W-128.3 TDS suggestion check', () => {
+    render(
+      <MemoryRouter>
+        <RunChecksCard
+          checks={[
+            {
+              code: 'TDS_SUGGESTION_PENDING',
+              when: 'BEFORE_COMPUTE',
+              count: 1,
+              items: [
+                {
+                  employee_number: 'P001',
+                  employee_name: 'Antoday Sinha',
+                  detail: 'Officer 2193600.75, suggested 2224800.00 on 2026-12-29',
+                },
+              ],
+              link: '/employees',
+            },
+          ]}
+          onOpenLines={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('TDS figure has a newer suggestion')).toBeDefined();
+    expect(screen.getByText('Open employees')).toBeDefined();
+  });
 });

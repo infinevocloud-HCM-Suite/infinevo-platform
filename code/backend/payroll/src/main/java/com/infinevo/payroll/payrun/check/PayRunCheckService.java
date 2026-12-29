@@ -100,8 +100,8 @@ public class PayRunCheckService {
     }
 
     /** Check codes whose item detail is a pay amount (W-114.35). */
-    private static final Set<String> AMOUNT_DETAIL_CODES =
-            Set.of(LargeChangeCheck.CODE, NegativeNetCheck.CODE, ClaimWaitingCheck.CODE);
+    private static final Set<String> AMOUNT_DETAIL_CODES = Set.of(
+            LargeChangeCheck.CODE, NegativeNetCheck.CODE, ClaimWaitingCheck.CODE, TdsSuggestionPendingCheck.CODE);
 
     /**
      * The checks as a caller without {@code payroll.run.view_amounts} may see them: counts and names

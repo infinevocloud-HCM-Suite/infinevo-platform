@@ -7,10 +7,17 @@ import com.infinevo.core.org.WorkLocationResponse;
 import com.infinevo.core.org.WorkLocationService;
 import com.infinevo.payroll.component.Earning;
 import com.infinevo.payroll.component.EarningRepository;
+import com.infinevo.payroll.payrun.EmployeePayRunLineRepository;
+import com.infinevo.payroll.payrun.PayRunType;
+import com.infinevo.payroll.payrun.TaxableEarningsRow;
 import com.infinevo.payroll.proof.ProofSourceKind;
 import com.infinevo.payroll.salary.EmployeeSalaryService;
 import com.infinevo.payroll.salary.SalaryNotFoundException;
 import com.infinevo.payroll.salary.SalaryVersionResponse;
+import com.infinevo.payroll.scheduled.ScheduledEarning;
+import com.infinevo.payroll.scheduled.ScheduledEarningInstalments;
+import com.infinevo.payroll.scheduled.ScheduledEarningRepository;
+import com.infinevo.payroll.scheduled.ScheduledEarningStatus;
 import com.infinevo.payroll.statutory.lines.CtcEpfComponent;
 import com.infinevo.payroll.statutory.lines.CtcEpfComponentRepository;
 import com.infinevo.payroll.statutory.lines.SalaryStatutoryItemResponse;
@@ -54,6 +61,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -84,6 +92,10 @@ public class TaxInputAssembler {
     private final CtcEpfComponentRepository ctcEpfComponentRepository;
     /** Verified proof figures in place of declared ones (W-34.2); {@code null} where no proof feature is wired. */
     private final ProofAdjustment proofAdjustment;
+    /** What pay runs paid (W-128.1); {@code null} where not wired, and then every month is projected. */
+    private final EmployeePayRunLineRepository payRunLineRepository;
+    /** One-time pay planned for later months (W-128.1); {@code null} where not wired. */
+    private final ScheduledEarningRepository scheduledEarningRepository;
     /** The pay run's PF test (W-78.1); {@code null} where it is not wired, and then PF counts as before. */
     private PfApplicability pfApplicability;
 
@@ -110,7 +122,9 @@ public class TaxInputAssembler {
             ObjectProvider<ProfessionalTaxService> professionalTaxServiceProvider,
             ObjectProvider<WorkLocationService> workLocationServiceProvider,
             ObjectProvider<CtcEpfComponentRepository> ctcEpfComponentRepositoryProvider,
-            ObjectProvider<ProofAdjustment> proofAdjustmentProvider) {
+            ObjectProvider<ProofAdjustment> proofAdjustmentProvider,
+            EmployeePayRunLineRepository payRunLineRepository,
+            ScheduledEarningRepository scheduledEarningRepository) {
         this(
                 declarationService,
                 employeeService,
@@ -128,7 +142,9 @@ public class TaxInputAssembler {
                 professionalTaxServiceProvider != null ? professionalTaxServiceProvider.getIfAvailable() : null,
                 workLocationServiceProvider != null ? workLocationServiceProvider.getIfAvailable() : null,
                 ctcEpfComponentRepositoryProvider != null ? ctcEpfComponentRepositoryProvider.getIfAvailable() : null,
-                proofAdjustmentProvider != null ? proofAdjustmentProvider.getIfAvailable() : null);
+                proofAdjustmentProvider != null ? proofAdjustmentProvider.getIfAvailable() : null,
+                payRunLineRepository,
+                scheduledEarningRepository);
     }
 
     public TaxInputAssembler(
@@ -186,6 +202,48 @@ public class TaxInputAssembler {
             WorkLocationService workLocationService,
             CtcEpfComponentRepository ctcEpfComponentRepository,
             ProofAdjustment proofAdjustment) {
+        this(
+                declarationService,
+                employeeService,
+                employeePersonalService,
+                employeeSalaryService,
+                earningRepository,
+                prevEmploymentRepository,
+                houseRentRepository,
+                homeLoanRepository,
+                letOutPropertyRepository,
+                section6ARepository,
+                preTaxDeductionRepository,
+                otherIncomeRepository,
+                section6AItemReader,
+                professionalTaxService,
+                workLocationService,
+                ctcEpfComponentRepository,
+                proofAdjustment,
+                null,
+                null);
+    }
+
+    public TaxInputAssembler(
+            TaxDeclarationService declarationService,
+            EmployeeService employeeService,
+            EmployeePersonalService employeePersonalService,
+            EmployeeSalaryService employeeSalaryService,
+            EarningRepository earningRepository,
+            EmployeeInvPrevEmploymentRepository prevEmploymentRepository,
+            EmployeeInvHouseRentRepository houseRentRepository,
+            EmployeeInvHomeLoanRepository homeLoanRepository,
+            EmployeeInvLetOutPropertyRepository letOutPropertyRepository,
+            EmployeeInvSection6ARepository section6ARepository,
+            EmployeeInvPreTaxDeductionRepository preTaxDeductionRepository,
+            EmployeeInvOtherIncomeRepository otherIncomeRepository,
+            Section6AItemReader section6AItemReader,
+            ProfessionalTaxService professionalTaxService,
+            WorkLocationService workLocationService,
+            CtcEpfComponentRepository ctcEpfComponentRepository,
+            ProofAdjustment proofAdjustment,
+            EmployeePayRunLineRepository payRunLineRepository,
+            ScheduledEarningRepository scheduledEarningRepository) {
         this.declarationService = Objects.requireNonNull(declarationService, "declarationService must not be null");
         this.employeeService = Objects.requireNonNull(employeeService, "employeeService must not be null");
         this.employeePersonalService =
@@ -209,6 +267,8 @@ public class TaxInputAssembler {
         this.workLocationService = workLocationService;
         this.ctcEpfComponentRepository = ctcEpfComponentRepository;
         this.proofAdjustment = proofAdjustment;
+        this.payRunLineRepository = payRunLineRepository;
+        this.scheduledEarningRepository = scheduledEarningRepository;
     }
 
     public TaxInputAssembler(
@@ -290,6 +350,14 @@ public class TaxInputAssembler {
         // handles null/cancelled versions as zero-salary months, producing a 200 instead of a 500.
         Map<LocalDate, SalaryVersionResponse> versionCache = new HashMap<>();
 
+        // W-128.1: months already run count what they paid; later months add the one-time pay planned for them.
+        PaidMonths paid = paidMonths(tenantId, employeeId, fy);
+        Map<YearMonth, List<SalaryProjection.Extra>> extras =
+                scheduledExtras(tenantId, employeeId, fy, paid.bySalaryRun(), earningsById);
+        paid.offCycleOnly().forEach((month, amount) -> extras.computeIfAbsent(month, m -> new ArrayList<>())
+                .add(new SalaryProjection.Extra(
+                        "Off-cycle run " + amount.toAmount().toPlainString(), amount)));
+
         SalaryProjectionResult salaryResult = SalaryProjection.annual(
                 fy,
                 dateOfJoining,
@@ -309,7 +377,9 @@ public class TaxInputAssembler {
                 }),
                 componentId -> resolveEarning(tenantId, componentId, earningsById)
                         .map(Earning::isTaxable)
-                        .orElse(false));
+                        .orElse(false),
+                month -> Optional.ofNullable(paid.bySalaryRun().get(month)),
+                month -> extras.getOrDefault(month, List.of()));
 
         List<EmployeeInvPrevEmployment> prevEmploymentRows = declarationId != null
                 ? prevEmploymentRepository.findByTenantIdAndDeclarationId(tenantId, declarationId)
@@ -464,6 +534,97 @@ public class TaxInputAssembler {
                 structureEpf,
                 structurePt,
                 hraSalaries);
+    }
+
+    /**
+     * What the year's runs paid (W-128.1).
+     *
+     * @param bySalaryRun months with a regular run: its taxable earnings plus those of the month's
+     *     off-cycle runs, which is the month's whole figure
+     * @param offCycleOnly months with an off-cycle run but no regular run yet: that pay comes on top of the
+     *     salary still to be paid, and must not stand in for it
+     */
+    private record PaidMonths(Map<YearMonth, Money> bySalaryRun, Map<YearMonth, Money> offCycleOnly) {}
+
+    private PaidMonths paidMonths(UUID tenantId, UUID employeeId, FinancialYear fy) {
+        Map<YearMonth, Money> regular = new TreeMap<>();
+        Map<YearMonth, Money> offCycle = new TreeMap<>();
+        if (payRunLineRepository != null) {
+            List<TaxableEarningsRow> rows = payRunLineRepository.taxableEarningsByPeriod(
+                    tenantId,
+                    employeeId,
+                    YearMonth.from(fy.start()).toString(),
+                    YearMonth.from(fy.end()).toString());
+            for (TaxableEarningsRow row : rows) {
+                // A final settlement's pay is left out: SettlementTaxCalculator adds it to this projection itself.
+                if (row.runType() == PayRunType.REGULAR) {
+                    regular.merge(YearMonth.parse(row.period()), Money.of(row.amount()), Money::add);
+                } else if (row.runType() == PayRunType.OFF_CYCLE) {
+                    offCycle.merge(YearMonth.parse(row.period()), Money.of(row.amount()), Money::add);
+                }
+            }
+        }
+        regular.replaceAll((month, amount) -> amount.add(offCycle.getOrDefault(month, Money.ZERO)));
+        offCycle.keySet().removeAll(regular.keySet());
+        return new PaidMonths(regular, offCycle);
+    }
+
+    /** The taxable scheduled earning instalments due in the year's months that have no regular run yet. */
+    private Map<YearMonth, List<SalaryProjection.Extra>> scheduledExtras(
+            UUID tenantId,
+            UUID employeeId,
+            FinancialYear fy,
+            Map<YearMonth, Money> bySalaryRun,
+            Map<UUID, Earning> earningsById) {
+        Map<YearMonth, List<SalaryProjection.Extra>> extras = new TreeMap<>();
+        if (scheduledEarningRepository == null) {
+            return extras;
+        }
+        Optional<YearMonth> lastRun = bySalaryRun.keySet().stream().max(YearMonth::compareTo);
+        for (ScheduledEarning row :
+                scheduledEarningRepository.findByTenantIdAndEmployeeIdOrderByFirstPeriodDescCreatedAtDesc(
+                        tenantId, employeeId)) {
+            Optional<Earning> earning =
+                    resolveEarning(tenantId, row.getEarningId(), earningsById).filter(Earning::isTaxable);
+            if (earning.isEmpty()) {
+                continue;
+            }
+            // Creating a run turns the month's instalment into a pay input and counts it paid, before the run is
+            // computed. Until the run's own figure takes over, that instalment is still added here.
+            YearMonth last = row.getLastPaidPeriod();
+            if (last != null && row.getPaidInstalments() > 0 && !bySalaryRun.containsKey(last)) {
+                addInstalment(extras, fy, last, row, row.getPaidInstalments() - 1, earning.get());
+            }
+            if (row.getStatus() != ScheduledEarningStatus.SCHEDULED) {
+                continue;
+            }
+            // nextPeriod() is firstPeriod + paid instalments unless a pause moved the rest later; an overdue
+            // instalment is paid by the next run, never by a month already run.
+            YearMonth month = row.nextPeriod();
+            if (lastRun.isPresent() && !month.isAfter(lastRun.get())) {
+                month = lastRun.get().plusMonths(1);
+            }
+            for (int index = row.getPaidInstalments(); index < row.getInstalments(); index++) {
+                addInstalment(extras, fy, month, row, index, earning.get());
+                month = month.plusMonths(1);
+            }
+        }
+        return extras;
+    }
+
+    private static void addInstalment(
+            Map<YearMonth, List<SalaryProjection.Extra>> extras,
+            FinancialYear fy,
+            YearMonth month,
+            ScheduledEarning row,
+            int index,
+            Earning earning) {
+        if (!fy.contains(month.atDay(1))) {
+            return;
+        }
+        Money amount = Money.of(ScheduledEarningInstalments.amountOf(row.getAmount(), row.getInstalments(), index));
+        String label = "Scheduled earning " + earning.getName() + " " + (index + 1) + " of " + row.getInstalments();
+        extras.computeIfAbsent(month, m -> new ArrayList<>()).add(new SalaryProjection.Extra(label, amount));
     }
 
     private Optional<Earning> resolveEarning(UUID tenantId, UUID componentId, Map<UUID, Earning> earningsById) {

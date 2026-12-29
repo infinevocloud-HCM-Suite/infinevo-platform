@@ -36,6 +36,9 @@ public class TaxRecalculationServiceImpl implements TaxRecalculationService {
 
     private static final Logger log = LoggerFactory.getLogger(TaxRecalculationServiceImpl.class);
 
+    /** Length of {@code note} and {@code suggested_note} on payroll.employee_tds (V102, V223). */
+    static final int MAX_NOTE = 255;
+
     private final TaxComputationRepository taxComputationRepository;
     private final EmployeeInvestmentDeclarationRepository declarationRepository;
     private final TaxDeclarationWindowService windowService;
@@ -107,6 +110,12 @@ public class TaxRecalculationServiceImpl implements TaxRecalculationService {
     @Override
     public TaxComputationRecord recalculate(
             UUID employeeId, String financialYear, TaxTrigger trigger, UUID computedBy) {
+        return recalculate(employeeId, financialYear, trigger, computedBy, null);
+    }
+
+    @Override
+    public TaxComputationRecord recalculate(
+            UUID employeeId, String financialYear, TaxTrigger trigger, UUID computedBy, String reason) {
         Objects.requireNonNull(employeeId, "employeeId must not be null");
         Objects.requireNonNull(financialYear, "financialYear must not be null");
         Objects.requireNonNull(trigger, "trigger must not be null");
@@ -195,7 +204,7 @@ public class TaxRecalculationServiceImpl implements TaxRecalculationService {
                     result.taxableIncome().toAmount(),
                     result.annualTax().toAmount(),
                     declarationId,
-                    effectiveTrigger.name() + " " + record.getId());
+                    note(effectiveTrigger, record.getId(), reason));
             employeeTdsService.record(employeeId, fy.label(), tdsFigures);
         }
 
@@ -205,6 +214,15 @@ public class TaxRecalculationServiceImpl implements TaxRecalculationService {
         }
 
         return record;
+    }
+
+    /** {@code <TRIGGER> <tax_computation id>}, then the reason when there is one (W-128.2). */
+    static String note(TaxTrigger trigger, UUID recordId, String reason) {
+        String note = trigger.name() + " " + recordId;
+        if (reason != null && !reason.isBlank()) {
+            note += " " + reason.trim();
+        }
+        return note.length() > MAX_NOTE ? note.substring(0, MAX_NOTE) : note;
     }
 
     @Override

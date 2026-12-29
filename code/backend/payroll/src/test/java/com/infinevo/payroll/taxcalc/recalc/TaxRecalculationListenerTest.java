@@ -6,12 +6,17 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import com.infinevo.payroll.taxcalc.recalc.event.DeclarationSubmittedEvent;
 import com.infinevo.payroll.taxcalc.recalc.event.ProofVerifiedEvent;
 import com.infinevo.payroll.taxcalc.recalc.event.SalaryVersionChangedEvent;
+import com.infinevo.payroll.taxcalc.recalc.event.TaxablePayChangedEvent;
+import com.infinevo.payroll.taxdeclaration.FinancialYear;
 import com.infinevo.shared.tenant.TenantContext;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -127,6 +132,44 @@ class TaxRecalculationListenerTest {
         listener.onProofVerified(new ProofVerifiedEvent(tenantId, employeeId, declarationId, "2025-2026"));
 
         verify(failureService, never()).recordFailure(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("W-128.2: onTaxablePayChanged recalculates every FY from effectiveFrom, passing the reason on")
+    void onTaxablePayChangedRecalculatesFys() {
+        LocalDate effectiveFrom = LocalDate.now().minusYears(1);
+        List<String> years = FinancialYear.allFrom(effectiveFrom);
+        assertThat(years).hasSize(2);
+
+        listener.onTaxablePayChanged(
+                new TaxablePayChangedEvent(tenantId, employeeId, effectiveFrom, "Bonus payout Bonus changed"));
+
+        for (String fy : years) {
+            verify(service)
+                    .recalculate(employeeId, fy, TaxTrigger.TAXABLE_PAY_CHANGED, null, "Bonus payout Bonus changed");
+        }
+        verifyNoMoreInteractions(service);
+        verifyNoInteractions(failureService);
+        assertThat(TenantContext.isBound()).isFalse();
+    }
+
+    @Test
+    @DisplayName("W-128.2: a failed year is recorded, the next year still runs, and the caller's tenant is restored")
+    void onTaxablePayChangedRecordsFailure() {
+        LocalDate effectiveFrom = LocalDate.now().minusYears(1);
+        List<String> years = FinancialYear.allFrom(effectiveFrom);
+        UUID callersTenant = UUID.randomUUID();
+        TenantContext.set(callersTenant);
+        RuntimeException boom = new RuntimeException("no rules for the year");
+        doThrow(boom)
+                .when(service)
+                .recalculate(employeeId, years.get(0), TaxTrigger.TAXABLE_PAY_CHANGED, null, "changed");
+
+        listener.onTaxablePayChanged(new TaxablePayChangedEvent(tenantId, employeeId, effectiveFrom, "changed"));
+
+        verify(failureService).recordFailure(tenantId, employeeId, years.get(0), TaxTrigger.TAXABLE_PAY_CHANGED, boom);
+        verify(service).recalculate(employeeId, years.get(1), TaxTrigger.TAXABLE_PAY_CHANGED, null, "changed");
+        assertThat(TenantContext.require()).isEqualTo(callersTenant);
     }
 
     @Test

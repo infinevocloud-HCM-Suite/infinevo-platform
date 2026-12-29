@@ -21,6 +21,7 @@ import java.time.YearMonth;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -80,6 +81,9 @@ public class TaxLineContributor implements PayLineContributor {
     }
 
     static final String NOTE_FINAL_TAX_SETTLED = "Final tax was settled in the full and final settlement";
+
+    private static final String SUGGESTION_NOTE_START = "TDS suggestion pending: annual tax ";
+    private static final Pattern SUGGESTED_AMOUNT = Pattern.compile(SUGGESTION_NOTE_START + "[-0-9.]+ ?");
 
     /** W-90: zero beans in a unit test; the settlement module provides one. */
     private List<FinalTaxSettled> finalTaxSettled = List.of();
@@ -179,18 +183,49 @@ public class TaxLineContributor implements PayLineContributor {
             return null;
         }
         String fy = FinancialYear.of(ctx.period().atDay(1)).label();
-        if (tdsService.active(ctx.employee().id(), fy).isPresent()) {
-            // W-90: the row says why this month has no tax, or less than the monthly share.
-            return !finalTaxSettled.isEmpty()
-                            && deductsTds(ctx)
-                            && settledTds(ctx).isPresent()
-                    ? NOTE_FINAL_TAX_SETTLED
-                    : null;
+        Optional<EmployeeTds> active = tdsService.active(ctx.employee().id(), fy);
+        if (active.isPresent()) {
+            boolean suggestion = active.get().hasSuggestion();
+            if ((!suggestion && finalTaxSettled.isEmpty()) || !deductsTds(ctx)) {
+                return null;
+            }
+            // W-90: the row says why this month has no tax, or less than the monthly share. Ahead of the
+            // suggestion: once the final tax is settled the officer's figure is no longer used here.
+            if (settledTds(ctx).isPresent()) {
+                return NOTE_FINAL_TAX_SETTLED;
+            }
+            // W-128.3: the officer's figure is in use and a newer automatic one waits on the TDS card (D-151).
+            return suggestion ? suggestionNote(active.get()) : null;
         }
         if (!deductsTds(ctx)) {
             return null;
         }
         return "No TDS record for " + fy;
+    }
+
+    /** W-128.3: what the row says while a suggestion waits; the figure used stays the officer's. */
+    static String suggestionNote(EmployeeTds active) {
+        String amount = active.getSuggestedAnnualTax() == null
+                ? "-"
+                : active.getSuggestedAnnualTax()
+                        .setScale(2, java.math.RoundingMode.HALF_UP)
+                        .toPlainString();
+        String on = active.getSuggestedAt() == null
+                ? ""
+                : " on "
+                        + active.getSuggestedAt()
+                                .atZone(java.time.ZoneId.of("Asia/Kolkata"))
+                                .toLocalDate();
+        return SUGGESTION_NOTE_START + amount + " suggested" + on
+                + "; the officer's figure is used until it is applied";
+    }
+
+    /**
+     * W-128.3: a row's note without the suggested annual tax, for a caller who may not see amounts. The
+     * row joins the notes of all contributors, so the suggestion can sit anywhere in it.
+     */
+    public static String maskSuggestionNote(String note) {
+        return note == null ? null : SUGGESTED_AMOUNT.matcher(note).replaceAll(SUGGESTION_NOTE_START);
     }
 
     /** W-125.4: the PAN on the employee's identification section, checked as the Form 138 file checks it. */

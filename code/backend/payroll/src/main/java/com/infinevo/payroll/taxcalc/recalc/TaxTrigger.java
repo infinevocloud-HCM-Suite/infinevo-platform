@@ -8,5 +8,7 @@ public enum TaxTrigger {
     SALARY_REVISION,
     SALARY_DEFAULT,
     PROOF_VERIFIED,
-    OFFICER
+    OFFICER,
+    /** A bonus month, a scheduled earning or a pay run changed taxable pay (W-128.2). */
+    TAXABLE_PAY_CHANGED
 }

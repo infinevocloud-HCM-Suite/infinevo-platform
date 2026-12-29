@@ -412,7 +412,8 @@ public class PayrollAiToolProvider implements AiToolProvider {
                         + " taxable income, annual tax, the month it applies from, deducted so far on paid payslips,"
                         + " remaining), each stored tax"
                         + " recalculation between the two payslips with its cause (DECLARATION_SUBMITTED,"
-                        + " SALARY_REVISION, SALARY_DEFAULT, PROOF_VERIFIED, OFFICER) and the annual tax before and"
+                        + " SALARY_REVISION, SALARY_DEFAULT, PROOF_VERIFIED, OFFICER, TAXABLE_PAY_CHANGED,"
+                        + " which reads Taxable pay changed) and the annual tax before and"
                         + " after, and the rule for a month's TDS. Say a recalculation happened between the payslips,"
                         + " not that it caused the change. Amounts are text in INR. "
                         + NO_ADVICE

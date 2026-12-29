@@ -23,6 +23,7 @@ import com.infinevo.payroll.taxcalc.TaxRegime;
 import com.infinevo.payroll.taxcalc.engine.HraExemption;
 import com.infinevo.payroll.taxcalc.engine.HraExemption.HraMonthSalary;
 import com.infinevo.payroll.taxcalc.model.MonthProjection;
+import com.infinevo.payroll.taxcalc.model.MonthSource;
 import com.infinevo.payroll.taxcalc.model.SalaryProjectionResult;
 import com.infinevo.payroll.taxcalc.model.TaxComputation;
 import com.infinevo.payroll.taxcalc.model.TaxInput;
@@ -133,6 +134,64 @@ class SettlementTaxCalculatorTest {
                 .containsEntry("deductedSoFar", new BigDecimal("12000.40"))
                 .containsEntry("balance", new BigDecimal("17999.60"))
                 .doesNotContainKey("taxOnIncome");
+    }
+
+    @Test
+    @DisplayName("W-128: exit month already run: the 50,000 it paid counts as it is; a projected 1,00,000 is cut to"
+            + " 50,000; basic and HRA, always the full month of the salary version, are cut either way")
+    void paidExitMonthIsNotCutTwice() {
+        assertExitMonthCounts50000("50000", MonthSource.PAID);
+        assertExitMonthCounts50000("100000", MonthSource.PROJECTED);
+    }
+
+    private void assertExitMonthCounts50000(String exitMonthAmount, MonthSource source) {
+        LocalDate lastDay = LocalDate.of(2025, 9, 15);
+        YearMonth exitMonth = YearMonth.from(lastDay);
+        List<MonthProjection> months = new ArrayList<>();
+        List<HraMonthSalary> hra = new ArrayList<>();
+        for (YearMonth month : FY.months()) {
+            boolean exit = month.equals(exitMonth);
+            months.add(new MonthProjection(
+                    month,
+                    Money.of(exit ? exitMonthAmount : "100000"),
+                    null,
+                    null,
+                    null,
+                    exit ? source : MonthSource.PROJECTED));
+            hra.add(new HraMonthSalary(month, Money.of("50000"), Money.of("20000")));
+        }
+        when(assembler.assemble(TENANT, EMPLOYEE, FY))
+                .thenReturn(new TaxInput(
+                        EMPLOYEE,
+                        null,
+                        new SalaryProjectionResult(Money.of("1200000"), months, List.of()),
+                        Map.of(),
+                        AgeCategory.GENERAL,
+                        false,
+                        false,
+                        false,
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        Map.of(),
+                        List.of(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        hra));
+        org.mockito.Mockito.clearInvocations(newRegime);
+
+        SettlementTaxCalculator.Result result = calculator.compute(TENANT, EMPLOYEE, lastDay, BigDecimal.ZERO);
+
+        // April to August 5,00,000 + September 50,000.
+        assertThat(result.workings())
+                .containsEntry("exitMonthSalaryToLastDay", new BigDecimal("50000.00"))
+                .containsEntry("incomeForYear", new BigDecimal("550000.00"));
+        ArgumentCaptor<TaxInput> captured = ArgumentCaptor.forClass(TaxInput.class);
+        verify(newRegime).compute(captured.capture(), eq(FY));
+        HraMonthSalary september = captured.getValue().hraSalaries().get(5);
+        assertThat(september.basic().toAmount()).isEqualByComparingTo("25000.00");
+        assertThat(september.hra().toAmount()).isEqualByComparingTo("10000.00");
     }
 
     @Test

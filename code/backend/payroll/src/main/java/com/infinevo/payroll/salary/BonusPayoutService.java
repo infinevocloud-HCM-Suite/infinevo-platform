@@ -5,6 +5,7 @@ import com.infinevo.payroll.component.EarningRepository;
 import com.infinevo.payroll.payrun.ComponentPaidRow;
 import com.infinevo.payroll.payrun.EmployeePayRunLineRepository;
 import com.infinevo.payroll.payrun.PayRunStatus;
+import com.infinevo.payroll.taxcalc.recalc.event.TaxablePayChangedEvent;
 import com.infinevo.shared.tenant.TenantContext;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -22,6 +23,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -85,14 +87,23 @@ public class BonusPayoutService {
     private final EarningRepository earningRepository;
     private final EmployeePayRunLineRepository lineRepository;
     private final Clock clock;
+    private final ApplicationEventPublisher publisher;
 
+    /** The constructor Spring uses: the publisher asks for a tax recalculation when a month changes (W-128.2). */
     @Autowired
     public BonusPayoutService(
             CtcStructureRepository ctcStructureRepository,
             EmployeeEarningRepository employeeEarningRepository,
             EarningRepository earningRepository,
-            EmployeePayRunLineRepository lineRepository) {
-        this(ctcStructureRepository, employeeEarningRepository, earningRepository, lineRepository, Clock.systemUTC());
+            EmployeePayRunLineRepository lineRepository,
+            @Autowired(required = false) ApplicationEventPublisher publisher) {
+        this(
+                ctcStructureRepository,
+                employeeEarningRepository,
+                earningRepository,
+                lineRepository,
+                Clock.systemUTC(),
+                publisher);
     }
 
     BonusPayoutService(
@@ -101,11 +112,23 @@ public class BonusPayoutService {
             EarningRepository earningRepository,
             EmployeePayRunLineRepository lineRepository,
             Clock clock) {
+        this(ctcStructureRepository, employeeEarningRepository, earningRepository, lineRepository, clock, null);
+    }
+
+    /** With no publisher (a hand-built unit test) nothing is published. */
+    BonusPayoutService(
+            CtcStructureRepository ctcStructureRepository,
+            EmployeeEarningRepository employeeEarningRepository,
+            EarningRepository earningRepository,
+            EmployeePayRunLineRepository lineRepository,
+            Clock clock,
+            ApplicationEventPublisher publisher) {
         this.ctcStructureRepository = Objects.requireNonNull(ctcStructureRepository);
         this.employeeEarningRepository = Objects.requireNonNull(employeeEarningRepository);
         this.earningRepository = Objects.requireNonNull(earningRepository);
         this.lineRepository = Objects.requireNonNull(lineRepository);
         this.clock = Objects.requireNonNull(clock);
+        this.publisher = publisher;
     }
 
     /** The financial year a date falls in, by its starting year: 2027-01-15 is in 2026-27. */
@@ -224,6 +247,13 @@ public class BonusPayoutService {
         line.setPayouts(updated);
         line.setUpdatedBy(currentActor());
         employeeEarningRepository.save(line);
+        if (publisher != null) {
+            publisher.publishEvent(new TaxablePayChangedEvent(
+                    tenantId,
+                    employeeId,
+                    period.atDay(1),
+                    "Bonus payout " + def.getName() + " " + period + " changed"));
+        }
         return year(employeeId, financialYearOf(period.atDay(1)));
     }
 

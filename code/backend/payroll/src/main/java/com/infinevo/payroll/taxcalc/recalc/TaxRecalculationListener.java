@@ -3,6 +3,7 @@ package com.infinevo.payroll.taxcalc.recalc;
 import com.infinevo.payroll.taxcalc.recalc.event.DeclarationSubmittedEvent;
 import com.infinevo.payroll.taxcalc.recalc.event.ProofVerifiedEvent;
 import com.infinevo.payroll.taxcalc.recalc.event.SalaryVersionChangedEvent;
+import com.infinevo.payroll.taxcalc.recalc.event.TaxablePayChangedEvent;
 import com.infinevo.payroll.taxdeclaration.FinancialYear;
 import com.infinevo.shared.tenant.TenantContext;
 import java.util.Objects;
@@ -15,7 +16,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Asynchronous after-commit listener triggering tax recalculations on declaration and salary events (W-33.3).
+ * Asynchronous after-commit listener triggering tax recalculations on declaration, salary, proof and
+ * taxable pay events (W-33.3, W-128.2).
  *
  * <p>Each handler saves and restores the previous {@link TenantContext} so the listener is safe
  * to run on either a dedicated async thread (production) or the caller's thread
@@ -111,6 +113,34 @@ public class TaxRecalculationListener {
         } finally {
             restoreTenant(previous);
         }
+    }
+
+    /** W-128.2: a bonus month, a scheduled earning or a pay run changed what the employee is taxed on. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @Async("taxRecalc")
+    public void onTaxablePayChanged(TaxablePayChangedEvent event) {
+        if (event == null) {
+            return;
+        }
+        UUID previous = TenantContext.current().orElse(null);
+        for (String fy : FinancialYear.allFrom(event.effectiveFrom())) {
+            TenantContext.set(event.tenantId());
+            try {
+                service.recalculate(event.employeeId(), fy, TaxTrigger.TAXABLE_PAY_CHANGED, null, event.reason());
+            } catch (Exception e) {
+                log.error(
+                        "recalc failed [TAXABLE_PAY_CHANGED] tenant={} employee={} fy={} reason={}: {}",
+                        event.tenantId(),
+                        event.employeeId(),
+                        fy,
+                        event.reason(),
+                        e.getMessage(),
+                        e);
+                failureService.recordFailure(
+                        event.tenantId(), event.employeeId(), fy, TaxTrigger.TAXABLE_PAY_CHANGED, e);
+            }
+        }
+        restoreTenant(previous);
     }
 
     private static void restoreTenant(UUID previous) {

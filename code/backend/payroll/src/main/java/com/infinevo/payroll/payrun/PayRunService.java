@@ -1,5 +1,6 @@
 package com.infinevo.payroll.payrun;
 
+import com.infinevo.payroll.tds.TaxLineContributor;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
@@ -281,7 +282,8 @@ public interface PayRunService {
 
     /**
      * Returns a copy of {@code row} with salary version and all monetary amounts cleared
-     * ({@code null}) for callers without {@code payroll.run.view_amounts} (W-126.3).
+     * ({@code null}) for callers without {@code payroll.run.view_amounts} (W-126.3). The note stays, less
+     * the annual tax a pending TDS suggestion names (W-128.3).
      */
     static EmployeePayRunResponse mask(EmployeePayRunResponse row) {
         if (row == null) {
@@ -306,6 +308,6 @@ public interface PayRunService {
                 row.unpricedInputCount(),
                 row.computedAt(),
                 row.computationError(),
-                row.computationNote());
+                TaxLineContributor.maskSuggestionNote(row.computationNote()));
     }
 }

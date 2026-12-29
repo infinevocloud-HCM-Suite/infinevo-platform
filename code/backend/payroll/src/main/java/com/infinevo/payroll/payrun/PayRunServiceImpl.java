@@ -1414,6 +1414,15 @@ public class PayRunServiceImpl implements PayRunService {
         }
         PayRun saved = payRuns.saveAndFlush(run);
         publishStatusChange(saved, before);
+        // W-128.2: the approved month is now actual pay in the tax projection, for everyone the run pays.
+        if (eventPublisher != null) {
+            PayRunTaxEvents.publish(
+                    eventPublisher,
+                    saved,
+                    employeePayRuns.findAllByTenantIdAndPayrunIdAndInclusionStatus(
+                            saved.getTenantId(), saved.getId(), InclusionStatus.INCLUDED),
+                    "approved");
+        }
         log.info("Approved pay run {} for {} in tenant {}", saved.getId(), saved.getPeriod(), saved.getTenantId());
         return respond(saved, null);
     }
